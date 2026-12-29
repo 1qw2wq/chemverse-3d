@@ -1,0 +1,1822 @@
+[
+  {
+    "id": "hcl_naoh_neutralization",
+    "name": "Strong Acid-Base Neutralization",
+    "category": "acid_base",
+    "equation": "HCl(aq) + NaOH(aq) → NaCl(aq) + H2O(l)",
+    "reactants": {
+      "hcl": 1,
+      "naoh": 1
+    },
+    "products": {
+      "nacl": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -57.3,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#c41e68",
+    "description": "Exothermic proton-transfer neutralization between HCl and NaOH."
+  },
+  {
+    "id": "hcl_koh_neutralization",
+    "name": "HCl + KOH Neutralization",
+    "category": "acid_base",
+    "equation": "HCl(aq) + KOH(aq) → KCl(aq) + H2O(l)",
+    "reactants": {
+      "hcl": 1,
+      "koh": 1
+    },
+    "products": {
+      "kcl": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -57.1,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#b82564",
+    "description": "Exothermic neutralization producing potassium chloride and water."
+  },
+  {
+    "id": "h2so4_naoh_neutralization",
+    "name": "Diprotic Sulfuric Acid Neutralization",
+    "category": "acid_base",
+    "equation": "H2SO4(aq) + 2 NaOH(aq) → Na2SO4(aq) + 2 H2O(l)",
+    "reactants": {
+      "h2so4": 1,
+      "naoh": 2
+    },
+    "products": {
+      "na2so4": 1,
+      "h2o": 2
+    },
+    "deltaHrxnKjPerMol": -114.6,
+    "activationEnergyKjPerMol": 13.5,
+    "arrheniusA": 210,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#bd2866",
+    "description": "Complete neutralization of diprotic sulfuric acid by sodium hydroxide."
+  },
+  {
+    "id": "acetic_naoh_neutralization",
+    "name": "Weak Acid-Strong Base Titration",
+    "category": "acid_base",
+    "equation": "CH3COOH(aq) + NaOH(aq) → CH3COONa(aq) + H2O(l)",
+    "reactants": {
+      "acetic_acid": 1,
+      "naoh": 1
+    },
+    "products": {
+      "na_acetate": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -56.1,
+    "activationEnergyKjPerMol": 16,
+    "arrheniusA": 130,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#b53862",
+    "description": "Forms acetate/acetic acid buffer region prior to equivalence point."
+  },
+  {
+    "id": "vinegar_bicarbonate",
+    "name": "Acetic Acid + Bicarbonate Effervescence",
+    "category": "acid_base",
+    "equation": "CH3COOH + NaHCO3 → CH3COONa + H2O + CO2(g)",
+    "reactants": {
+      "acetic_acid": 1,
+      "nahco3": 1
+    },
+    "products": {
+      "na_acetate": 1,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": 15.6,
+    "activationEnergyKjPerMol": 22,
+    "arrheniusA": 90,
+    "smokeGasId": "co2",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#d4d8dd",
+    "description": "Endothermic fizzing reaction releasing dense carbon dioxide gas."
+  },
+  {
+    "id": "hcl_bicarbonate",
+    "name": "HCl + Sodium Bicarbonate Fizz",
+    "category": "acid_base",
+    "equation": "HCl + NaHCO3 → NaCl + H2O + CO2(g)",
+    "reactants": {
+      "hcl": 1,
+      "nahco3": 1
+    },
+    "products": {
+      "nacl": 1,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": 13.8,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 140,
+    "smokeGasId": "co2",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#d4d8dd",
+    "description": "Rapid gas evolution of CO2 from acid-carbonate neutralization."
+  },
+  {
+    "id": "caco3_hcl",
+    "name": "Marble Chips (CaCO3) + HCl",
+    "category": "acid_base",
+    "equation": "CaCO3(s) + 2 HCl(aq) → CaCl2(aq) + H2O(l) + CO2(g)",
+    "reactants": {
+      "caco3": 1,
+      "hcl": 2
+    },
+    "products": {
+      "cacl2": 1,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": -15.2,
+    "activationEnergyKjPerMol": 26,
+    "arrheniusA": 120,
+    "smokeGasId": "co2",
+    "description": "Classic rate-of-reaction gas evolution experiment."
+  },
+  {
+    "id": "pbi2_precipitation",
+    "name": "Golden Rain Precipitation (PbI2)",
+    "category": "precipitation",
+    "equation": "Pb(NO3)2(aq) + 2 KI(aq) → PbI2(s)↓ + 2 KNO3(aq)",
+    "reactants": {
+      "pb_no3_2": 1,
+      "ki": 2
+    },
+    "products": {
+      "pbi2": 1,
+      "kno3": 2
+    },
+    "deltaHrxnKjPerMol": -38.4,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 160,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#d19b12",
+    "precipitateColorHex": "#c49110",
+    "description": "Produces vivid golden crystalline lead(II) iodide precipitate clouds."
+  },
+  {
+    "id": "agcl_precipitation",
+    "name": "Silver Chloride Precipitation",
+    "category": "precipitation",
+    "equation": "AgNO3(aq) + NaCl(aq) → AgCl(s)↓ + NaNO3(aq)",
+    "reactants": {
+      "agno3": 1,
+      "nacl": 1
+    },
+    "products": {
+      "agcl": 1,
+      "nano3": 1
+    },
+    "deltaHrxnKjPerMol": -65.5,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 220,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#e6eaee",
+    "precipitateColorHex": "#d6dbe0",
+    "description": "Forms dense curdy white AgCl precipitate (Ksp = 1.77×10⁻¹⁰)."
+  },
+  {
+    "id": "baso4_precipitation",
+    "name": "Barium Sulfate Precipitation",
+    "category": "precipitation",
+    "equation": "BaCl2(aq) + Na2SO4(aq) → BaSO4(s)↓ + 2 NaCl(aq)",
+    "reactants": {
+      "bacl2": 1,
+      "na2so4": 1
+    },
+    "products": {
+      "baso4": 1,
+      "nacl": 2
+    },
+    "deltaHrxnKjPerMol": -19.4,
+    "activationEnergyKjPerMol": 13,
+    "arrheniusA": 190,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#e8ecef",
+    "precipitateColorHex": "#d8dde2",
+    "description": "Precipitates insoluble white BaSO4 used in sulfate ion tests."
+  },
+  {
+    "id": "cuoh2_precipitation",
+    "name": "Copper(II) Hydroxide Precipitation",
+    "category": "precipitation",
+    "equation": "CuSO4(aq) + 2 NaOH(aq) → Cu(OH)2(s)↓ + Na2SO4(aq)",
+    "reactants": {
+      "cuso4": 1,
+      "naoh": 2
+    },
+    "products": {
+      "cuoh2": 1,
+      "na2so4": 1
+    },
+    "deltaHrxnKjPerMol": -41,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 175,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#2a82a6",
+    "precipitateColorHex": "#226e8c",
+    "description": "Spawns vibrant sky-blue gelatinous Cu(OH)2 precipitate clouds."
+  },
+  {
+    "id": "fe_oh3_precipitation",
+    "name": "Iron(III) Hydroxide Precipitation",
+    "category": "precipitation",
+    "equation": "FeCl3(aq) + 3 NaOH(aq) → Fe(OH)3(s)↓ + 3 NaCl(aq)",
+    "reactants": {
+      "fecl3": 1,
+      "naoh": 3
+    },
+    "products": {
+      "fe_oh_3": 1,
+      "nacl": 3
+    },
+    "deltaHrxnKjPerMol": -62,
+    "activationEnergyKjPerMol": 16,
+    "arrheniusA": 165,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#8a3c18",
+    "precipitateColorHex": "#783214",
+    "description": "Forms rust-brown iron(III) hydroxide precipitate."
+  },
+  {
+    "id": "cus_precipitation",
+    "name": "Copper(II) Sulfide Precipitation",
+    "category": "precipitation",
+    "equation": "CuSO4(aq) + Na2S(aq) → CuS(s)↓ + Na2SO4(aq)",
+    "reactants": {
+      "cuso4": 1,
+      "na2s": 1
+    },
+    "products": {
+      "cus": 1,
+      "na2so4": 1
+    },
+    "deltaHrxnKjPerMol": -115,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 200,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#1a1f28",
+    "precipitateColorHex": "#10141c",
+    "description": "Instant ultra-low Ksp black CuS precipitate."
+  },
+  {
+    "id": "nh3_hcl_white_smoke",
+    "name": "NH3 + HCl Dense White Smoke",
+    "category": "gas_phase",
+    "equation": "NH3(g) + HCl(g) → NH4Cl(s, smoke)",
+    "reactants": {
+      "nh3": 1,
+      "hcl": 1
+    },
+    "products": {
+      "nh4cl": 1
+    },
+    "deltaHrxnKjPerMol": -176,
+    "activationEnergyKjPerMol": 10,
+    "arrheniusA": 320,
+    "smokeGasId": "nh4cl",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#d4d8dd",
+    "description": "Iconic gas-phase diffusion reaction yielding thick white ammonium chloride smoke."
+  },
+  {
+    "id": "nh3_hcl_gas_smoke",
+    "name": "NH3(g) + HCl(g) Gas-Phase Smoke",
+    "category": "gas_phase",
+    "equation": "NH3(g) + HCl(g) → NH4Cl(s, aerosol)",
+    "reactants": {
+      "nh3": 1,
+      "hcl_gas": 1
+    },
+    "products": {
+      "nh4cl": 1
+    },
+    "deltaHrxnKjPerMol": -176,
+    "activationEnergyKjPerMol": 8,
+    "arrheniusA": 350,
+    "smokeGasId": "nh4cl",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#d4d8dd",
+    "description": "Direct vapor-phase combination forming floating NH4Cl smoke rings."
+  },
+  {
+    "id": "dry_ice_sublimation",
+    "name": "Dry Ice Heavy Fog Sublimation",
+    "category": "decomposition",
+    "equation": "CO2(s) → CO2(g)",
+    "reactants": {
+      "co2_solid": 1
+    },
+    "products": {
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": 25.2,
+    "activationEnergyKjPerMol": 11,
+    "arrheniusA": 85,
+    "smokeGasId": "co2",
+    "description": "Sublimation of solid CO2 producing heavy cascading white fog."
+  },
+  {
+    "id": "elephant_toothpaste_ki",
+    "name": "Elephant Toothpaste (H2O2 + KI + Soap)",
+    "category": "catalytic_foam",
+    "equation": "2 H2O2(aq) —[KI]→ 2 H2O(l) + O2(g)↑ (foam)",
+    "reactants": {
+      "h2o2": 2
+    },
+    "products": {
+      "h2o": 2,
+      "o2": 1
+    },
+    "catalysts": [
+      "ki",
+      "dish_soap",
+      "mno2",
+      "catalase"
+    ],
+    "deltaHrxnKjPerMol": -196.1,
+    "activationEnergyKjPerMol": 44,
+    "arrheniusA": 25000000,
+    "smokeGasId": "o2",
+    "producesFoam": true,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#e2d4ae",
+    "description": "Exothermic catalyzed decomposition of peroxide erupting into steaming foam."
+  },
+  {
+    "id": "iodine_clock_kio3",
+    "name": "Iodine Clock Reaction",
+    "category": "clock",
+    "equation": "IO3- + 3 HSO3- → I- + 3 SO4^2- + 3 H+; then I3- + Starch → Blue-Black",
+    "reactants": {
+      "kio3": 1,
+      "nahso3": 3
+    },
+    "products": {
+      "starch_iodine": 1,
+      "na2so4": 1
+    },
+    "catalysts": [
+      "starch"
+    ],
+    "deltaHrxnKjPerMol": -125,
+    "activationEnergyKjPerMol": 38,
+    "arrheniusA": 250,
+    "inductionSec": 6.5,
+    "plumeKind": "clock_wave",
+    "plumeColorHex": "#0d1024",
+    "description": "Classic delayed oscillating wave front snapping from clear to deep blue-black."
+  },
+  {
+    "id": "iodine_thiosulfate_clock",
+    "name": "H2O2-Iodide-Thiosulfate Clock",
+    "category": "clock",
+    "equation": "H2O2 + 3 I- + 2 H+ → I3- + 2 H2O (delayed by S2O3^2-)",
+    "reactants": {
+      "h2o2": 1,
+      "ki": 2,
+      "na2s2o3": 1
+    },
+    "products": {
+      "starch_iodine": 1,
+      "h2o": 2
+    },
+    "catalysts": [
+      "starch"
+    ],
+    "deltaHrxnKjPerMol": -110,
+    "activationEnergyKjPerMol": 35,
+    "arrheniusA": 230,
+    "inductionSec": 5,
+    "plumeKind": "clock_wave",
+    "plumeColorHex": "#121630",
+    "description": "Landolt-style peroxide clock reaction with crisp propagating blue-black wave."
+  },
+  {
+    "id": "luminol_chemiluminescence",
+    "name": "Luminol Chemiluminescence Glow",
+    "category": "chemiluminescence",
+    "equation": "Luminol + H2O2 + OH- —[Fe³⁺]→ 3-Aminophthalate* → hν (425 nm)",
+    "reactants": {
+      "luminol": 1,
+      "h2o2": 2
+    },
+    "products": {
+      "h2o": 2,
+      "n2": 1
+    },
+    "catalysts": [
+      "k3fe_cn_6",
+      "fecl3",
+      "naoh",
+      "cuso4"
+    ],
+    "deltaHrxnKjPerMol": -142,
+    "activationEnergyKjPerMol": 28,
+    "arrheniusA": 180,
+    "glowColorHex": "#1d63e6",
+    "plumeKind": "glow",
+    "plumeColorHex": "#1d63e6",
+    "description": "Emits brilliant cold cyan-blue chemiluminescent light in alkaline peroxide."
+  },
+  {
+    "id": "fluorescein_uv_glow",
+    "name": "Fluorescein UV Fluorescence",
+    "category": "chemiluminescence",
+    "equation": "Fluorescein + hν(UV) → Fluorescein*(green 515 nm)",
+    "reactants": {
+      "fluorescein": 1
+    },
+    "products": {
+      "fluorescein": 1
+    },
+    "deltaHrxnKjPerMol": 0,
+    "activationEnergyKjPerMol": 0,
+    "arrheniusA": 0,
+    "requiresUv": true,
+    "glowColorHex": "#3d9e58",
+    "plumeKind": "glow",
+    "plumeColorHex": "#3d9e58",
+    "description": "Absorbs UV photons and emits intense neon green fluorescence."
+  },
+  {
+    "id": "hot_ice_crystallization",
+    "name": "Hot Ice (Sodium Acetate Crystallization)",
+    "category": "crystallization",
+    "equation": "CH3COONa(aq, supersat) → CH3COONa·3H2O(s) + Heat",
+    "reactants": {
+      "na_acetate": 1
+    },
+    "products": {
+      "na_acetate": 1
+    },
+    "deltaHrxnKjPerMol": -19.7,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 110,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#e2e8ee",
+    "description": "Exothermic rapid crystal lattice growth releasing heat as needles propagate."
+  },
+  {
+    "id": "silver_on_copper",
+    "name": "Silver Crystal Tree on Copper",
+    "category": "crystallization",
+    "equation": "Cu(s) + 2 AgNO3(aq) → Cu(NO3)2(aq) + 2 Ag(s)↓",
+    "reactants": {
+      "cu": 1,
+      "agno3": 2
+    },
+    "products": {
+      "cu_no3_2": 1,
+      "ag": 2
+    },
+    "deltaHrxnKjPerMol": -147.2,
+    "activationEnergyKjPerMol": 27,
+    "arrheniusA": 140,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#1c7ca6",
+    "description": "Single-displacement redox growing sparkling silver dendrites while solution turns blue."
+  },
+  {
+    "id": "zn_cuso4_displacement",
+    "name": "Zinc-Copper Displacement Redox",
+    "category": "redox",
+    "equation": "Zn(s) + CuSO4(aq) → ZnSO4(aq) + Cu(s)↓",
+    "reactants": {
+      "zn": 1,
+      "cuso4": 1
+    },
+    "products": {
+      "znso4": 1,
+      "cu": 1
+    },
+    "deltaHrxnKjPerMol": -218.7,
+    "activationEnergyKjPerMol": 25,
+    "arrheniusA": 150,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#a45b1f",
+    "precipitateColorHex": "#8f4f1a",
+    "description": "Classic exothermic Daniell cell redox displacement (E°cell = +1.10 V)."
+  },
+  {
+    "id": "zn_hcl_hydrogen",
+    "name": "Zinc + HCl Hydrogen Evolution",
+    "category": "redox",
+    "equation": "Zn(s) + 2 HCl(aq) → ZnCl2(aq) + H2(g)↑",
+    "reactants": {
+      "zn": 1,
+      "hcl": 2
+    },
+    "products": {
+      "zncl2": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -153.9,
+    "activationEnergyKjPerMol": 28,
+    "arrheniusA": 160,
+    "smokeGasId": "h2",
+    "description": "Vigorous single-displacement releasing buoyant flammable hydrogen gas."
+  },
+  {
+    "id": "mg_hcl_hydrogen",
+    "name": "Magnesium + HCl Molar Volume H2",
+    "category": "redox",
+    "equation": "Mg(s) + 2 HCl(aq) → MgCl2(aq) + H2(g)↑",
+    "reactants": {
+      "mg": 1,
+      "hcl": 2
+    },
+    "products": {
+      "mgcl2": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -467,
+    "activationEnergyKjPerMol": 24,
+    "arrheniusA": 240,
+    "smokeGasId": "h2",
+    "description": "Strongly exothermic reaction used for molar volume of gas practicals."
+  },
+  {
+    "id": "na_water_explosion",
+    "name": "Sodium + Water Violent Redox",
+    "category": "redox",
+    "equation": "2 Na(s) + 2 H2O(l) → 2 NaOH(aq) + H2(g)↑",
+    "reactants": {
+      "na": 2,
+      "h2o": 2
+    },
+    "products": {
+      "naoh": 2,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -368,
+    "activationEnergyKjPerMol": 9,
+    "arrheniusA": 420,
+    "smokeGasId": "h2",
+    "glowColorHex": "#d9a426",
+    "description": "Highly exothermic alkali reaction producing NaOH, H2, and golden sparks."
+  },
+  {
+    "id": "k_water_reaction",
+    "name": "Potassium + Water Lilac Flame Redox",
+    "category": "redox",
+    "equation": "2 K(s) + 2 H2O(l) → 2 KOH(aq) + H2(g)↑",
+    "reactants": {
+      "k": 2,
+      "h2o": 2
+    },
+    "products": {
+      "koh": 2,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -393,
+    "activationEnergyKjPerMol": 8,
+    "arrheniusA": 480,
+    "smokeGasId": "h2",
+    "glowColorHex": "#9462b8",
+    "description": "Explosive alkali metal oxidation emitting characteristic lilac potassium flame."
+  },
+  {
+    "id": "cu_hno3_no2",
+    "name": "Copper + Nitric Acid (NO2 Brown Plume)",
+    "category": "redox",
+    "equation": "Cu(s) + 4 HNO3(aq) → Cu(NO3)2(aq) + 2 NO2(g)↑ + 2 H2O(l)",
+    "reactants": {
+      "cu": 1,
+      "hno3": 4
+    },
+    "products": {
+      "cu_no3_2": 1,
+      "no2": 2,
+      "h2o": 2
+    },
+    "deltaHrxnKjPerMol": -190,
+    "activationEnergyKjPerMol": 30,
+    "arrheniusA": 180,
+    "smokeGasId": "no2",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#1e7a5d",
+    "description": "Oxidizing acid yields emerald-blue solution and dense brown NO2 gas."
+  },
+  {
+    "id": "endothermic_frost_baoh2_nh4scn",
+    "name": "Endothermic Frost (Ba(OH)2·8H2O + NH4SCN)",
+    "category": "acid_base",
+    "equation": "Ba(OH)2·8H2O + 2 NH4SCN → Ba(SCN)2 + 2 NH3(g) + 10 H2O",
+    "reactants": {
+      "baoh2": 1,
+      "nh4scn": 2
+    },
+    "products": {
+      "bascn2": 1,
+      "nh3": 2,
+      "h2o": 10
+    },
+    "deltaHrxnKjPerMol": 162,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 520,
+    "smokeGasId": "nh3",
+    "description": "Entropy-driven reaction plunging temperature below -20 °C and frosting the vessel."
+  },
+  {
+    "id": "fe_scn_equilibrium",
+    "name": "Iron(III) Thiocyanate Equilibrium",
+    "category": "redox",
+    "equation": "Fe³⁺(aq) + SCN⁻(aq) ⇌ [Fe(SCN)]²⁺(aq, blood red)",
+    "reactants": {
+      "fecl3": 1,
+      "kscn": 1
+    },
+    "products": {
+      "fe_scn_2plus": 1,
+      "kcl": 1
+    },
+    "deltaHrxnKjPerMol": -23,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 210,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#7c1515",
+    "description": "Le Chatelier equilibrium demo turning pale amber to blood red."
+  },
+  {
+    "id": "mg_combustion",
+    "name": "Magnesium Ribbon Combustion",
+    "category": "combustion",
+    "equation": "2 Mg(s) + O2(g) → 2 MgO(s) + dazzling white light",
+    "reactants": {
+      "mg": 2,
+      "o2": 1
+    },
+    "products": {
+      "mgo": 2
+    },
+    "deltaHrxnKjPerMol": -1203.2,
+    "activationEnergyKjPerMol": 45,
+    "arrheniusA": 650,
+    "minTempK": 520,
+    "glowColorHex": "#ffffff",
+    "description": "Intense white-hot combustion producing magnesium oxide ash."
+  },
+  {
+    "id": "ethanol_combustion",
+    "name": "Ethanol Combustion",
+    "category": "combustion",
+    "equation": "C2H5OH(l) + 3 O2(g) → 2 CO2(g) + 3 H2O(g)",
+    "reactants": {
+      "ethanol": 1,
+      "o2": 3
+    },
+    "products": {
+      "co2": 2,
+      "h2o": 3
+    },
+    "deltaHrxnKjPerMol": -1366.8,
+    "activationEnergyKjPerMol": 55,
+    "arrheniusA": 550,
+    "minTempK": 460,
+    "smokeGasId": "co2",
+    "description": "Complete clean blue-flame combustion of ethanol."
+  },
+  {
+    "id": "methane_combustion",
+    "name": "Methane Bunsen Combustion",
+    "category": "combustion",
+    "equation": "CH4(g) + 2 O2(g) → CO2(g) + 2 H2O(g)",
+    "reactants": {
+      "ch4": 1,
+      "o2": 2
+    },
+    "products": {
+      "co2": 1,
+      "h2o": 2
+    },
+    "deltaHrxnKjPerMol": -890.4,
+    "activationEnergyKjPerMol": 50,
+    "arrheniusA": 500,
+    "minTempK": 480,
+    "smokeGasId": "co2",
+    "description": "Exothermic hydrocarbon combustion powering laboratory Bunsen burners."
+  },
+  {
+    "id": "fischer_esterification",
+    "name": "Fischer Esterification (Ethyl Acetate)",
+    "category": "organic",
+    "equation": "CH3COOH + C2H5OH ⇌[H2SO4] CH3COOC2H5 + H2O",
+    "reactants": {
+      "acetic_acid": 1,
+      "ethanol": 1
+    },
+    "products": {
+      "ethyl_acetate": 1,
+      "h2o": 1
+    },
+    "catalysts": [
+      "h2so4"
+    ],
+    "deltaHrxnKjPerMol": -3.9,
+    "activationEnergyKjPerMol": 52,
+    "arrheniusA": 280,
+    "minTempK": 325,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#e5dfb8",
+    "description": "Acid-catalyzed synthesis of fruity-smelling ethyl acetate ester."
+  },
+  {
+    "id": "biuret_protein_assay",
+    "name": "Biuret Protein Colorimetric Assay",
+    "category": "biochem_assay",
+    "equation": "Peptide Bonds + Cu²⁺(OH⁻) → Violet Coordination Complex",
+    "reactants": {
+      "protein": 1,
+      "biuret_reagent": 1
+    },
+    "products": {
+      "protein": 1
+    },
+    "deltaHrxnKjPerMol": -4,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 85,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#5b2f8c",
+    "description": "Detects peptide bonds by gradually shifting blue Biuret reagent to deep violet."
+  },
+  {
+    "id": "benedicts_sugar_assay",
+    "name": "Benedict's Reducing Sugar Assay",
+    "category": "biochem_assay",
+    "equation": "Glucose + 2 Cu²⁺ + 4 OH⁻ —[Δ]→ Cu2O(s, brick red)↓",
+    "reactants": {
+      "glucose": 1,
+      "benedicts_reagent": 2
+    },
+    "products": {
+      "cu2o": 1,
+      "h2o": 2
+    },
+    "deltaHrxnKjPerMol": -22,
+    "activationEnergyKjPerMol": 38,
+    "arrheniusA": 180,
+    "minTempK": 333.15,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#a84418",
+    "precipitateColorHex": "#8c271e",
+    "description": "Heat-driven reduction shifting blue → green → orange → brick-red Cu2O."
+  },
+  {
+    "id": "lugols_starch_assay",
+    "name": "Lugol's Iodine Starch Test",
+    "category": "biochem_assay",
+    "equation": "Starch + I2/KI → Blue-Black Helix Complex",
+    "reactants": {
+      "starch": 1,
+      "lugols_iodine": 1
+    },
+    "products": {
+      "starch_iodine": 1
+    },
+    "deltaHrxnKjPerMol": -12,
+    "activationEnergyKjPerMol": 10,
+    "arrheniusA": 180,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#0d1024",
+    "description": "Turns amber Lugol's iodine deep indigo blue-black in the presence of starch."
+  },
+  {
+    "id": "sudan_lipid_assay",
+    "name": "Sudan III Lipid Partition Assay",
+    "category": "biochem_assay",
+    "equation": "Lipid(nonpolar) + Sudan III → Crimson Top Layer",
+    "reactants": {
+      "lipid": 1,
+      "sudan_iii": 1
+    },
+    "products": {
+      "lipid": 1
+    },
+    "deltaHrxnKjPerMol": -1.5,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 110,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#9e2424",
+    "description": "Nonpolar red dye stains floating lipid droplets vivid crimson."
+  },
+  {
+    "id": "iodine_sublimation",
+    "name": "Iodine Purple Vapor Sublimation",
+    "category": "decomposition",
+    "equation": "I2(s) —[Δ]→ I2(g, purple vapor)",
+    "reactants": {
+      "i2": 1
+    },
+    "products": {
+      "i2": 1
+    },
+    "deltaHrxnKjPerMol": 62.4,
+    "activationEnergyKjPerMol": 32,
+    "arrheniusA": 140,
+    "minTempK": 330,
+    "smokeGasId": "i2",
+    "description": "Solid iodine sublimes into heavy vivid purple vapor when warmed."
+  },
+  {
+    "id": "prussian_blue_synthesis",
+    "name": "Prussian Blue Synthesis",
+    "category": "precipitation",
+    "equation": "4 FeCl3 + 3 K4[Fe(CN)6] → Fe4[Fe(CN)6]3↓ + 12 KCl",
+    "reactants": {
+      "fecl3": 4,
+      "k4fe_cn_6": 3
+    },
+    "products": {
+      "prussian_blue": 1,
+      "kcl": 12
+    },
+    "deltaHrxnKjPerMol": -48,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 240,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#143066",
+    "precipitateColorHex": "#10244d",
+    "description": "Forms iconic deep matte Prussian blue pigment."
+  },
+  {
+    "id": "prussian_blue_fe_no3",
+    "name": "Prussian Blue (Nitrate Route)",
+    "category": "precipitation",
+    "equation": "4 Fe(NO3)3 + 3 K4[Fe(CN)6] → Fe4[Fe(CN)6]3↓ + 12 KNO3",
+    "reactants": {
+      "fe_no3_3": 4,
+      "k4fe_cn_6": 3
+    },
+    "products": {
+      "prussian_blue": 1,
+      "kno3": 12
+    },
+    "deltaHrxnKjPerMol": -45,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 230,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#143066",
+    "precipitateColorHex": "#10244d"
+  },
+  {
+    "id": "blood_red_fe_no3_scn",
+    "name": "Blood-Red Fe(SCN)2+ (Nitrate)",
+    "category": "redox",
+    "equation": "Fe(NO3)3 + KSCN ⇌ [Fe(SCN)]2+ + KNO3",
+    "reactants": {
+      "fe_no3_3": 1,
+      "kscn": 1
+    },
+    "products": {
+      "fe_scn_2plus": 1,
+      "kno3": 1
+    },
+    "deltaHrxnKjPerMol": -21,
+    "activationEnergyKjPerMol": 13,
+    "arrheniusA": 210,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#7c1515"
+  },
+  {
+    "id": "copper_ammonia_complex",
+    "name": "Tetraamminecopper(II) Deep Blue",
+    "category": "acid_base",
+    "equation": "CuSO4(aq) + 4 NH3(aq) → [Cu(NH3)4]SO4(aq)",
+    "reactants": {
+      "cuso4": 1,
+      "nh3": 4
+    },
+    "products": {
+      "cu_nh3_4": 1
+    },
+    "deltaHrxnKjPerMol": -42,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 220,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#15398c",
+    "description": "Light cerulean Cu2+ transforms to deep royal-indigo [Cu(NH3)4]2+."
+  },
+  {
+    "id": "copper_nh4oh_complex",
+    "name": "Copper-Ammonia Complex (Aqueous)",
+    "category": "acid_base",
+    "equation": "CuSO4(aq) + 4 NH4OH(aq) → [Cu(NH3)4]2+ + 4 H2O",
+    "reactants": {
+      "cuso4": 1,
+      "nh4oh": 4
+    },
+    "products": {
+      "cu_nh3_4": 1,
+      "h2o": 4
+    },
+    "deltaHrxnKjPerMol": -39,
+    "activationEnergyKjPerMol": 13,
+    "arrheniusA": 210,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#15398c"
+  },
+  {
+    "id": "chromate_to_dichromate",
+    "name": "Chromate → Dichromate (Acid Shift)",
+    "category": "acid_base",
+    "equation": "2 K2CrO4 + H2SO4 ⇌ K2Cr2O7 + K2SO4 + H2O",
+    "reactants": {
+      "k2cro4": 2,
+      "h2so4": 1
+    },
+    "products": {
+      "k2cr2o7": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -18,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 220,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#b84a14",
+    "description": "Shifts yellow chromate to deep amber-orange dichromate."
+  },
+  {
+    "id": "dichromate_to_chromate",
+    "name": "Dichromate → Chromate (Base Shift)",
+    "category": "acid_base",
+    "equation": "K2Cr2O7 + 2 NaOH ⇌ 2 K2CrO4 + H2O",
+    "reactants": {
+      "k2cr2o7": 1,
+      "naoh": 2
+    },
+    "products": {
+      "k2cro4": 2,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -28,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 220,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#c9a61a"
+  },
+  {
+    "id": "cobalt_pink_to_blue",
+    "name": "Cobalt Chloride Shift (Pink → Blue)",
+    "category": "redox",
+    "equation": "[Co(H2O)6]2+ + 4 Cl- ⇌ [CoCl4]2- + 6 H2O",
+    "reactants": {
+      "cocl2": 1,
+      "hcl": 4
+    },
+    "products": {
+      "co_cl4_2minus": 1,
+      "h2o": 4
+    },
+    "deltaHrxnKjPerMol": 24,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 150,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#1c4d8f"
+  },
+  {
+    "id": "cobalt_blue_to_pink",
+    "name": "Cobalt Chloride Shift (Blue → Pink)",
+    "category": "redox",
+    "equation": "[CoCl4]2- + 6 H2O ⇌ [Co(H2O)6]2+ + 4 Cl-",
+    "reactants": {
+      "co_cl4_2minus": 1,
+      "h2o": 2
+    },
+    "products": {
+      "cocl2": 1
+    },
+    "deltaHrxnKjPerMol": -24,
+    "activationEnergyKjPerMol": 16,
+    "arrheniusA": 120,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#c25978"
+  },
+  {
+    "id": "chemical_chameleon_green",
+    "name": "Chemical Chameleon (Purple → Green)",
+    "category": "redox",
+    "equation": "KMnO4 + Glucose + NaOH → K2MnO4(green)",
+    "reactants": {
+      "kmno4": 2,
+      "glucose": 1,
+      "naoh": 2
+    },
+    "products": {
+      "k2mno4": 2,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -64,
+    "activationEnergyKjPerMol": 20,
+    "arrheniusA": 160,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#226646"
+  },
+  {
+    "id": "chemical_chameleon_brown",
+    "name": "Chemical Chameleon (Green → Brown)",
+    "category": "redox",
+    "equation": "K2MnO4 + Glucose → MnO2(s)↓ (amber-brown)",
+    "reactants": {
+      "k2mno4": 1,
+      "glucose": 1
+    },
+    "products": {
+      "mno2": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -35,
+    "activationEnergyKjPerMol": 24,
+    "arrheniusA": 110,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#6b471b",
+    "precipitateColorHex": "#4f3516"
+  },
+  {
+    "id": "blue_bottle_reduction",
+    "name": "Blue Bottle (Blue → Colorless)",
+    "category": "clock",
+    "equation": "MB(blue) + Glucose + OH- → Leucomethylene Blue",
+    "reactants": {
+      "methylene_blue": 1,
+      "glucose": 1,
+      "naoh": 1
+    },
+    "products": {
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -18,
+    "activationEnergyKjPerMol": 28,
+    "arrheniusA": 160,
+    "inductionSec": 4.5,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#dce6ee"
+  },
+  {
+    "id": "chemical_traffic_light",
+    "name": "Chemical Traffic Light",
+    "category": "clock",
+    "equation": "Indigo Carmine + Glucose + NaOH → Green/Red/Yellow",
+    "reactants": {
+      "indigo_carmine": 1,
+      "glucose": 1,
+      "naoh": 1
+    },
+    "products": {
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -16,
+    "activationEnergyKjPerMol": 26,
+    "arrheniusA": 145,
+    "inductionSec": 3.5,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#2d6e52"
+  },
+  {
+    "id": "limewater_co2_cloud",
+    "name": "Limewater + CO2 Milkiness Test",
+    "category": "precipitation",
+    "equation": "Ca(OH)2(aq) + CO2(g) → CaCO3(s)↓ + H2O",
+    "reactants": {
+      "caoh2": 1,
+      "co2": 1
+    },
+    "products": {
+      "caco3": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -113,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 180,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#e2e6ea",
+    "precipitateColorHex": "#d8dce0"
+  },
+  {
+    "id": "cds_yellow_precip",
+    "name": "Cadmium Sulfide Precipitation",
+    "category": "precipitation",
+    "equation": "Cd(NO3)2 + Na2S → CdS(s, yellow)↓ + 2 NaNO3",
+    "reactants": {
+      "cd_no3_2": 1,
+      "na2s": 1
+    },
+    "products": {
+      "cds": 1,
+      "nano3": 2
+    },
+    "deltaHrxnKjPerMol": -92,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 210,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#cca018",
+    "precipitateColorHex": "#b88f12"
+  },
+  {
+    "id": "agbr_precip",
+    "name": "Silver Bromide Precipitation",
+    "category": "precipitation",
+    "equation": "AgNO3 + KBr → AgBr(s, cream)↓ + KNO3",
+    "reactants": {
+      "agno3": 1,
+      "kbr": 1
+    },
+    "products": {
+      "agbr": 1,
+      "kno3": 1
+    },
+    "deltaHrxnKjPerMol": -84,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 210,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#dfd8be",
+    "precipitateColorHex": "#cfc7ac"
+  },
+  {
+    "id": "agi_precip",
+    "name": "Silver Iodide Precipitation",
+    "category": "precipitation",
+    "equation": "AgNO3 + KI → AgI(s, pale yellow)↓ + KNO3",
+    "reactants": {
+      "agno3": 1,
+      "ki": 1
+    },
+    "products": {
+      "agi": 1,
+      "kno3": 1
+    },
+    "deltaHrxnKjPerMol": -112,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 210,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#d4c97a",
+    "precipitateColorHex": "#bfb362"
+  },
+  {
+    "id": "ni_oh2_precip",
+    "name": "Nickel(II) Hydroxide Precipitation",
+    "category": "precipitation",
+    "equation": "NiSO4 + 2 NaOH → Ni(OH)2(s, green)↓ + Na2SO4",
+    "reactants": {
+      "niso4": 1,
+      "naoh": 2
+    },
+    "products": {
+      "ni_oh_2": 1,
+      "na2so4": 1
+    },
+    "deltaHrxnKjPerMol": -38,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 185,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#5ca37d",
+    "precipitateColorHex": "#4b8a69"
+  },
+  {
+    "id": "pbso4_precip",
+    "name": "Lead(II) Sulfate Precipitation",
+    "category": "precipitation",
+    "equation": "Pb(NO3)2 + Na2SO4 → PbSO4(s)↓ + 2 NaNO3",
+    "reactants": {
+      "pb_no3_2": 1,
+      "na2so4": 1
+    },
+    "products": {
+      "pb_so4": 1,
+      "nano3": 2
+    },
+    "deltaHrxnKjPerMol": -24,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#e6eaee",
+    "precipitateColorHex": "#d6dbe0"
+  },
+  {
+    "id": "fe_oh2_precip",
+    "name": "Iron(II) Hydroxide Precipitation",
+    "category": "precipitation",
+    "equation": "FeSO4 + 2 NaOH → Fe(OH)2(s, sage)↓ + Na2SO4",
+    "reactants": {
+      "feso4": 1,
+      "naoh": 2
+    },
+    "products": {
+      "fe_oh_2": 1,
+      "na2so4": 1
+    },
+    "deltaHrxnKjPerMol": -34,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 175,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#4f7a61",
+    "precipitateColorHex": "#416650"
+  },
+  {
+    "id": "zn_oh2_precip",
+    "name": "Zinc Hydroxide Precipitation",
+    "category": "precipitation",
+    "equation": "ZnSO4 + 2 NaOH → Zn(OH)2(s)↓ + Na2SO4",
+    "reactants": {
+      "znso4": 1,
+      "naoh": 2
+    },
+    "products": {
+      "zn_oh_2": 1,
+      "na2so4": 1
+    },
+    "deltaHrxnKjPerMol": -29,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 175,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#e2e6ea",
+    "precipitateColorHex": "#d2d6da"
+  },
+  {
+    "id": "mn_oh2_precip",
+    "name": "Manganese(II) Hydroxide Precipitation",
+    "category": "precipitation",
+    "equation": "MnSO4 + 2 NaOH → Mn(OH)2(s)↓ + Na2SO4",
+    "reactants": {
+      "mnso4": 1,
+      "naoh": 2
+    },
+    "products": {
+      "mn_oh_2": 1,
+      "na2so4": 1
+    },
+    "deltaHrxnKjPerMol": -31,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 170,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#cdbba8",
+    "precipitateColorHex": "#baa793"
+  },
+  {
+    "id": "al_oh3_precip",
+    "name": "Aluminum Hydroxide Gelatinous Precipitate",
+    "category": "precipitation",
+    "equation": "AlCl3 + 3 NaOH → Al(OH)3(s)↓ + 3 NaCl",
+    "reactants": {
+      "alcl3": 1,
+      "naoh": 3
+    },
+    "products": {
+      "al_oh_3": 1,
+      "nacl": 3
+    },
+    "deltaHrxnKjPerMol": -46,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 185,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#e6eaee",
+    "precipitateColorHex": "#d6dbe0"
+  },
+  {
+    "id": "cac2_acetylene",
+    "name": "Calcium Carbide + Water → Acetylene",
+    "category": "gas_phase",
+    "equation": "CaC2(s) + 2 H2O(l) → C2H2(g)↑ + Ca(OH)2",
+    "reactants": {
+      "cac2": 1,
+      "h2o": 2
+    },
+    "products": {
+      "acetylene": 1,
+      "caoh2": 1
+    },
+    "deltaHrxnKjPerMol": -127,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 240,
+    "smokeGasId": "acetylene",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#cbd5e1"
+  },
+  {
+    "id": "ammonium_dichromate_volcano",
+    "name": "Ammonium Dichromate Volcano",
+    "category": "decomposition",
+    "equation": "(NH4)2Cr2O7 —[Δ]→ Cr2O3(s) + N2(g) + 4 H2O(g)",
+    "reactants": {
+      "nh4_2cr2o7": 1
+    },
+    "products": {
+      "cr2o3": 1,
+      "n2": 1,
+      "h2o": 4
+    },
+    "deltaHrxnKjPerMol": -315,
+    "activationEnergyKjPerMol": 32,
+    "arrheniusA": 260,
+    "minTempK": 340,
+    "smokeGasId": "n2",
+    "precipitateColorHex": "#3c5e3a",
+    "description": "Produces voluminous matte green Cr2O3 ash and dense steam."
+  },
+  {
+    "id": "ln2_cryo_fog",
+    "name": "Liquid Nitrogen Cryogenic Fog",
+    "category": "decomposition",
+    "equation": "N2(l) → N2(g, -196 °C condensation fog)",
+    "reactants": {
+      "ln2": 1
+    },
+    "products": {
+      "n2": 1
+    },
+    "deltaHrxnKjPerMol": 5.56,
+    "activationEnergyKjPerMol": 6,
+    "arrheniusA": 220,
+    "smokeGasId": "n2",
+    "description": "Rapidly boils producing heavy cold water-vapor fog and frost."
+  },
+  {
+    "id": "li_water_reaction",
+    "name": "Lithium + Water Fizzing Redox",
+    "category": "redox",
+    "equation": "2 Li(s) + 2 H2O → 2 LiOH + H2(g)↑",
+    "reactants": {
+      "li": 2,
+      "h2o": 2
+    },
+    "products": {
+      "lioh": 2,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -222,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 260,
+    "smokeGasId": "h2"
+  },
+  {
+    "id": "ca_water_reaction",
+    "name": "Calcium + Water Hydrogen Evolution",
+    "category": "redox",
+    "equation": "Ca(s) + 2 H2O → Ca(OH)2(s) + H2(g)↑",
+    "reactants": {
+      "ca": 1,
+      "h2o": 2
+    },
+    "products": {
+      "caoh2": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -414,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 190,
+    "smokeGasId": "h2",
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#e2e6ea"
+  },
+  {
+    "id": "fe_hcl_hydrogen",
+    "name": "Iron + HCl Hydrogen Evolution",
+    "category": "redox",
+    "equation": "Fe(s) + 2 HCl(aq) → FeCl2(aq) + H2(g)↑",
+    "reactants": {
+      "fe": 1,
+      "hcl": 2
+    },
+    "products": {
+      "fe_cl2": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -89,
+    "activationEnergyKjPerMol": 28,
+    "arrheniusA": 145,
+    "smokeGasId": "h2",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#7da684"
+  },
+  {
+    "id": "al_hcl_hydrogen",
+    "name": "Aluminum + HCl Rapid H2 Evolution",
+    "category": "redox",
+    "equation": "2 Al(s) + 6 HCl(aq) → 2 AlCl3(aq) + 3 H2(g)↑",
+    "reactants": {
+      "al": 2,
+      "hcl": 6
+    },
+    "products": {
+      "alcl3": 2,
+      "h2": 3
+    },
+    "deltaHrxnKjPerMol": -1049,
+    "activationEnergyKjPerMol": 26,
+    "arrheniusA": 210,
+    "smokeGasId": "h2"
+  },
+  {
+    "id": "fe_cuso4_displacement",
+    "name": "Iron Nail + CuSO4 Displacement",
+    "category": "redox",
+    "equation": "Fe(s) + CuSO4(aq) → FeSO4(aq) + Cu(s)↓",
+    "reactants": {
+      "fe": 1,
+      "cuso4": 1
+    },
+    "products": {
+      "feso4": 1,
+      "cu": 1
+    },
+    "deltaHrxnKjPerMol": -157,
+    "activationEnergyKjPerMol": 24,
+    "arrheniusA": 150,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#6ea87d",
+    "precipitateColorHex": "#9c5a2c"
+  },
+  {
+    "id": "zn_agno3_displacement",
+    "name": "Zinc + Silver Nitrate Displacement",
+    "category": "crystallization",
+    "equation": "Zn(s) + 2 AgNO3(aq) → Zn(NO3)2(aq) + 2 Ag(s)↓",
+    "reactants": {
+      "zn": 1,
+      "agno3": 2
+    },
+    "products": {
+      "zn_no3_2": 1,
+      "ag": 2
+    },
+    "deltaHrxnKjPerMol": -312,
+    "activationEnergyKjPerMol": 24,
+    "arrheniusA": 160,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#aeb5be",
+    "precipitateColorHex": "#a3abb4"
+  },
+  {
+    "id": "sn_cucl2_displacement",
+    "name": "Tin + Copper(II) Chloride Redox",
+    "category": "redox",
+    "equation": "Sn(s) + CuCl2(aq) → SnCl2(aq) + Cu(s)↓",
+    "reactants": {
+      "sn": 1,
+      "cucl2": 1
+    },
+    "products": {
+      "sncl2": 1,
+      "cu": 1
+    },
+    "deltaHrxnKjPerMol": -92,
+    "activationEnergyKjPerMol": 26,
+    "arrheniusA": 140,
+    "precipitateColorHex": "#9c5a2c"
+  },
+  {
+    "id": "cu_ag_no3_wire",
+    "name": "Copper Wire Silver Tree",
+    "category": "crystallization",
+    "equation": "Cu(wire) + 2 AgNO3 → Cu(NO3)2 + 2 Ag↓",
+    "reactants": {
+      "copper_wire": 1,
+      "agno3": 2
+    },
+    "products": {
+      "cu_no3_2": 1,
+      "ag": 2
+    },
+    "deltaHrxnKjPerMol": -147,
+    "activationEnergyKjPerMol": 26,
+    "arrheniusA": 145,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#1b6f96"
+  },
+  {
+    "id": "h2so4_na2co3_fizz",
+    "name": "Sulfuric Acid + Carbonate Effervescence",
+    "category": "acid_base",
+    "equation": "H2SO4 + Na2CO3 → Na2SO4 + H2O + CO2(g)↑",
+    "reactants": {
+      "h2so4": 1,
+      "na2co3": 1
+    },
+    "products": {
+      "na2so4": 1,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": -25,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 210,
+    "smokeGasId": "co2"
+  },
+  {
+    "id": "citric_bicarbonate_fizz",
+    "name": "Citric Acid + Bicarbonate Bath Bomb",
+    "category": "acid_base",
+    "equation": "C6H8O7 + 3 NaHCO3 → Na3C6H5O7 + 3 H2O + 3 CO2(g)",
+    "reactants": {
+      "citric_acid": 1,
+      "nahco3": 3
+    },
+    "products": {
+      "na_citrate": 1,
+      "h2o": 3,
+      "co2": 3
+    },
+    "deltaHrxnKjPerMol": 32,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 180,
+    "smokeGasId": "co2"
+  },
+  {
+    "id": "hbr_naoh_neutralization",
+    "name": "HBr + NaOH Neutralization",
+    "category": "acid_base",
+    "equation": "HBr(aq) + NaOH(aq) → NaBr(aq) + H2O",
+    "reactants": {
+      "hbr": 1,
+      "naoh": 1
+    },
+    "products": {
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -57.3,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#c41e68"
+  },
+  {
+    "id": "hi_koh_neutralization",
+    "name": "HI + KOH Neutralization",
+    "category": "acid_base",
+    "equation": "HI(aq) + KOH(aq) → KI(aq) + H2O",
+    "reactants": {
+      "hi": 1,
+      "koh": 1
+    },
+    "products": {
+      "ki": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -57.2,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#b82564"
+  },
+  {
+    "id": "h3po4_naoh_neutralization",
+    "name": "Phosphoric Acid + NaOH",
+    "category": "acid_base",
+    "equation": "H3PO4 + 3 NaOH → Na3PO4 + 3 H2O",
+    "reactants": {
+      "h3po4": 1,
+      "naoh": 3
+    },
+    "products": {
+      "na3po4": 1,
+      "h2o": 3
+    },
+    "deltaHrxnKjPerMol": -148,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 185,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#c41e68"
+  },
+  {
+    "id": "hno3_naoh_neutralization",
+    "name": "Nitric Acid + NaOH",
+    "category": "acid_base",
+    "equation": "HNO3 + NaOH → NaNO3 + H2O",
+    "reactants": {
+      "hno3": 1,
+      "naoh": 1
+    },
+    "products": {
+      "nano3": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -57.3,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#c41e68"
+  },
+  {
+    "id": "hcl_lioh_neutralization",
+    "name": "HCl + LiOH Neutralization",
+    "category": "acid_base",
+    "equation": "HCl + LiOH → LiCl + H2O",
+    "reactants": {
+      "hcl": 1,
+      "lioh": 1
+    },
+    "products": {
+      "licl": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -57.2,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#c41e68"
+  },
+  {
+    "id": "salicylic_fecl3_test",
+    "name": "Salicylic Acid + FeCl3 Violet Test",
+    "category": "biochem_assay",
+    "equation": "Salicylic Acid + FeCl3 → Violet Phenol Complex",
+    "reactants": {
+      "salicylic_acid": 1,
+      "fecl3": 1
+    },
+    "products": {
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -12,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 170,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#59337a"
+  },
+  {
+    "id": "ninhydrin_protein_assay",
+    "name": "Ninhydrin Amino Acid Purple Test",
+    "category": "biochem_assay",
+    "equation": "Ninhydrin + Protein —[Δ]→ Ruhemann Purple",
+    "reactants": {
+      "ninhydrin": 1,
+      "protein": 1
+    },
+    "products": {
+      "protein": 1
+    },
+    "deltaHrxnKjPerMol": -6,
+    "activationEnergyKjPerMol": 28,
+    "arrheniusA": 150,
+    "minTempK": 325,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#5b2e7a"
+  },
+  {
+    "id": "h2o2_yeast_foam",
+    "name": "Yeast-Catalyzed Peroxide Foam",
+    "category": "catalytic_foam",
+    "equation": "2 H2O2 —[Yeast]→ 2 H2O + O2(g)↑",
+    "reactants": {
+      "h2o2": 2
+    },
+    "products": {
+      "h2o": 2,
+      "o2": 1
+    },
+    "catalysts": [
+      "dry_yeast",
+      "dish_soap"
+    ],
+    "deltaHrxnKjPerMol": -196.1,
+    "activationEnergyKjPerMol": 42,
+    "arrheniusA": 18000000,
+    "smokeGasId": "o2",
+    "producesFoam": true,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#e2d4ae"
+  },
+  {
+    "id": "kclo3_sugar_decomposition",
+    "name": "KClO3 + Sucrose Thermal Oxidation",
+    "category": "combustion",
+    "equation": "8 KClO3 + C12H22O11 —[Δ]→ 8 KCl + 12 CO2 + 11 H2O",
+    "reactants": {
+      "kclo3": 2,
+      "sucrose": 1
+    },
+    "products": {
+      "kcl": 2,
+      "co2": 3,
+      "h2o": 3
+    },
+    "deltaHrxnKjPerMol": -420,
+    "activationEnergyKjPerMol": 42,
+    "arrheniusA": 360,
+    "minTempK": 420,
+    "smokeGasId": "co2"
+  },
+  {
+    "id": "sncl2_fecl3_redox",
+    "name": "Tin(II) Reduces Iron(III)",
+    "category": "redox",
+    "equation": "SnCl2 + 2 FeCl3 → SnCl4 + 2 FeCl2",
+    "reactants": {
+      "sncl2": 1,
+      "fecl3": 2
+    },
+    "products": {
+      "fe_cl2": 2
+    },
+    "deltaHrxnKjPerMol": -68,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 175,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#7da684"
+  },
+  {
+    "id": "pb_acetate_ki_gold",
+    "name": "Lead Acetate + KI Golden Rain",
+    "category": "precipitation",
+    "equation": "Pb(CH3COO)2 + 2 KI → PbI2(s)↓ + 2 CH3COOK",
+    "reactants": {
+      "pb_acetate": 1,
+      "ki": 2
+    },
+    "products": {
+      "pbi2": 1
+    },
+    "deltaHrxnKjPerMol": -36,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 180,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#d19b12",
+    "precipitateColorHex": "#c49110"
+  },
+  {
+    "id": "quicklime_slaking",
+    "name": "Quicklime Slaking (Exothermic)",
+    "category": "acid_base",
+    "equation": "CaO(s) + H2O(l) → Ca(OH)2(aq) + Heat",
+    "reactants": {
+      "cao": 1,
+      "h2o": 1
+    },
+    "products": {
+      "caoh2": 1
+    },
+    "deltaHrxnKjPerMol": -65.2,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 210,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#e2e6ea"
+  },
+  {
+    "id": "cus_h2s_precip",
+    "name": "Copper(II) + H2S Black Sulfide",
+    "category": "precipitation",
+    "equation": "CuSO4 + H2S(g) → CuS(s, black)↓ + H2SO4",
+    "reactants": {
+      "cuso4": 1,
+      "h2s": 1
+    },
+    "products": {
+      "cus": 1,
+      "h2so4": 1
+    },
+    "deltaHrxnKjPerMol": -102,
+    "activationEnergyKjPerMol": 12,
+    "arrheniusA": 210,
+    "plumeKind": "precipitate_cloud",
+    "plumeColorHex": "#1a1f28",
+    "precipitateColorHex": "#10141c"
+  },
+  {
+    "id": "fe2o3_hcl_dissolve",
+    "name": "Rust Dissolution in HCl",
+    "category": "acid_base",
+    "equation": "Fe2O3(s) + 6 HCl → 2 FeCl3(aq) + 3 H2O",
+    "reactants": {
+      "fe2o3": 1,
+      "hcl": 6
+    },
+    "products": {
+      "fecl3": 2,
+      "h2o": 3
+    },
+    "deltaHrxnKjPerMol": -92,
+    "activationEnergyKjPerMol": 24,
+    "arrheniusA": 145,
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#a86419"
+  },
+  {
+    "id": "nh3_hbr_white_smoke",
+    "name": "NH3 + HBr White Smoke",
+    "category": "gas_phase",
+    "equation": "NH3(g) + HBr(aq) → NH4Br(s, white aerosol)",
+    "reactants": {
+      "nh3": 1,
+      "hbr": 1
+    },
+    "products": {
+      "nh4_br": 1
+    },
+    "deltaHrxnKjPerMol": -165,
+    "activationEnergyKjPerMol": 10,
+    "arrheniusA": 290,
+    "smokeGasId": "nh4cl",
+    "plumeKind": "diffusion",
+    "plumeColorHex": "#d4d8dd"
+  }
+]

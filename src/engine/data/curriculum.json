@@ -1,0 +1,930 @@
+[
+  {
+    "id": "ap-titration",
+    "board": "AP",
+    "code": "AP-LAB-14",
+    "title": "Acid-Base Titration & Equivalence Point",
+    "summary": "Perform a strong acid–strong base titration (HCl with NaOH) using phenolphthalein indicator, capturing the sharp pH jump and 1st-derivative equivalence marker.",
+    "difficulty": "Foundational",
+    "estimatedMinutes": 20,
+    "animationType": "titration_proton",
+    "balancedEquation": "HCl(aq) + NaOH(aq) → NaCl(aq) + H₂O(l)",
+    "keyEquations": [
+      "M₁V₁ = M₂V₂ (equivalence point)",
+      "pH = -log[H₃O⁺]",
+      "pH + pOH = 14.00 (25 °C)",
+      "d(pH)/dV peak ⇒ Equivalence Point"
+    ],
+    "examKeyPoints": [
+      "For strong acid + strong base, equivalence pH = 7.00 (all spectator ions).",
+      "Choose an indicator whose pKa ± 1 spans the steep vertical jump.",
+      "Common pitfall: confusing endpoint (color change) with equivalence (n_acid = n_base).",
+      "Half-equivalence point of weak acids satisfies pH = pKa."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Titration Curve (pH vs Base Added)",
+        "xKey": "titrationBaseMl",
+        "yKeys": ["pH"],
+        "showDerivative": true,
+        "note": "Identify sharp vertical jump & 1st-derivative dpH/dV peak."
+      },
+      {
+        "title": "Conductivity vs Time",
+        "xKey": "t",
+        "yKeys": ["conductivityMsCm"],
+        "note": "Minimum conductivity occurs at stoichiometric equivalence."
+      }
+    ],
+    "objectives": [
+      "Prepare an acidified analyte flask with HCl and phenolphthalein.",
+      "Engage magnetic stirring for uniform mixing during titration.",
+      "Titrate slowly with NaOH until bulk pH passes the equivalence point into the pale-pink endpoint (pH 7.0–10.5).",
+      "Capture a slow-motion replay snapshot of the indicator plume diffusion."
+    ],
+    "theoreticalValue": {
+      "label": "Equivalence Point pH",
+      "value": 7.0,
+      "unit": "pH",
+      "tolerancePct": 15
+    },
+    "initialVesselIds": ["vessel-erlenmeyer-1"],
+    "steps": [
+      {
+        "id": "ap-tit-1",
+        "instruction": "Verify the 250 mL Erlenmeyer flask contains aqueous HCl analyte (>= 0.005 mol).",
+        "hint": "Select the 250 mL Erlenmeyer flask and add HCl from the Reagent Inventory if needed.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "hcl", "minMoles": 0.005 }
+      },
+      {
+        "id": "ap-tit-2",
+        "instruction": "Add phenolphthalein indicator to the analyte flask.",
+        "hint": "Add at least 0.0001 mol of phenolphthalein so the basic endpoint turns vivid pink.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "phenolphthalein", "minMoles": 0.0001 }
+      },
+      {
+        "id": "ap-tit-3",
+        "instruction": "Turn on the magnetic stirrer (>= 200 RPM) for continuous swirl mixing.",
+        "hint": "Use the Stir Bar RPM slider in the Vessel Inspector.",
+        "check": { "type": "vessel_stirring", "vesselId": "vessel-erlenmeyer-1", "min": 200 }
+      },
+      {
+        "id": "ap-tit-4",
+        "instruction": "Deliver NaOH titrant (>= 0.010 mol) to neutralize the acid.",
+        "hint": "Use the Burette dispenser or add NaOH directly from the Inventory Drawer.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "naoh", "minMoles": 0.01 }
+      },
+      {
+        "id": "ap-tit-5",
+        "instruction": "Reach the equivalence / endpoint zone (pH between 6.8 and 10.5).",
+        "hint": "Inspect live pH in the Vessel Inspector or Telemetry Dock titration curve.",
+        "check": { "type": "vessel_ph_range", "vesselId": "vessel-erlenmeyer-1", "min": 6.8, "max": 10.5 }
+      },
+      {
+        "id": "ap-tit-6",
+        "instruction": "Capture a Replay Studio recording of the titration swirl.",
+        "hint": "Press Record in the Replay Studio bar or run a titration demo trigger.",
+        "check": { "type": "replay_captured" }
+      }
+    ]
+  },
+  {
+    "id": "ap-beer-lambert",
+    "board": "AP",
+    "code": "AP-LAB-01",
+    "title": "Beer-Lambert Spectrophotometry (CuSO4)",
+    "summary": "Prepare a colored copper(II) sulfate solution, illuminate it under laser/beam scattering, and verify concentration-dependent absorbance behavior.",
+    "difficulty": "Foundational",
+    "estimatedMinutes": 15,
+    "animationType": "beer_lambert_beam",
+    "balancedEquation": "CuSO₄(s) → [Cu(H₂O)₆]²⁺(aq) + SO₄²⁻(aq)",
+    "keyEquations": [
+      "A = εbc",
+      "A = -log₁₀(I / I₀) = -log₁₀(T)",
+      "λ_max ≈ 635–810 nm for [Cu(H₂O)₆]²⁺",
+      "Slope of A vs c = εb"
+    ],
+    "examKeyPoints": [
+      "Set spectrophotometer to λ_max (complementary to solution color) for max sensitivity.",
+      "Always blank the cuvette with pure solvent (DI water) first.",
+      "Rinsing error with water dilutes the sample ⇒ falsely LOW absorbance.",
+      "Fingerprints on cuvette scatter light ⇒ falsely HIGH absorbance."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Absorbance vs Time (Beer-Lambert)",
+        "xKey": "t",
+        "yKeys": ["absorbanceAu"],
+        "note": "Check linear rise in absorbance as CuSO4 concentration increases."
+      },
+      {
+        "title": "Volume vs Absorbance",
+        "xKey": "volumeMl",
+        "yKeys": ["absorbanceAu"],
+        "note": "Diluting with solvent reduces A proportionally."
+      }
+    ],
+    "objectives": [
+      "Prepare an aqueous CuSO4 stock solution in the 100 mL cylinder or beaker.",
+      "Dissolve sufficient CuSO4 to produce measurable cyan-blue absorbance.",
+      "Stir gently to ensure homogeneous molar absorptivity."
+    ],
+    "theoreticalValue": {
+      "label": "Molar Absorptivity (ε @ 635 nm)",
+      "value": 12.1,
+      "unit": "L/(mol·cm)",
+      "tolerancePct": 10
+    },
+    "initialVesselIds": ["vessel-cylinder-biphasic"],
+    "steps": [
+      {
+        "id": "ap-bl-1",
+        "instruction": "Ensure the graduated cylinder contains water solvent (>= 1.0 mol).",
+        "hint": "Select the 100 mL Graduated Cylinder and add H2O.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-cylinder-biphasic", "reagentId": "h2o", "minMoles": 1.0 }
+      },
+      {
+        "id": "ap-bl-2",
+        "instruction": "Add CuSO4 analyte (>= 0.015 mol) to create the absorbing standard.",
+        "hint": "Add CuSO4 from the Reagent Inventory.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-cylinder-biphasic", "reagentId": "cuso4", "minMoles": 0.015 }
+      },
+      {
+        "id": "ap-bl-3",
+        "instruction": "Mix the solution briefly (stirring >= 100 RPM) or verify uniform pH (3.5–7.5).",
+        "hint": "Aqueous CuSO4 is mildly acidic due to Cu2+ hydrolysis.",
+        "check": { "type": "vessel_ph_range", "vesselId": "vessel-cylinder-biphasic", "min": 3.5, "max": 7.5 }
+      }
+    ]
+  },
+  {
+    "id": "ap-calorimetry-hess",
+    "board": "AP",
+    "code": "AP-LAB-12",
+    "title": "Calorimetry & Hess's Law Enthalpy",
+    "summary": "Measure the temperature rise of an exothermic acid–base neutralization in an insulated vessel and compare against the standard enthalpy of neutralization.",
+    "difficulty": "Intermediate",
+    "estimatedMinutes": 25,
+    "animationType": "calorimetry_heat",
+    "balancedEquation": "H⁺(aq) + OH⁻(aq) → H₂O(l)   ΔH° = -57.3 kJ/mol",
+    "keyEquations": [
+      "q = m c ΔT",
+      "ΔH_rxn = -q_soln / n_limiting",
+      "ΔH°_rxn = ΣΔH°_f(prod) − ΣΔH°_f(react)",
+      "Hess's Law: ΔH_total = ΔH₁ + ΔH₂ + ..."
+    ],
+    "examKeyPoints": [
+      "Exothermic reaction releases heat to water ⇒ T_soln rises, ΔH is NEGATIVE.",
+      "Always divide by moles of the LIMITING reactant (never total solution moles).",
+      "Heat loss to surroundings makes measured |ΔH| smaller than literature value.",
+      "Use total combined solution mass m = ρ·V_total in q = mcΔT."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Calorimetry Temperature Profile (ΔT)",
+        "xKey": "t",
+        "yKeys": ["temperatureC"],
+        "note": "Extrapolate peak T_max back to mixing time to correct cooling loss."
+      },
+      {
+        "title": "Temp & Reaction Rate",
+        "xKey": "t",
+        "yKeys": ["temperatureC", "reactionRate"],
+        "note": "Rate spike drives the sharp initial thermal rise."
+      }
+    ],
+    "objectives": [
+      "Load HCl and NaOH into the reaction flask under vigorous stirring.",
+      "Observe exothermic temperature rise above 27 °C (300.15 K).",
+      "Log the temperature curve in the Telemetry Dock."
+    ],
+    "theoreticalValue": {
+      "label": "ΔH° Neutralization",
+      "value": -57.3,
+      "unit": "kJ/mol",
+      "tolerancePct": 12
+    },
+    "initialVesselIds": ["vessel-erlenmeyer-1"],
+    "steps": [
+      {
+        "id": "ap-cal-1",
+        "instruction": "Ensure HCl (>= 0.01 mol) is present in the calorimeter flask.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "hcl", "minMoles": 0.01 }
+      },
+      {
+        "id": "ap-cal-2",
+        "instruction": "Add NaOH (>= 0.01 mol) to initiate exothermic neutralization.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "naoh", "minMoles": 0.01 }
+      },
+      {
+        "id": "ap-cal-3",
+        "instruction": "Stir at >= 300 RPM to distribute heat uniformly.",
+        "check": { "type": "vessel_stirring", "vesselId": "vessel-erlenmeyer-1", "min": 300 }
+      },
+      {
+        "id": "ap-cal-4",
+        "instruction": "Observe solution temperature rising above 300.15 K (27.0 °C).",
+        "hint": "Heat gently or add concentrated acid/base to observe the exothermic rise.",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-erlenmeyer-1", "target": 300.15 }
+      }
+    ]
+  },
+  {
+    "id": "ap-iodine-clock",
+    "board": "AP",
+    "code": "AP-LAB-03",
+    "title": "Iodine Clock Kinetics & Induction Delay",
+    "summary": "Mix potassium iodate (KIO3), sodium bisulfite/thiosulfate, and starch indicator in the fume hood beaker to measure the sudden blue-black clock wave front.",
+    "difficulty": "Advanced",
+    "estimatedMinutes": 25,
+    "animationType": "iodine_clock_scavenge",
+    "balancedEquation": "I₂(aq) + 2S₂O₃²⁻(aq) → 2I⁻(aq) + S₄O₆²⁻(aq) (fast delay)",
+    "keyEquations": [
+      "Rate = k[A]ᵐ[B]ⁿ",
+      "k = A · e^(−Ea / RT)",
+      "ln(k₂ / k₁) = −(Ea / R)(1/T₂ − 1/T₁)",
+      "Average Rate = Δ[S₂O₃²⁻] / (2·Δt)"
+    ],
+    "examKeyPoints": [
+      "S₂O₃²⁻ rapidly consumes I₂ until completely depleted; THEN starch-I₃⁻ turns blue-black.",
+      "Initial rate ∝ 1 / t_colorChange (when limiting [S₂O₃²⁻] is held constant).",
+      "Increasing temperature raises BOTH collision frequency AND fraction with E ≥ Ea.",
+      "Catalysts lower Ea via an alternative mechanism without changing ΔH."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Reaction Rate & Absorbance vs Time",
+        "xKey": "t",
+        "yKeys": ["reactionRate", "absorbanceAu"],
+        "note": "Sudden jump in absorbance marks depletion of S2O3^2-."
+      },
+      {
+        "title": "Temperature vs Rate",
+        "xKey": "temperatureC",
+        "yKeys": ["reactionRate"],
+        "note": "Exponential Arrhenius growth of k with T."
+      }
+    ],
+    "objectives": [
+      "Combine KIO3 and starch indicator with a reducing timer reagent.",
+      "Engage stirring to maintain homogeneous kinetics.",
+      "Capture the sudden dark indigo clock wave propagation in Replay Studio."
+    ],
+    "theoreticalValue": {
+      "label": "Typical Induction Time",
+      "value": 4.2,
+      "unit": "s",
+      "tolerancePct": 25
+    },
+    "initialVesselIds": ["vessel-hood-clock"],
+    "steps": [
+      {
+        "id": "ap-clk-1",
+        "instruction": "Verify the fume hood beaker contains KIO3 (>= 0.005 mol).",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-hood-clock", "reagentId": "kio3", "minMoles": 0.005 }
+      },
+      {
+        "id": "ap-clk-2",
+        "instruction": "Ensure starch indicator (>= 0.001 mol) is present to complex triiodide.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-hood-clock", "reagentId": "starch", "minMoles": 0.001 }
+      },
+      {
+        "id": "ap-clk-3",
+        "instruction": "Add sodium thiosulfate (na2s2o3) or trigger the Iodine Clock demo.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-hood-clock", "reagentId": "na2s2o3", "minMoles": 0.005 }
+      },
+      {
+        "id": "ap-clk-4",
+        "instruction": "Keep magnetic stirring active (>= 150 RPM) during induction.",
+        "check": { "type": "vessel_stirring", "vesselId": "vessel-hood-clock", "min": 150 }
+      },
+      {
+        "id": "ap-clk-5",
+        "instruction": "Capture a slow-mo replay of the clock wave front.",
+        "check": { "type": "replay_captured" }
+      }
+    ]
+  },
+  {
+    "id": "ap-galvanic-nernst",
+    "board": "AP",
+    "code": "AP-LAB-15",
+    "title": "Galvanic Cell & Nernst Equation",
+    "summary": "Construct a Daniell Zn|Zn2+ || Cu2+|Cu galvanic cell, connect it to the 3D breadboard circuit, and verify that cell EMF drives the indicator LED.",
+    "difficulty": "Intermediate",
+    "estimatedMinutes": 20,
+    "animationType": "galvanic_nernst",
+    "balancedEquation": "Zn(s) + Cu²⁺(aq) → Zn²⁺(aq) + Cu(s)   E° = +1.10 V",
+    "keyEquations": [
+      "E°_cell = E°_cathode − E°_anode",
+      "E = E° − (RT / nF) · ln(Q)",
+      "ΔG° = −n F E°_cell",
+      "Q = [Zn²⁺] / [Cu²⁺]"
+    ],
+    "examKeyPoints": [
+      "AN OX (anode oxidation), RED CAT (cathode reduction); e⁻ flow anode → cathode.",
+      "Salt bridge maintains electrical neutrality (anions → anode, cations → cathode).",
+      "NEVER multiply E° by stoichiometric coefficients (intensive property!).",
+      "Increasing reactant [Cu²⁺] lowers Q ⇒ E_cell INCREASES."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Cell Voltage & Current vs Time",
+        "xKey": "t",
+        "yKeys": ["voltageV", "currentMa"],
+        "note": "Check steady EMF near +1.10 V under light load."
+      },
+      {
+        "title": "Power Output (mW)",
+        "xKey": "t",
+        "yKeys": ["powerMw"],
+        "note": "P = V × I dissipated in the breadboard load."
+      }
+    ],
+    "objectives": [
+      "Verify standard Zn/Cu cell potential near +1.10 V.",
+      "Close the breadboard switch so the galvanic cell lights the 3D LED.",
+      "Observe voltage/current telemetry as ion concentrations vary."
+    ],
+    "theoreticalValue": {
+      "label": "Standard Cell Potential E°cell",
+      "value": 1.1,
+      "unit": "V",
+      "tolerancePct": 10
+    },
+    "initialVesselIds": ["vessel-beaker-precip"],
+    "steps": [
+      {
+        "id": "ap-gal-1",
+        "instruction": "Switch on the Electro/Circuit Sandbox and close the circuit switch to light the LED from the galvanic cell.",
+        "hint": "Open the Electro / Circuits panel and enable the Galvanic Cell -> LED circuit.",
+        "check": { "type": "circuit_led_lit" }
+      },
+      {
+        "id": "ap-gal-2",
+        "instruction": "Ensure copper(II) electrolyte or reaction vessel is above 293.15 K (20 °C) for standard Nernst conditions.",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-beaker-precip", "target": 293.15 }
+      },
+      {
+        "id": "ap-gal-3",
+        "instruction": "Capture the electrochemistry cell telemetry & replay.",
+        "check": { "type": "replay_captured" }
+      }
+    ]
+  },
+  {
+    "id": "ib-sl-neutralization",
+    "board": "IB_SL",
+    "code": "IB-SL-19",
+    "title": "Enthalpy of Neutralization (Calorimetry)",
+    "summary": "Determine the molar enthalpy change of neutralization between strong acid (HCl) and strong base (NaOH) by tracking ΔT under continuous agitation.",
+    "difficulty": "Foundational",
+    "estimatedMinutes": 20,
+    "animationType": "neutralization_enthalpy",
+    "balancedEquation": "HCl(aq) + NaOH(aq) → NaCl(aq) + H₂O(l)   ΔH° = -57.3 kJ/mol",
+    "keyEquations": [
+      "q = m c ΔT  (c = 4.18 J g⁻¹ K⁻¹)",
+      "ΔH = −q / n(H₂O formed)",
+      "% Error = |exp − lit| / |lit| × 100%",
+      "ΔT(°C) = ΔT(K)"
+    ],
+    "examKeyPoints": [
+      "IB requires propagating ± thermometer uncertainty into ΔT (2× absolute uncertainty).",
+      "Assume dilute aqueous solution has density 1.00 g cm⁻³ and c = 4.18 J g⁻¹ K⁻¹.",
+      "Biggest systematic error: heat loss to air/cup (always causes underestimate of |ΔH|).",
+      "Extrapolate linear cooling curve back to mixing time for accurate ΔT."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Neutralization Cooling Curve (T vs t)",
+        "xKey": "t",
+        "yKeys": ["temperatureC"],
+        "note": "Read ΔT from baseline to peak temperature."
+      },
+      {
+        "title": "pH vs Time",
+        "xKey": "t",
+        "yKeys": ["pH"],
+        "note": "Confirm neutralization settles near pH 7."
+      }
+    ],
+    "objectives": [
+      "Prepare an acid solution in the primary Erlenmeyer calorimeter.",
+      "Add stoichiometric NaOH base and mix vigorously.",
+      "Verify temperature elevation and near-neutral pH (6.5–8.5)."
+    ],
+    "theoreticalValue": {
+      "label": "ΔH°neut",
+      "value": -57.3,
+      "unit": "kJ/mol",
+      "tolerancePct": 10
+    },
+    "initialVesselIds": ["vessel-erlenmeyer-1"],
+    "steps": [
+      {
+        "id": "ib-n-1",
+        "instruction": "Verify aqueous HCl (>= 0.01 mol) in the 250 mL Erlenmeyer flask.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "hcl", "minMoles": 0.01 }
+      },
+      {
+        "id": "ib-n-2",
+        "instruction": "Add NaOH (>= 0.01 mol) to neutralize the acid.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "naoh", "minMoles": 0.01 }
+      },
+      {
+        "id": "ib-n-3",
+        "instruction": "Engage magnetic stirring (>= 250 RPM) for uniform heat transfer.",
+        "check": { "type": "vessel_stirring", "vesselId": "vessel-erlenmeyer-1", "min": 250 }
+      },
+      {
+        "id": "ib-n-4",
+        "instruction": "Verify solution pH settles inside 6.5–8.5 near the stoichiometric point.",
+        "check": { "type": "vessel_ph_range", "vesselId": "vessel-erlenmeyer-1", "min": 6.5, "max": 8.5 }
+      }
+    ]
+  },
+  {
+    "id": "ib-sl-molar-volume-h2",
+    "board": "IB_SL",
+    "code": "IB-SL-01",
+    "title": "Molar Volume of Hydrogen Gas (Mg + HCl)",
+    "summary": "React magnesium ribbon with excess dilute hydrochloric acid, monitoring gas evolution, pressure rise, and exothermic heat release.",
+    "difficulty": "Intermediate",
+    "estimatedMinutes": 20,
+    "animationType": "molar_volume_syringe",
+    "balancedEquation": "Mg(s) + 2HCl(aq) → MgCl₂(aq) + H₂(g)",
+    "keyEquations": [
+      "P V = n R T   (R = 8.31 J K⁻¹ mol⁻¹)",
+      "V_m = V / n(H₂)",
+      "V_m(STP: 273 K, 100 kPa) = 22.7 dm³ mol⁻¹",
+      "n(Mg) = m / 24.31"
+    ],
+    "examKeyPoints": [
+      "MgO oxide layer on un-sanded ribbon lowers H₂ volume produced.",
+      "Subtract water vapor pressure (P_H2 = P_atm − P_H2O) when collecting over water.",
+      "Convert °C → K (+273.15) and mL → dm³ (÷1000) before using PV = nRT.",
+      "Gas escapes before bung insertion ⇒ systematic error lowering V_m."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Gas Evolved (mL) vs Time",
+        "xKey": "t",
+        "yKeys": ["gasEvolvedMl"],
+        "note": "Initial slope gives reaction rate; plateau gives total n(H2)."
+      },
+      {
+        "title": "Pressure & Temperature vs Time",
+        "xKey": "t",
+        "yKeys": ["pressureKpa", "temperatureC"],
+        "note": "Verify exothermic rise accompanies H2 gas generation."
+      }
+    ],
+    "objectives": [
+      "Place dilute HCl in the fume hood reaction vessel.",
+      "Add solid magnesium (Mg) to evolve H2 gas bubbles.",
+      "Confirm temperature rises above ambient during reaction."
+    ],
+    "theoreticalValue": {
+      "label": "Molar Volume @ STP",
+      "value": 22.7,
+      "unit": "L/mol",
+      "tolerancePct": 10
+    },
+    "initialVesselIds": ["vessel-beaker-precip"],
+    "steps": [
+      {
+        "id": "ib-h2-1",
+        "instruction": "Add HCl (>= 0.02 mol) to the reaction beaker.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-beaker-precip", "reagentId": "hcl", "minMoles": 0.02 }
+      },
+      {
+        "id": "ib-h2-2",
+        "instruction": "Add solid magnesium ribbon (mg, >= 0.005 mol).",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-beaker-precip", "reagentId": "mg", "minMoles": 0.005 }
+      },
+      {
+        "id": "ib-h2-3",
+        "instruction": "Observe temperature above 298.15 K (25.0 °C) as hydrogen evolves.",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-beaker-precip", "target": 298.15 }
+      }
+    ]
+  },
+  {
+    "id": "ib-hl-voltaic-electrolytic",
+    "board": "IB_HL",
+    "code": "IB-HL-09",
+    "title": "Voltaic vs. Electrolytic Cells (Faraday's Law)",
+    "summary": "Compare spontaneous electron flow in a Zn/Cu voltaic cell driving an LED against non-spontaneous copper electroplating powered by a DC supply.",
+    "difficulty": "Advanced",
+    "estimatedMinutes": 30,
+    "animationType": "voltaic_vs_electrolytic",
+    "balancedEquation": "Cu²⁺(aq) + 2e⁻ → Cu(s)   (Cathode plating)",
+    "keyEquations": [
+      "Q = I · t",
+      "n(e⁻) = Q / F   (F = 96,485 C mol⁻¹)",
+      "m = (I · t · M) / (z · F)",
+      "ΔG° = −n F E°"
+    ],
+    "examKeyPoints": [
+      "Voltaic: anode is (−), ΔG < 0. Electrolytic: anode is (+), ΔG > 0.",
+      "Reduction ALWAYS occurs at the cathode in BOTH cell types.",
+      "Current × time gives Coulombs; remember minutes → seconds (×60).",
+      "In aqueous electrolysis, compare E° to check if H₂O is reduced/oxidized instead."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Current & Power vs Time",
+        "xKey": "t",
+        "yKeys": ["currentMa", "powerMw"],
+        "note": "Integrate I·dt to find total charge Q passed (Faraday's Law)."
+      },
+      {
+        "title": "Voltage vs Time",
+        "xKey": "t",
+        "yKeys": ["voltageV"],
+        "note": "Compare spontaneous EMF against applied electrolytic potential."
+      }
+    ],
+    "objectives": [
+      "Power the 3D LED indicator using the galvanic half-cell pair.",
+      "Inspect cathode mass deposition and Faraday current telemetry.",
+      "Record a replay comparing cell output under load."
+    ],
+    "theoreticalValue": {
+      "label": "Faraday Constant",
+      "value": 96485,
+      "unit": "C/mol e-",
+      "tolerancePct": 5
+    },
+    "initialVesselIds": ["vessel-beaker-precip"],
+    "steps": [
+      {
+        "id": "ib-el-1",
+        "instruction": "Close the circuit switch with the galvanic cell active to illuminate the 3D LED.",
+        "check": { "type": "circuit_led_lit" }
+      },
+      {
+        "id": "ib-el-2",
+        "instruction": "Keep electrolyte temperature above 293.15 K for accurate Nernst EMF.",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-beaker-precip", "target": 293.15 }
+      },
+      {
+        "id": "ib-el-3",
+        "instruction": "Capture a replay snapshot of the powered electrochemical cell.",
+        "check": { "type": "replay_captured" }
+      }
+    ]
+  },
+  {
+    "id": "ib-hl-esterification",
+    "board": "IB_HL",
+    "code": "IB-HL-20",
+    "title": "Fischer Esterification (Ethanol + Acetic Acid)",
+    "summary": "Heat a mixture of ethanol and acetic acid with catalytic acid inside the round-bottom flask to synthesize fragrant ethyl acetate ester.",
+    "difficulty": "Advanced",
+    "estimatedMinutes": 25,
+    "animationType": "esterification_reflux",
+    "balancedEquation": "CH₃COOH(l) + C₂H₅OH(l) ⇌ CH₃COOC₂H₅(l) + H₂O(l)",
+    "keyEquations": [
+      "Kc = [ester][H₂O] / ([acid][alcohol]) ≈ 4.0",
+      "ΔG = ΔG° + RT ln(Q)",
+      "Atom Economy = M(ester) / ΣM(reactants) × 100%",
+      "Condensation eliminates H₂O"
+    ],
+    "examKeyPoints": [
+      "Concentrated H₂SO₄ acts as BOTH catalyst and dehydrating agent.",
+      "Reflux condenser prevents loss of volatile ethanol/ethyl acetate while heating.",
+      "Distinguish -OH (alcohol) from -COOH (acid) using IR (1740 cm⁻¹ C=O ester stretch).",
+      "Removing water or adding excess ethanol shifts equilibrium right (Le Chatelier)."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Reflux Temperature vs Time",
+        "xKey": "t",
+        "yKeys": ["temperatureC"],
+        "note": "Maintain above 50 °C to accelerate condensation."
+      },
+      {
+        "title": "Reaction Rate vs Temperature",
+        "xKey": "temperatureC",
+        "yKeys": ["reactionRate"],
+        "note": "Rate rises steeply with heating under acid catalysis."
+      }
+    ],
+    "objectives": [
+      "Charge the round-bottom flask with ethanol and acetic acid.",
+      "Heat above 323.15 K (50 °C) to overcome the activation barrier.",
+      "Stir continuously to promote homogeneous condensation."
+    ],
+    "theoreticalValue": {
+      "label": "Equilibrium Constant Kc (298 K)",
+      "value": 4.0,
+      "unit": "ratio",
+      "tolerancePct": 20
+    },
+    "initialVesselIds": ["vessel-rbf-luminol"],
+    "steps": [
+      {
+        "id": "ib-est-1",
+        "instruction": "Add ethanol (>= 0.05 mol) to the 500 mL Round-Bottom flask.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-rbf-luminol", "reagentId": "ethanol", "minMoles": 0.05 }
+      },
+      {
+        "id": "ib-est-2",
+        "instruction": "Add acetic acid (acetic_acid, >= 0.05 mol).",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-rbf-luminol", "reagentId": "acetic_acid", "minMoles": 0.05 }
+      },
+      {
+        "id": "ib-est-3",
+        "instruction": "Heat the round-bottom flask above 323.15 K (50 °C).",
+        "hint": "Increase the Thermal Convection / Heat Power slider.",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-rbf-luminol", "target": 323.15 }
+      },
+      {
+        "id": "ib-est-4",
+        "instruction": "Maintain magnetic stirring at >= 200 RPM.",
+        "check": { "type": "vessel_stirring", "vesselId": "vessel-rbf-luminol", "min": 200 }
+      }
+    ]
+  },
+  {
+    "id": "al-standard-titration",
+    "board": "A_LEVEL",
+    "code": "AL-CP-01",
+    "title": "Standard Solution & Acid-Base Titration",
+    "summary": "Core Practical: Titrate hydrochloric acid against standardized sodium hydroxide with phenolphthalein indicator, verifying equivalence using 1st-derivative analysis.",
+    "difficulty": "Foundational",
+    "estimatedMinutes": 25,
+    "animationType": "standard_solution_titration",
+    "balancedEquation": "NaOH(aq) + HCl(aq) → NaCl(aq) + H₂O(l)",
+    "keyEquations": [
+      "n = c × V (V in dm³)",
+      "c_standard = m / (M_r × 0.250 dm³)",
+      "% Uncertainty = (total ± / titre) × 100%",
+      "Concordant titres within ±0.10 cm³"
+    ],
+    "examKeyPoints": [
+      "Rinse burette with titrant, pipette with analyte, conical flask with DI water only.",
+      "Always remove the funnel before starting the titration (prevents dripping error).",
+      "Record burette readings to 2 decimal places (ending in .00 or .05 cm³).",
+      "Only average concordant titres (within 0.10 cm³), ignoring rough titre."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Standard Titration Curve (pH vs Base)",
+        "xKey": "titrationBaseMl",
+        "yKeys": ["pH"],
+        "showDerivative": true,
+        "note": "Read endpoint volume at maximum dpH/dV gradient."
+      },
+      {
+        "title": "Volume vs pH",
+        "xKey": "volumeMl",
+        "yKeys": ["pH"],
+        "note": "Track total flask dilution across the titration."
+      }
+    ],
+    "objectives": [
+      "Load accurate HCl aliquot with phenolphthalein indicator.",
+      "Swirl vigorously with magnetic stir bar.",
+      "Deliver NaOH titrant to the pale-pink endpoint (pH 7.0–10.5)."
+    ],
+    "theoreticalValue": {
+      "label": "Endpoint pH (Strong-Strong)",
+      "value": 7.0,
+      "unit": "pH",
+      "tolerancePct": 15
+    },
+    "initialVesselIds": ["vessel-erlenmeyer-1"],
+    "steps": [
+      {
+        "id": "al-tit-1",
+        "instruction": "Ensure HCl analyte (>= 0.005 mol) is in the 250 mL Erlenmeyer flask.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "hcl", "minMoles": 0.005 }
+      },
+      {
+        "id": "al-tit-2",
+        "instruction": "Add phenolphthalein indicator (>= 0.0001 mol).",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "phenolphthalein", "minMoles": 0.0001 }
+      },
+      {
+        "id": "al-tit-3",
+        "instruction": "Add standardized NaOH titrant (>= 0.01 mol).",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-erlenmeyer-1", "reagentId": "naoh", "minMoles": 0.01 }
+      },
+      {
+        "id": "al-tit-4",
+        "instruction": "Maintain swirling (>= 200 RPM) during titration.",
+        "check": { "type": "vessel_stirring", "vesselId": "vessel-erlenmeyer-1", "min": 200 }
+      },
+      {
+        "id": "al-tit-5",
+        "instruction": "Bring bulk pH into the endpoint window (6.8–10.5).",
+        "check": { "type": "vessel_ph_range", "vesselId": "vessel-erlenmeyer-1", "min": 6.8, "max": 10.5 }
+      }
+    ]
+  },
+  {
+    "id": "al-displacement-enthalpy",
+    "board": "A_LEVEL",
+    "code": "AL-CP-02",
+    "title": "Enthalpy of Displacement (Zn + CuSO4)",
+    "summary": "Measure the temperature increase when solid zinc displaces copper(II) ions from aqueous CuSO4 solution, verifying redox exothermicity.",
+    "difficulty": "Intermediate",
+    "estimatedMinutes": 20,
+    "animationType": "displacement_redox",
+    "balancedEquation": "Zn(s) + CuSO₄(aq) → ZnSO₄(aq) + Cu(s)   ΔH° = -217 kJ/mol",
+    "keyEquations": [
+      "q = m c ΔT",
+      "ΔH_rxn = −q / n(Cu²⁺ limiting)",
+      "Zn → Zn²⁺ + 2e⁻ (oxidized)",
+      "Cu²⁺ + 2e⁻ → Cu (reduced)"
+    ],
+    "examKeyPoints": [
+      "Blue Cu²⁺ color fades as red-brown solid Cu deposits onto Zn granules.",
+      "Add excess Zn powder (large surface area) so all Cu²⁺ reacts rapidly.",
+      "Do NOT include mass of solid Zn in m when calculating q = mcΔT for water.",
+      "Polystyrene cup minimizes conduction; lid minimizes evaporative cooling."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Displacement Cooling Curve (T vs t)",
+        "xKey": "t",
+        "yKeys": ["temperatureC"],
+        "note": "Extrapolate cooling trend back to time of zinc addition."
+      },
+      {
+        "title": "Absorbance Fade (Cu²⁺)",
+        "xKey": "t",
+        "yKeys": ["absorbanceAu"],
+        "note": "Falling blue absorbance tracks Cu2+ depletion."
+      }
+    ],
+    "objectives": [
+      "Prepare aqueous CuSO4 electrolyte in the beaker.",
+      "Add excess zinc powder (zn) to trigger single displacement.",
+      "Observe exothermic rise above 298.15 K."
+    ],
+    "theoreticalValue": {
+      "label": "ΔH° Displacement (Zn + Cu2+)",
+      "value": -217.0,
+      "unit": "kJ/mol",
+      "tolerancePct": 15
+    },
+    "initialVesselIds": ["vessel-beaker-precip"],
+    "steps": [
+      {
+        "id": "al-disp-1",
+        "instruction": "Add CuSO4 (>= 0.02 mol) to the 400 mL Beaker.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-beaker-precip", "reagentId": "cuso4", "minMoles": 0.02 }
+      },
+      {
+        "id": "al-disp-2",
+        "instruction": "Add solid zinc (zn, >= 0.02 mol) to displace copper.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-beaker-precip", "reagentId": "zn", "minMoles": 0.02 }
+      },
+      {
+        "id": "al-disp-3",
+        "instruction": "Stir at >= 150 RPM to keep zinc suspended.",
+        "check": { "type": "vessel_stirring", "vesselId": "vessel-beaker-precip", "min": 150 }
+      },
+      {
+        "id": "al-disp-4",
+        "instruction": "Verify beaker temperature rises above 298.15 K (25.0 °C).",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-beaker-precip", "target": 298.15 }
+      }
+    ]
+  },
+  {
+    "id": "al-gas-evolution-rate",
+    "board": "A_LEVEL",
+    "code": "AL-CP-03",
+    "title": "Gas Evolution Rate & Catalytic Decomposition",
+    "summary": "Investigate catalytic decomposition of hydrogen peroxide (H2O2) using potassium iodide (KI) catalyst, observing Arrhenius temperature acceleration and foam eruption.",
+    "difficulty": "Intermediate",
+    "estimatedMinutes": 20,
+    "animationType": "gas_evolution_rate",
+    "balancedEquation": "2H₂O₂(aq) —(KI)→ 2H₂O(l) + O₂(g)   ΔH° = -196 kJ/mol",
+    "keyEquations": [
+      "Rate = ΔV(O₂) / Δt",
+      "k = A · e^(−Ea / RT)",
+      "ln(k) = −(Ea / R)(1/T) + ln(A)",
+      "Gradient of ln(k) vs 1/T = −Ea/R"
+    ],
+    "examKeyPoints": [
+      "Initial rate is found from tangent gradient at t = 0 on V(O₂) vs t curve.",
+      "KI acts as a homogeneous catalyst — regenerated unchanged at the end.",
+      "Maxwell-Boltzmann curve shifts right & flattens at higher T ⇒ more molecules ≥ Ea.",
+      "Half-life t₁/₂ is constant for first-order H₂O₂ decomposition."
+    ],
+    "recommendedPlots": [
+      {
+        "title": "O₂ Gas Evolved & Rate vs Time",
+        "xKey": "t",
+        "yKeys": ["gasEvolvedMl", "reactionRate"],
+        "note": "Initial gradient yields initial rate k[H2O2]."
+      },
+      {
+        "title": "Exothermic Temperature vs Time",
+        "xKey": "t",
+        "yKeys": ["temperatureC"],
+        "note": "Self-heating accelerates decomposition."
+      }
+    ],
+    "objectives": [
+      "Add hydrogen peroxide (h2o2) to the reaction flask.",
+      "Introduce KI catalyst to lower activation energy.",
+      "Observe exothermic rise and capture a slow-motion replay."
+    ],
+    "theoreticalValue": {
+      "label": "Catalyzed Ea (KI pathway)",
+      "value": 56.0,
+      "unit": "kJ/mol",
+      "tolerancePct": 15
+    },
+    "initialVesselIds": ["vessel-rbf-luminol"],
+    "steps": [
+      {
+        "id": "al-gas-1",
+        "instruction": "Charge the reaction flask with H2O2 (>= 0.05 mol).",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-rbf-luminol", "reagentId": "h2o2", "minMoles": 0.05 }
+      },
+      {
+        "id": "al-gas-2",
+        "instruction": "Add potassium iodide (ki, >= 0.01 mol) catalyst.",
+        "check": { "type": "vessel_has_reagent", "vesselId": "vessel-rbf-luminol", "reagentId": "ki", "minMoles": 0.01 }
+      },
+      {
+        "id": "al-gas-3",
+        "instruction": "Confirm exothermic temperature rises above 300.15 K (27.0 °C).",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-rbf-luminol", "target": 300.15 }
+      },
+      {
+        "id": "al-gas-4",
+        "instruction": "Capture the rapid gas/foam evolution in Replay Studio.",
+        "check": { "type": "replay_captured" }
+      }
+    ]
+  },
+  {
+    "id": "al-electrode-potentials",
+    "board": "A_LEVEL",
+    "code": "AL-CP-08",
+    "title": "Electrode Potentials & Electrochemical Series",
+    "summary": "Measure cell EMF between paired half-cells (Zn, Cu, Ag, Fe, Mg) using a high-resistance voltmeter and drive a low-current LED load via the breadboard.",
+    "difficulty": "Advanced",
+    "estimatedMinutes": 25,
+    "animationType": "electrode_potentials_she",
+    "balancedEquation": "Zn | Zn²⁺(1M) || Cu²⁺(1M) | Cu   E°_cell = +1.10 V",
+    "keyEquations": [
+      "E°_cell = E°(right/red) − E°(left/ox)",
+      "Standard conditions: 298 K, 100 kPa, 1.0 mol dm⁻³",
+      "High-R voltmeter draws negligible current (I ≈ 0)",
+      "Feasible when E°_cell > 0 (kinetic barrier may exist)"
+    ],
+    "examKeyPoints": [
+      "More positive E° half-cell pulls electrons and undergoes reduction.",
+      "High-resistance voltmeter prevents equilibrium shift & polarization.",
+      "KNO₃ salt bridge avoids precipitating AgCl/PbCl₂ with Ag⁺/Pb²⁺.",
+      "A positive E° predicts thermodynamic feasibility, NOT reaction rate!"
+    ],
+    "recommendedPlots": [
+      {
+        "title": "Cell EMF vs Time",
+        "xKey": "t",
+        "yKeys": ["voltageV"],
+        "note": "Read open-circuit vs loaded terminal voltage."
+      },
+      {
+        "title": "Voltage & Current Load Curve",
+        "xKey": "currentMa",
+        "yKeys": ["voltageV"],
+        "note": "Slope magnitude equals internal cell resistance r_int."
+      }
+    ],
+    "objectives": [
+      "Configure anode and cathode metals in the Electro Sandbox.",
+      "Verify positive spontaneous cell EMF lighting the 3D LED.",
+      "Compare observed EMF against standard E° reduction potential tables."
+    ],
+    "theoreticalValue": {
+      "label": "Zn/Cu Standard EMF",
+      "value": 1.1,
+      "unit": "V",
+      "tolerancePct": 10
+    },
+    "initialVesselIds": ["vessel-beaker-precip"],
+    "steps": [
+      {
+        "id": "al-ep-1",
+        "instruction": "Enable the galvanic cell circuit and close the switch so the LED illuminates.",
+        "check": { "type": "circuit_led_lit" }
+      },
+      {
+        "id": "al-ep-2",
+        "instruction": "Maintain electrolyte temperature near ambient (> 293.15 K).",
+        "check": { "type": "vessel_temp_above", "vesselId": "vessel-beaker-precip", "target": 293.15 }
+      }
+    ]
+  }
+]

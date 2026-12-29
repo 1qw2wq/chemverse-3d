@@ -1,0 +1,674 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import * as THREE from 'three';
+import type { FluidPlumeKind, VesselState } from '@/engine/types';
+import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, useLabStore } from '@/store/labStore';
+import {
+  buildLiquidGeometry,
+  buildVesselSpec,
+  createFrostTexture,
+  createGlassCrackTexture,
+  createGraduationsTexture,
+  getVesselScale,
+} from './glassGeometries';
+import {
+  createLiquidDiffusionMaterial,
+  MAX_PLUMES,
+} from './LiquidDiffusionMaterial';
+import {
+  commitVesselPosition,
+  computeSnappedPosition,
+  getEffectivePour,
+  getExtendedStore,
+  getVesselSnapshotOrLive,
+  transientSceneState,
+} from '../vfx/sceneBridge';
+
+function plumeKindToFloat(kind: FluidPlumeKind): number {
+  switch (kind) {
+    case 'diffusion':
+      return 0;
+    case 'precipitate_cloud':
+      return 1;
+    case 'clock_wave':
+      return 2;
+    case 'glow':
+      return 3;
+  }
+}
+
+interface BorosilicateVesselProps {
+  vesselId: string;
+}
+
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
+const SHARD_LAYOUT = [
+  { x: -0.055, z: 0.032, ry: 0.4, rx: 0.12, sx: 0.042, sz: 0.032 },
+  { x: 0.062, z: -0.025, ry: 1.9, rx: -0.08, sx: 0.05, sz: 0.028 },
+  { x: 0.015, z: 0.068, ry: 2.5, rx: 0.16, sx: 0.036, sz: 0.04 },
+  { x: -0.072, z: -0.04, ry: 0.95, rx: -0.1, sx: 0.034, sz: 0.026 },
+  { x: 0.085, z: 0.048, ry: 3.1, rx: 0.09, sx: 0.026, sz: 0.022 },
+  { x: -0.018, z: -0.078, ry: 1.25, rx: 0.06, sx: 0.044, sz: 0.024 },
+  { x: -0.102, z: 0.012, ry: 0.25, rx: 0.04, sx: 0.022, sz: 0.018 },
+  { x: 0.044, z: 0.096, ry: 2.1, rx: -0.05, sx: 0.024, sz: 0.018 },
+];
+
+export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
+  const vesselMeta = useLabStore((s) =>
+    s.vessels.find((v) => v.id === vesselId)
+  );
+  const isSelected = useLabStore((s) => s.selectedVesselId === vesselId);
+  const selectVessel = useLabStore((s) => s.selectVessel);
+  const { camera, raycaster, gl } = useThree();
+
+  const rootRef = useRef<THREE.Group>(null);
+  const tiltGroupRef = useRef<THREE.Group>(null);
+  const stirBarRef = useRef<THREE.Mesh>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+  const crackMeshRef = useRef<THREE.Mesh>(null);
+  const frostMeshRef = useRef<THREE.Mesh>(null);
+  const pourStreamRef = useRef<THREE.Mesh>(null);
+  const snapGhostRef = useRef<THREE.Mesh>(null);
+  const draggingRef = useRef(false);
+  const dragOffsetRef = useRef(new THREE.Vector3());
+  const hitPointRef = useRef(new THREE.Vector3());
+  const currentTiltRef = useRef(0);
+  const currentPosRef = useRef(new THREE.Vector3());
+  const scratchColor = useMemo(() => new THREE.Color(), []);
+
+  const kind = vesselMeta?.kind ?? 'beaker';
+  const capacityMl = vesselMeta?.capacityMl ?? 250;
+  const volumeMl = vesselMeta?.volumeMl ?? 0;
+  const vesselScale = getVesselScale(capacityMl);
+
+  const spec = useMemo(() => buildVesselSpec(kind), [kind]);
+  const fillQuantized =
+    Math.round(THREE.MathUtils.clamp(volumeMl / Math.max(capacityMl, 1), 0.04, 0.96) * 40) / 40;
+
+  const liquidGeo = useMemo(
+    () => buildLiquidGeometry(spec, fillQuantized),
+    [spec, fillQuantized]
+  );
+
+  const graduationsTex = useMemo(
+    () => createGraduationsTexture(kind, capacityMl),
+    [kind, capacityMl]
+  );
+  const crackTex = useMemo(() => createGlassCrackTexture(512), []);
+  const frostTex = useMemo(() => createFrostTexture(512), []);
+
+  const liquidMat = useMemo(() => createLiquidDiffusionMaterial(), []);
+
+  const glassOuterMat = useMemo(
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#f4f7fa'),
+        transparent: true,
+        opacity: 0.085,
+        roughness: 0.14,
+        metalness: 0.0,
+        ior: 1.47,
+        reflectivity: 0.28,
+        clearcoat: 0.1,
+        clearcoatRoughness: 0.2,
+        envMapIntensity: 0.28,
+        depthWrite: false,
+        side: THREE.FrontSide,
+      }),
+    []
+  );
+
+  const glassInnerMat = useMemo(
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#e2e8f0'),
+        transparent: true,
+        opacity: 0.04,
+        roughness: 0.2,
+        metalness: 0.0,
+        depthWrite: false,
+        side: THREE.BackSide,
+      }),
+    []
+  );
+
+  const shardGeo = useMemo(() => {
+    const g = new THREE.ConeGeometry(0.018, 0.005, 4);
+    g.scale(1.2, 1.0, 0.85);
+    return g;
+  }, []);
+
+  const pourGeo = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 0.0, 0.0),
+      new THREE.Vector3(0.045, -0.025, 0.0),
+      new THREE.Vector3(0.075, -0.085, 0.0),
+      new THREE.Vector3(0.088, -0.175, 0.0),
+    ]);
+    return new THREE.TubeGeometry(curve, 18, 0.0042, 8, false);
+  }, []);
+
+  // Dispose imperative Three.js resources cleanly on unmount / change
+  useEffect(() => () => spec.glassGeo.dispose(), [spec]);
+  useEffect(() => () => liquidGeo.dispose(), [liquidGeo]);
+  useEffect(() => () => graduationsTex.dispose(), [graduationsTex]);
+  useEffect(() => () => crackTex.dispose(), [crackTex]);
+  useEffect(() => () => frostTex.dispose(), [frostTex]);
+  useEffect(() => () => shardGeo.dispose(), [shardGeo]);
+  useEffect(() => () => pourGeo.dispose(), [pourGeo]);
+  useEffect(
+    () => () => {
+      liquidMat.dispose();
+      glassOuterMat.dispose();
+      glassInnerMat.dispose();
+    },
+    [liquidMat, glassOuterMat, glassInnerMat]
+  );
+
+  // Global pointer listeners during active vessel drag
+  useEffect(() => {
+    const dom = gl.domElement;
+
+    const handleMove = (ev: PointerEvent) => {
+      if (!draggingRef.current) return;
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const rawX = hitPointRef.current.x + dragOffsetRef.current.x;
+        const rawZ = hitPointRef.current.z + dragOffsetRef.current.z;
+        const snap = computeSnappedPosition(rawX, rawZ, useLabStore.getState().showGrid);
+        transientSceneState.activeSnapTarget = snap.snapTarget;
+        transientSceneState.dragWorldPos.set(...snap.position);
+        currentPosRef.current.set(...snap.position);
+        if (rootRef.current) {
+          rootRef.current.position.set(snap.position[0], snap.position[1], snap.position[2]);
+        }
+        if (snapGhostRef.current) {
+          snapGhostRef.current.visible = snap.snapTarget !== null;
+        }
+      }
+    };
+
+    const handleUp = () => {
+      if (!draggingRef.current) return;
+      draggingRef.current = false;
+      transientSceneState.draggingVesselId = null;
+      transientSceneState.orbitLockedByDrag = false;
+      const ext = getExtendedStore();
+      ext.setDraggingVessel?.(false);
+      const pos = transientSceneState.dragWorldPos;
+      const inHood = pos.x > 0.42 && pos.z < 0.22;
+      commitVesselPosition(vesselId, [pos.x, inHood ? FUME_HOOD_FLOOR_Y : pos.y, pos.z], inHood);
+      transientSceneState.activeSnapTarget = null;
+      if (snapGhostRef.current) snapGhostRef.current.visible = false;
+      dom.style.cursor = 'auto';
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        transientSceneState.draggingVesselId = null;
+        transientSceneState.orbitLockedByDrag = false;
+      }
+    };
+  }, [camera, gl, raycaster, vesselId]);
+
+  // Transient 60 Hz uniform & animation update loop — ZERO React re-renders!
+  useFrame((state, delta) => {
+    const store = useLabStore.getState();
+    const v: VesselState | undefined = getVesselSnapshotOrLive(vesselId);
+    if (!v || !rootRef.current) return;
+
+    // Sync transform smoothly when not dragging (supports replay scrubbing & store updates)
+    if (!draggingRef.current) {
+      rootRef.current.position.set(v.position[0], v.position[1], v.position[2]);
+      rootRef.current.rotation.set(v.rotation[0], v.rotation[1], v.rotation[2]);
+    }
+
+    // Tilt-to-pour animation
+    const pour = getEffectivePour();
+    const isPouring = pour !== null && pour.sourceId === vesselId;
+    const targetTilt = isPouring ? THREE.MathUtils.clamp(pour.tiltAngle, 0, 1.35) : 0;
+    currentTiltRef.current = THREE.MathUtils.lerp(
+      currentTiltRef.current,
+      targetTilt,
+      Math.min(1, delta * 6.5)
+    );
+    if (tiltGroupRef.current) {
+      tiltGroupRef.current.rotation.z = -currentTiltRef.current;
+    }
+    if (pourStreamRef.current) {
+      pourStreamRef.current.visible = currentTiltRef.current > 0.25 && v.volumeMl > 0.5 && !v.shattered;
+      if (pourStreamRef.current.visible) {
+        const pMat = pourStreamRef.current.material as THREE.MeshPhysicalMaterial;
+        pMat.color.set(pour?.colorHex ?? v.baseColorHex);
+        pMat.opacity = THREE.MathUtils.clamp((currentTiltRef.current - 0.25) * 1.4, 0.25, 0.88);
+      }
+    }
+
+    const u = liquidMat.uniforms;
+    const t = state.clock.elapsedTime;
+    const fillFrac = THREE.MathUtils.clamp(
+      v.volumeMl / Math.max(v.capacityMl, 1),
+      0.04,
+      0.96
+    );
+    const liquidTopY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
+
+    const modeDim =
+      store.lightingMode === 'daylight'
+        ? 0.0
+        : store.lightingMode === 'dim'
+          ? 0.55
+          : 1.0;
+
+    u.uTime!.value = t;
+    (u.uBaseColor!.value as THREE.Color).set(v.baseColorHex);
+    u.uBaseOpacity!.value = v.baseOpacity;
+
+    (u.uEmissiveGlow!.value as THREE.Color).set(v.emissiveGlowHex ?? '#000000');
+    // Shader applies lighting-mode attenuation (0.08x daylight, 0.55x dim, 0.95x uv)
+    u.uEmissiveIntensity!.value = v.emissiveIntensity;
+
+    u.uStirSpeed!.value = v.hasStirBar ? v.stirRpm / 600 : 0;
+    u.uConvection!.value = THREE.MathUtils.clamp(
+      v.heatPower + Math.max(0, (v.temperatureK - 305) / 65),
+      0,
+      1.5
+    );
+    const boiling = THREE.MathUtils.clamp((v.temperatureK - 365) / 14, 0, 1.0);
+    const frost = THREE.MathUtils.clamp((273.15 - v.temperatureK) / 18, 0, 1.0);
+    u.uBoiling!.value = boiling;
+    u.uFrost!.value = frost;
+
+    u.uLiquidMinY!.value = spec.liquidBaseY;
+    u.uLiquidMaxY!.value = liquidTopY;
+    u.uVesselRadius!.value = Math.max(
+      0.02,
+      spec.innerRadiusAtY(THREE.MathUtils.lerp(spec.liquidBaseY, liquidTopY, 0.4))
+    );
+    u.uSedimentHeight!.value = v.sedimentHeight;
+    (u.uSedimentColor!.value as THREE.Color).set(v.sedimentColorHex);
+
+    if (v.layers && v.layers.length >= 2) {
+      u.uHasLayer!.value = 1.0;
+      u.uLayerSplit!.value = v.layers[0]!.fraction;
+      (u.uLayerTopColor!.value as THREE.Color).set(v.layers[1]!.colorHex);
+      u.uLayerTopOpacity!.value = v.layers[1]!.opacity;
+    } else {
+      u.uHasLayer!.value = 0.0;
+    }
+
+    u.uLightingDim!.value = modeDim;
+
+    const plumeCount = Math.min(v.plumes.length, MAX_PLUMES);
+    u.uPlumeCount!.value = plumeCount;
+    const origins = u.uPlumeOrigin!.value as THREE.Vector3[];
+    const colors = u.uPlumeColor!.value as THREE.Color[];
+    const params = u.uPlumeParams!.value as THREE.Vector4[];
+
+    for (let i = 0; i < plumeCount; i++) {
+      const p = v.plumes[i]!;
+      origins[i]!.set(p.originLocal[0], p.originLocal[1], p.originLocal[2]);
+      scratchColor.set(p.colorHex);
+      colors[i]!.copy(scratchColor);
+      params[i]!.set(p.radius, p.intensity, p.ageSec, plumeKindToFloat(p.kind));
+    }
+
+    // Over-pressure glass crack overlay (> 2.0 atm starts visibly fracturing)
+    if (crackMeshRef.current) {
+      const pressureAtm = v.pressurePa / 101325;
+      const crackOpacity = THREE.MathUtils.clamp((pressureAtm - 1.9) / 2.2, 0, 0.92);
+      crackMeshRef.current.visible = crackOpacity > 0.02 && !v.shattered;
+      if (crackMeshRef.current.visible) {
+        const cm = crackMeshRef.current.material as THREE.MeshBasicMaterial;
+        cm.opacity = crackOpacity;
+      }
+    }
+
+    // Outer glass frost crystal veil when T < 273.15 K
+    if (frostMeshRef.current) {
+      frostMeshRef.current.visible = frost > 0.02 && !v.shattered;
+      if (frostMeshRef.current.visible) {
+        const fm = frostMeshRef.current.material as THREE.MeshBasicMaterial;
+        fm.opacity = frost * 0.72;
+      }
+    }
+
+    // Spin PTFE magnetic stir bar
+    if (stirBarRef.current && v.hasStirBar && v.stirRpm > 0 && !v.shattered) {
+      const radPerSec = (v.stirRpm / 60) * Math.PI * 2;
+      stirBarRef.current.rotation.y += Math.min(radPerSec, 18) * delta;
+    }
+
+    // Subtle pulse on selection ring (understated matte ring, no neon glare)
+    if (ringRef.current) {
+      const mat = ringRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.34 + Math.sin(t * 2.6) * 0.1;
+    }
+  });
+
+  if (!vesselMeta) return null;
+
+  const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (vesselMeta.shattered) return;
+    e.stopPropagation();
+    selectVessel(vesselMeta.id);
+
+    // Drag only on primary button with no modifier, or hold left-click and move
+    if (e.button === 0 && !e.shiftKey) {
+      const hit = new THREE.Vector3();
+      DRAG_PLANE.constant = -vesselMeta.position[1];
+      if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
+        draggingRef.current = true;
+        transientSceneState.draggingVesselId = vesselId;
+        transientSceneState.orbitLockedByDrag = true;
+        dragOffsetRef.current.set(
+          vesselMeta.position[0] - hit.x,
+          0,
+          vesselMeta.position[2] - hit.z
+        );
+        transientSceneState.dragWorldPos.set(...vesselMeta.position);
+        getExtendedStore().setDraggingVessel?.(true);
+        gl.domElement.style.cursor = 'grabbing';
+      }
+    }
+  };
+
+  const labelHeight = spec.labelYTop - spec.labelYBottom;
+  const labelCenterY = spec.labelYBottom + labelHeight * 0.5;
+  const labelRTop =
+    vesselMeta.kind === 'erlenmeyer'
+      ? 0.044
+      : vesselMeta.kind === 'round_bottom' || vesselMeta.kind === 'pressure_flask'
+        ? 0.088
+        : spec.labelRadius;
+  const labelRBottom =
+    vesselMeta.kind === 'erlenmeyer'
+      ? 0.077
+      : vesselMeta.kind === 'round_bottom' || vesselMeta.kind === 'pressure_flask'
+        ? 0.088
+        : spec.labelRadius;
+
+  const overlayHeight = spec.height * 0.82;
+  const overlayRTop = labelRTop + 0.0018;
+  const overlayRBottom = labelRBottom + 0.0018;
+
+  return (
+    <group
+      ref={rootRef}
+      position={vesselMeta.position}
+      rotation={vesselMeta.rotation}
+      scale={vesselScale}
+      onPointerDown={handlePointerDown}
+    >
+      {/* Shattered Glass State */}
+      {vesselMeta.shattered ? (
+        <group>
+          {/* Fractured liquid puddle on bench */}
+          <mesh position={[0, 0.0018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[spec.outerRadius * 1.65, 28]} />
+            <meshPhysicalMaterial
+              color={vesselMeta.baseColorHex}
+              transparent
+              opacity={Math.min(0.75, vesselMeta.baseOpacity + 0.1)}
+              roughness={0.2}
+              clearcoat={0.15}
+              depthWrite={false}
+            />
+          </mesh>
+          {/* Broken glass base ring */}
+          <mesh position={[0, 0.009, 0]} castShadow>
+            <cylinderGeometry args={[spec.outerRadius * 0.72, spec.outerRadius * 0.78, 0.018, 12, 1, true]} />
+            <meshPhysicalMaterial
+              color="#eef2f6"
+              transparent
+              opacity={0.32}
+              roughness={0.16}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          {/* Scattered shards */}
+          {SHARD_LAYOUT.map((s, idx) => (
+            <mesh
+              key={idx}
+              geometry={shardGeo}
+              position={[s.x, 0.003, s.z]}
+              rotation={[s.rx, s.ry, 0]}
+              scale={[s.sx / 0.025, 1, s.sz / 0.025]}
+              castShadow
+            >
+              <meshPhysicalMaterial
+                color="#eef2f6"
+                transparent
+                opacity={0.38}
+                roughness={0.16}
+                clearcoat={0.12}
+              />
+            </mesh>
+          ))}
+        </group>
+      ) : (
+        <group ref={tiltGroupRef}>
+          {/* Cork support ring for round-bottom / pressure flasks */}
+          {(vesselMeta.kind === 'round_bottom' || vesselMeta.kind === 'pressure_flask') && (
+            <>
+              <mesh position={[0, 0.011, 0]} castShadow receiveShadow>
+                <cylinderGeometry args={[0.056, 0.06, 0.022, 32, 1, true]} />
+                <meshStandardMaterial
+                  color="#7a5436"
+                  roughness={0.92}
+                  metalness={0.02}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+              <mesh position={[0, 0.022, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[0.038, 0.056, 32]} />
+                <meshStandardMaterial color="#8c6240" roughness={0.95} />
+              </mesh>
+            </>
+          )}
+
+          {/* Optional rubber stopper when sealed */}
+          {vesselMeta.sealed && (
+            <mesh position={[0, spec.height + 0.004, 0]} castShadow>
+              <cylinderGeometry
+                args={[spec.rimRadius * 0.96, spec.rimRadius * 0.78, 0.028, 24]}
+              />
+              <meshStandardMaterial color="#1e293b" roughness={0.85} />
+            </mesh>
+          )}
+
+          {/* Subtle magnetic stir plate pad under stirred bench vessels */}
+          {vesselMeta.hasStirBar && !vesselMeta.inFumeHood && (
+            <group position={[0, -0.002, 0]}>
+              <mesh position={[0, 0.002, 0]} receiveShadow>
+                <cylinderGeometry
+                  args={[spec.outerRadius * 1.12, spec.outerRadius * 1.15, 0.004, 32]}
+                />
+                <meshStandardMaterial color="#1f2937" roughness={0.45} metalness={0.65} />
+              </mesh>
+              {vesselMeta.heatPower > 0.05 && (
+                <mesh position={[0, 0.0042, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                  <ringGeometry
+                    args={[spec.outerRadius * 0.65, spec.outerRadius * 0.92, 32]}
+                  />
+                  <meshBasicMaterial
+                    color="#991b1b"
+                    transparent
+                    opacity={Math.min(0.55, vesselMeta.heatPower * 0.6)}
+                  />
+                </mesh>
+              )}
+            </group>
+          )}
+
+          {/* PTFE Magnetic Stir Bar */}
+          {vesselMeta.hasStirBar && (
+            <mesh
+              ref={stirBarRef}
+              position={[0, spec.liquidBaseY + 0.0055, 0]}
+              rotation={[0, 0, Math.PI / 2]}
+              renderOrder={1}
+            >
+              <capsuleGeometry args={[0.0042, 0.028, 6, 12]} />
+              <meshStandardMaterial color="#f1f5f9" roughness={0.28} metalness={0.05} />
+            </mesh>
+          )}
+
+          {/* Inner liquid volume with custom GLSL swirl/diffusion/frost/boiling shader */}
+          {vesselMeta.volumeMl > 0.5 && (
+            <mesh geometry={liquidGeo} material={liquidMat} renderOrder={2} />
+          )}
+
+          {/* Subtle glass interior back sheen */}
+          <mesh geometry={spec.glassGeo} material={glassInnerMat} renderOrder={3} />
+
+          {/* Outer borosilicate glass shell (IOR 1.47) */}
+          <mesh
+            geometry={spec.glassGeo}
+            material={glassOuterMat}
+            castShadow
+            renderOrder={4}
+          />
+
+          {/* White enamel volumetric graduation markings */}
+          {vesselMeta.kind !== 'round_bottom' && vesselMeta.kind !== 'pressure_flask' && (
+            <mesh position={[0, labelCenterY, 0]} rotation={[0, Math.PI, 0]} renderOrder={5}>
+              <cylinderGeometry args={[labelRTop, labelRBottom, labelHeight, 36, 1, true]} />
+              <meshBasicMaterial
+                map={graduationsTex}
+                transparent
+                opacity={0.9}
+                depthWrite={false}
+                side={THREE.FrontSide}
+              />
+            </mesh>
+          )}
+
+          {/* Over-pressure crack network overlay */}
+          <mesh
+            ref={crackMeshRef}
+            position={[0, overlayHeight * 0.48, 0]}
+            visible={false}
+            renderOrder={6}
+          >
+            <cylinderGeometry
+              args={[overlayRTop, overlayRBottom, overlayHeight, 36, 1, true]}
+            />
+            <meshBasicMaterial
+              map={crackTex}
+              transparent
+              opacity={0.0}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+
+          {/* Outer glass frost crystal veil when T < 273.15 K */}
+          <mesh
+            ref={frostMeshRef}
+            position={[0, overlayHeight * 0.46, 0]}
+            visible={false}
+            renderOrder={6}
+          >
+            <cylinderGeometry
+              args={[overlayRTop + 0.0005, overlayRBottom + 0.0005, overlayHeight, 36, 1, true]}
+            />
+            <meshBasicMaterial
+              map={frostTex}
+              transparent
+              opacity={0.0}
+              depthWrite={false}
+              side={THREE.FrontSide}
+            />
+          </mesh>
+
+          {/* Rolled glass rim specular accent ring */}
+          <mesh
+            position={[0, spec.height + spec.wallThickness * 0.6, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+            renderOrder={5}
+          >
+            <torusGeometry args={[spec.rimRadius, 0.0022, 10, 40]} />
+            <meshStandardMaterial
+              color="#e5ebf0"
+              roughness={0.22}
+              metalness={0.0}
+              transparent
+              opacity={0.26}
+            />
+          </mesh>
+
+          {/* Tilt-to-pour fluid stream */}
+          <mesh
+            ref={pourStreamRef}
+            geometry={pourGeo}
+            position={[spec.rimRadius, spec.height - 0.004, 0]}
+            rotation={[0, 0, 0.55]}
+            visible={false}
+            renderOrder={6}
+          >
+            <meshPhysicalMaterial
+              color={vesselMeta.baseColorHex}
+              transparent
+              opacity={0.7}
+              roughness={0.2}
+              clearcoat={0.15}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+      )}
+
+      {/* Holographic snap reticle while dragging onto an equipment pad */}
+      <mesh
+        ref={snapGhostRef}
+        position={[0, 0.004, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        visible={false}
+      >
+        <ringGeometry args={[spec.outerRadius + 0.022, spec.outerRadius + 0.032, 48]} />
+        <meshBasicMaterial
+          color="#38bdf8"
+          transparent
+          opacity={0.48}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Active selection ring on benchtop */}
+      {isSelected && (
+        <mesh ref={ringRef} position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[spec.outerRadius + 0.012, spec.outerRadius + 0.02, 48]} />
+          <meshBasicMaterial
+            color={vesselMeta.shattered ? '#be123c' : '#38bdf8'}
+            transparent
+            opacity={0.42}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      )}
+
+      {/* Floating glass badge when selected */}
+      {isSelected && (
+        <Html position={[0, spec.height + 0.055, 0]} center style={{ pointerEvents: 'none' }}>
+          <div className="whitespace-nowrap rounded-md border border-cyan-400/40 bg-slate-950/80 px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-200 shadow-lg backdrop-blur-md">
+            {vesselMeta.shattered ? 'SHATTERED · ' : ''}
+            {vesselMeta.label} · {(vesselMeta.temperatureK - 273.15).toFixed(1)}°C
+            {vesselMeta.pressurePa > 140000
+              ? ` · ${(vesselMeta.pressurePa / 101325).toFixed(1)} atm`
+              : ''}
+          </div>
+        </Html>
+      )}
+    </group>
+  );
+}

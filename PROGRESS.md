@@ -1,0 +1,160 @@
+# ChemVerse 3D — Build Progress Log
+
+## Roadmap Status
+- [x] **Phase 1:** Project Scaffold, Core Schemas, 3D Lab Bench & Base Fluid Shader
+- [x] **Phase 2:** Scientific Simulation Engine (Web Worker) & Reagent Seeder
+- [x] **Phase 3:** 3D Lab Interactions, In-Liquid Diffusion, Smoke Physics & Fancy VFX
+- [x] **Phase 4:** Triggered 3D Slow-Mo Replay Studio, Live Telemetry & Molecule Viewer
+- [x] **Phase 5:** Electrochemistry, Bio-Lab & 3D Mini-Electronics Sandbox
+- [x] **Phase 6:** Curriculum Hub (AP / IB / A-Level) & 3D Asset Pipeline Tools
+- [x] **Phase 7:** Offline-First PWA, IndexedDB Persistence & Performance Polish
+
+---
+
+## Verified Build & Test Outputs (All Gates Passed)
+
+### 1. TypeScript Strict Check
+- `npx tsc --noEmit` -> **exit 0 (0 errors)**
+- `npx tsc --noEmit -p tsconfig.app.json` -> **exit 0 (0 errors)**
+- `npx tsc --noEmit -p tsconfig.node.json` -> **exit 0 (0 errors)**
+
+### 2. Vitest Automated Test Suite (`npx vitest run`)
+- `Test Files  4 passed (4)`
+- `Tests       53 passed (53)` (`Duration 3.74s`)
+  - `src/tests/chemistry.test.ts` — **25/25 passed**
+  - `src/tests/electro-bio-circuits.test.ts` — **18/18 passed**
+  - `src/tests/curriculum.test.ts` — **6/6 passed**
+  - `src/tests/replay.test.ts` — **4/4 passed**
+
+### 3. CLI Tool Validation
+- `npx tsx tools/seed-reagents.ts --dry-run` -> **exit 0** (`total=311`, `existing=130`, `added=181`, seed bank `284` compounds)
+- `npx tsx tools/fetch-online-models.ts --dry-run` -> **exit 0** (`manifest has 10 models`, optimizer configured with `@gltf-transform/cli` Draco/WebP)
+- `python -m py_compile tools/blenderkit-to-glb.py` -> **exit 0**
+
+### 4. Production & PWA Build (`npm run build`)
+- `tsc -b && vite build` -> **exit 0** (`3340 modules transformed`, `built in 18.99s`)
+- Generated PWA artifacts:
+  - `dist/manifest.webmanifest` (`0.70 kB`, `display: "standalone"`)
+  - `dist/registerSW.js` (`0.13 kB`)
+  - `dist/sw.js` (`generateSW`, `precache 27 entries`, `16502.64 KiB`, 20 unique cached URLs)
+  - `dist/workbox-835c8c05.js`
+  - `dist/assets/worker-Bopxm-o5.js` (`111.45 kB`, ES Web Worker)
+  - `dist/wasm/RDKit_minimal.js` & `dist/wasm/RDKit_minimal.wasm`
+  - `dist/icons/{icon-192,icon-512,icon-maskable-192,icon-maskable-512}.png`
+  - `dist/models/manifest.json`
+
+### 5. Real Browser Verification (Headless Chromium + SwiftShader WebGL)
+- **Console errors:** `0`
+- **Page exceptions:** `0`
+- **WebGL / GLSL shader errors:** `0`
+- **Titration diffusion plumes:** Verified visually (`Swirl Close-Up` shows pink pH tendrils, burette drops, stir bar, fixed-size screen-space badge).
+- **Heavy fog cascade:** Verified visually (`Dry Ice Heavy Fog` `-10.0°C` pools CO₂ mist over beaker rim and benchtop with smoke generator).
+- **Replay Studio scrubbing & free camera orbit:** Verified (`Rec` -> `Stop` -> `Play` -> scrubbed `4.055s` within `[3.675s, 4.439s]`, `orbitScreenshotChanged: true`).
+- **Galvanic cell lights 3D LED:** Verified visually (`Zn(-)` / `Cu(+)` cell at `1.10 V`, `11.0 mA`, DMM reading `1.10 V`, breadboard switch closed lighting 3D LED at `74%`, gel electrophoresis tank alongside, zero stray bubbles).
+- **PWA Service Worker & offline reload:** Verified (`swState: "activated"`, `manifestOk: true`, `controllerActive: true`, offline reload returned `readyState: "complete"`, `hasCanvas: true`, `hasHUD: true`, `offlineFailedRequests: []`).
+
+---
+
+## Realistic Solution Color & Non-Shiny Matte/Optical Pass (Verified)
+Per user feedback (*"the color of the solution need to be as realistic as possble and the effect need to be the same too do not have they be shiny or all"*):
+- **Optical & Shader Realism (`@scene-vfx`):**
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts`: Switched to Beer-Lambert optical absorption (`exp(-...)`), suppressed specular (`pow(ndoth, 18.0) * 0.04`), reduced Fresnel rim (`0.08`) & top lip (`0.03`), matte precipitate/sediment/frost mask, realistic matte `#0b0e20` Iodine Clock front (zero electric glow), luminescence scaled by lighting mode (`0.08x` daylight, `0.55x` dim, `0.95x` UV).
+  - `src/scene/glassware/BorosilicateVessel.tsx`: Neutral colorless borosilicate glass (`#f4f7fa`, `opacity: 0.13`, `roughness: 0.12`, `clearcoat: 0.15`, `envMapIntensity: 0.38`), muted rolled rim, removed `toneMapped={false}` glare from rings & hotplate coil (`#991b1b`), softened pour stream/shards.
+  - `src/scene/equipment/BuretteStand3D.tsx` & `MagneticHotplate3D.tsx`: Eliminated vertical rod white blowout (`metalness: 0.55`, `roughness: 0.45`), clear `#dce7ee` titrant & non-shiny drops, realistic `#c41e68` phenolphthalein plume.
+  - `src/scene/LabEnvironment.tsx` & `src/scene/LabScene.tsx`: Softened `<Environment>` (`0.45 / 0.25 / 0.15`), matte epoxy benchtop (`roughness: 0.58`), offset overhead task light, tightened `<Bloom>` (`threshold: 1.45 / 1.25 / 1.10`, `intensity: 0.08 / 0.22 / 0.42`).
+  - `src/scene/vfx/`: Zero-emissive matte crystals (`CrystalGrowth3D`), porous matte iodine-ochre foam (`FoamEruption3D`), ambient-lit muted vapor (`VolumetricSmokeSystem`), translucent gas bubbles (`BubblesSystem`), natural `1.35x` sparks (`SparksAndFlameSpectra`).
+- **Spectrophotometric Chemistry Colors (`@chem-engine`):**
+  - `src/engine/chemistry/colorMixer.ts`: Upgraded to subtractive Beer-Lambert transmittance blending (`τ = -ln(T_linear) * pathScale`, `T = exp(-τ)`) and realistic indicator curves (phenolphthalein `#c41e68`, bromothymol blue, methyl orange).
+  - Updated `src/engine/data/reagents.json` (91/130 entries), `src/engine/data/reactionRules.json` (31/40 entries), `gasAndPressure.ts`, `solubilitySolver.ts`, `simulationEngine.ts`, and `src/tests/chemistry.test.ts` assertions.
+- **Bench Defaults & UI (`@ui-curriculum`):**
+  - Default `lightingMode` changed to `'daylight'` for true wet-lab color clarity on load.
+  - Removed fake `emissiveIntensity` from non-luminescent vessels (`PbI₂`, `CuSO₄+Hexane`); hexane layer realistic clear-straw `#e8e4d8` (`0.28`).
+  - Toned down Luminol (`#1b3654`, glow `#1d63e6`, `0.45`) and all demo presets; fixed `Hood (Hood)` tab to `Hood`.
+- **Re-Verification Results:**
+  - `npx tsc --noEmit` -> **exit 0 (0 errors)**
+  - `npx vitest run` -> **4/4 files, 53/53 passed** (`Duration 4.44s`)
+  - `npm run build` -> **exit 0** (`3340 modules transformed`, `20.12s`, `precache 27 entries`, `16506.73 KiB`)
+  - Headless Chromium visual pass (`Daylight Lab`, `Dim Lab`, `Titration Swirl`, `Dry Ice Heavy Fog`, `Luminol UV Darkroom`): **0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**, `hoodTabCheck: false`.
+
+---
+
+## Expanded Catalog, Micro-Animations, Custom Plotting, Mobile Mode & GitHub Pages (Verified)
+- **Catalog & Simulation Metrics (`@chem-engine`):**
+  - `src/engine/data/reagents.json`: **264 real reagents** (**40 solvents**, **16 indicators**, 60+ aqueous/transition-metal salts & complexes, 30+ playable solids/metals/cryo/gases including `ln2`, `cac2`, `(NH₄)₂Cr₂O₇`, `KClO₃`).
+  - `src/engine/data/reactionRules.json`: **91 realistic reactions** (Prussian Blue, Blood-Red `Fe(SCN)²⁺`, Chromate/Dichromate, Copper-Ammonia `[Cu(NH₃)₄]²⁺`, Blue Bottle, Chemical Chameleon, Limewater CO₂, `LN₂` cryo-fog, etc.).
+  - `src/engine/data/tools.json`: **222 unique tools & playable items** across **23 distinct 3D bench item models** (+ 6 built-in equipment models).
+  - `src/engine/chemistry/colorMixer.ts`: 14+ pH/redox indicators (full Red Cabbage anthocyanin pH 1–13 spectrum) + nonpolar extraction tinting (`I₂`, `Br₂`, `Sudan III`).
+  - `src/engine/chemistry/metrics.ts`: `computeVesselMetrics(vessel)` returning `{ absorbanceAu, gasEvolvedMl, conductivityMsCm, speciesConcM }`.
+- **23 Playable 3D Bench Item Models & Mobile Performance (`@scene-vfx`):**
+  - `src/scene/equipment/SpawnableItems3D.tsx`: 23 realistic, non-shiny procedural 3D models (including `calorimeter_cup`, `gas_syringe` w/ animated plunger, `water_bath` w/ live temp LCD, `distillation_rig`, `kipp_generator`, `pipette_pump`) with hover-only tooltips (`zIndexRange={[1, 0]}`), click-to-interact, and drag-to-reposition.
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts` & `BorosilicateVessel.tsx`: Capacity-scaled glassware (`getVesselScale(capacityMl)`) and luminance-scaled Fresnel/specular sheen so deep solutions retain rich wet-lab color without gray washout or plastic shine.
+  - Mobile optimization reading `mobileMode`: `dpr={[1, 1.25]}`, `<EffectComposer>` disabled, `512` shadow map (no `<ContactShadows>`), smoke capped at `72` and bubbles at `64`, tuned touch `OrbitControls`.
+- **Curriculum Micro-Animations, Custom Plotting, Zen Mode & Mobile UI (`@ui-curriculum`):**
+  - `src/engine/data/curriculum.json`: All 13 AP (5), IB SL (2), IB HL (2), and A-Level (4) practicals enriched with `animationType`, `balancedEquation`, `keyEquations`, `examKeyPoints`, and `recommendedPlots`.
+  - `src/ui/CurriculumMicroAnimation.tsx` + `src/ui/CurriculumHub.tsx`: Animated SVG particle-level mechanism viewer (Play/Pause, callouts, equations, exam pitfalls), 1-click **Plot Exam Graphs**, and Minimize (`–`).
+  - `src/store/telemetryStore.ts` + `src/ui/TelemetryDock.tsx`: Always-on 10 Hz recording (even when closed/minimized) across all channels + **+ Add Plot** custom builder working before and after experiments (X-axis, 1–3 Y channels including species molarity, optional 1st derivative).
+  - Global **Minimize All / Zen Mode** (`H` shortcut + single `Show UI` restore chip) and per-panel **Minimize** (`–`) buttons.
+  - Full **Mobile Mode** (auto-detected + manual toggle): compact top header, 44px bottom touch bar (`Tools/Inspect/Plots/AP-IB/Replay/More`), single slide-up bottom sheet, **0 horizontal overflow** at `390×844`.
+  - Safe non-overlapping benchtop spawn slots and 18 realistic preset demos in `src/store/labStore.ts`.
+- **GitHub Pages Deployment Readiness (`@infra-pwa`):**
+  - `vite.config.ts`: `base: process.env.GITHUB_PAGES === 'true' ? '/chemverse-3d/' : '/'`, relative PWA manifest & icon paths.
+  - Created `.gitignore`, `.github/workflows/deploy-pages.yml`, and `README.md` (`https://1qw2wq.github.io/chemverse-3d/`).
+- **Verified Outputs:**
+  - `npx tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `npx vitest run` -> **4/4 files, 60/60 passed** (`Duration 4.02s`: `chemistry` 30/30, `electro-bio-circuits` 18/18, `curriculum` 8/8, `replay` 4/4)
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (confirmed `/chemverse-3d/assets/...`, `/chemverse-3d/manifest.webmanifest`, `/chemverse-3d/registerSW.js`)
+  - `npm run build` (standard `/` local base) -> **exit 0** (`3343 modules transformed`, `precache 27 entries`, `16778.45 KiB`)
+  - Headless Chromium verification (**Desktop `1280×800`** & **Mobile `390×844`**): **0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**; `264 reagents • 222 tools`; Curriculum SVG micro-mechanism + equations + `Plot Exam Graphs (2)` + custom `+ Add Plot` builder; Minimize-All (`H`) -> `Show UI`; Mobile `innerWidth: 390, scrollWidth: 390` (`noHorizontalOverflow: true`).
+
+---
+
+## Bugs Caught & Fixed During Verification
+1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
+2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.
+3. `src/scene/LabScene.tsx`: Switched `focusModule` for `'electro'` and `'circuits'` to `'all'` and shifted `ElectroBioSandbox3D` to `[-0.22, BENCH_TOP_Y + 0.002, 0.24]` (`scale={0.95}`) so Galvanic half-cells, wired Breadboard/LED, and Gel tank display together clear of the fume hood wall.
+4. `src/store/labStore.ts`: Moved `vessel-rbf-luminol` to `[0.24, BENCH_TOP_Y, 0.22]` so it clears the fume hood left wall (`x=0.405`) without clipping.
+5. `src/ui/LabHUD.tsx` & `src/ui/InventoryDrawer.tsx`: Fixed Inspector vessel selector labels from `"mL"` to readable vessel names (`Erlenmeyer`, `Beaker`, `RBF`, `Graduated`, `Hood`).
+
+---
+
+## Phase Summary
+
+### Phase 1 — Project Scaffold, Core Schemas, 3D Lab Bench & Base Fluid Shader
+- Vite 6, React 19, TypeScript 5.7 strict, Tailwind CSS v4, shadcn/ui primitives, Zustand 5, Three.js `0.175.0`, R3F `9.1.2`, Drei `10.0.6`, Postprocessing `3.0.4`, Rapier `2.1.0`, `three-mesh-bvh`, and Vitest 3.
+- Frozen shared scientific schemas in `src/engine/types.ts`, procedural epoxy-resin benchtop, recessed fume hood, 3-mode lighting (Daylight / Dim Lab / UV Darkroom), hollow borosilicate glassware, and base GLSL fluid shader.
+
+### Phase 2 — Scientific Simulation Engine (Web Worker) & Reagent Seeder
+- `src/engine/data/reagents.json` (**130 reagents**), `src/engine/data/reactionRules.json` (**40 rules**), `src/engine/data/tools.json` (**111 items**).
+- Pure TS solvers in `src/engine/chemistry/` (`constants`, `reagentCatalog`, `phSolver`, `thermoKinetics`, `gasAndPressure`, `solubilitySolver`, `colorMixer`, `simulationEngine`).
+- Comlink Web Worker (`src/engine/worker.ts`) and client adapters (`src/engine/workerClient.ts` with `LocalWorkerBackend` + `RemoteFastAPIBackend`).
+- PubChem PUG-REST reagent seeder CLI at `tools/seed-reagents.ts` (284-compound seed bank, `--dry-run`, `--offline`, rate-limit backoff).
+
+### Phase 3 — 3D Lab Interactions, In-Liquid Diffusion, Smoke Physics & Fancy VFX
+- Full GLSL `LiquidDiffusionMaterial.ts` (up to 8 plumes: `diffusion`, `precipitate_cloud`, `clock_wave`, `glow`; immiscible layering; frost overlay; boiling agitation; vortex swirl).
+- `BorosilicateVessel.tsx` with tilt-to-pour stream, crack/shatter state, and drag/snap placement.
+- 7 benchtop equipment rigs (`BunsenBurner3D`, `MagneticHotplate3D`, `BuretteStand3D`, `SmokeGenerator3D`, `LaserPointer3D`, `AnalyticalBalance3D`, `AttachableProbes3D`).
+- 6 VFX systems (`VolumetricSmokeSystem` with real molar-mass buoyancy, `BubblesSystem`, `CrystalGrowth3D`, `FoamEruption3D`, `SparksAndFlameSpectra`, `HeatShimmerAndPop`).
+- Rapier fixed colliders and free `OrbitControls` camera even while paused/scrubbing.
+
+### Phase 4 — Triggered 3D Slow-Mo Replay Studio, Live Telemetry & Molecule Viewer
+- `src/engine/replay/ReplayRecorder.ts` (30–60 Hz ring buffer, 3 s pre-trigger, auto-triggers, interpolation, A-B loop, serialization).
+- `src/store/replayStore.ts` + `src/ui/ReplayStudioBar.tsx` (0.05×–10× speed, scrubber with event markers, A-B loop, frame step, IndexedDB save, `.webm` capture).
+- `src/store/telemetryStore.ts` + `src/ui/TelemetryDock.tsx` (10 Hz `plotly.js-dist-min` graphs synced with replay playhead, 1st-derivative titration equivalence marker, CSV/PNG export).
+- `src/ui/MolecularModal.tsx` (`@rdkit/rdkit` WASM SMILES parser + Three.js 3D viewer with deterministic fallback + 118-element Periodic Table).
+
+### Phase 5 — Electrochemistry, Bio-Lab & 3D Mini-Electronics Sandbox
+- `src/engine/electrochem/electrochemSolver.ts` (Nernst, Faraday, electrodes Zn/Cu/Ag/Fe/Mg/Pt/C, salt bridges, electrolysis gases).
+- `src/engine/biochem/biochemSolver.ts` (Michaelis-Menten, denaturation/pH curves, competitive/non-competitive inhibition, colorimetric assays, gel migration linear in `−log10(bp)`).
+- `src/engine/circuits/mnaSolver.ts` (`mathjs` Modified Nodal Analysis DC solver, piecewise-linear LED with burnout latching).
+- `src/scene/electro-sandbox/` (`GalvanicCellRig3D`, `BreadboardCircuit3D`, `GelElectrophoresisTank3D`, `ElectroBioSandbox3D`).
+
+### Phase 6 — Curriculum Hub (AP / IB / A-Level) & 3D Asset Pipeline Tools
+- `src/engine/data/curriculum.json` (**13 guided practicals**: 5 AP, 2 IB SL, 2 IB HL, 4 A-Level).
+- `src/store/curriculumStore.ts` + `src/ui/CurriculumHub.tsx` (live auto-verified checklists, % error, Markdown/HTML lab report export).
+- Asset pipeline CLIs: `tools/fetch-online-models.ts` (Sketchfab v3 / Poly Pizza + `@gltf-transform/cli`) and `tools/blenderkit-to-glb.py` (headless Blender PBR bake + decimate + Draco `.glb`).
+
+### Phase 7 — Offline-First PWA, IndexedDB Persistence & Performance Polish
+- `vite.config.ts` (`vite-plugin-pwa`, standalone manifest, 50 MiB Workbox limit, CacheFirst runtime caching for `/models/*.glb` and `/wasm/*`).
+- `src/lib/offlineDb.ts` (IndexedDB wrapper for benches, replays, asset packs, reagent cache).
+- `src/scene/AssetRegistry.ts` (`.glb` loader with procedural fallback & IndexedDB cache).
+- `src/ui/OfflineManager.tsx` (`OfflineManager` modal + `OfflineStatusBadge`).

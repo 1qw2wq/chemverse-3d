@@ -1,0 +1,421 @@
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
+import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier';
+import * as THREE from 'three';
+import {
+  acceleratedRaycast,
+  computeBoundsTree,
+  disposeBoundsTree,
+} from 'three-mesh-bvh';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import {
+  BENCH_TOP_Y,
+  CAMERA_PRESETS,
+  FUME_HOOD_FLOOR_Y,
+  useLabStore,
+} from '@/store/labStore';
+import { useReplayStore } from '@/store/replayStore';
+import { LabEnvironment } from './LabEnvironment';
+import { BorosilicateVessel } from './glassware/BorosilicateVessel';
+import { BunsenBurner3D } from './equipment/BunsenBurner3D';
+import { MagneticHotplate3D } from './equipment/MagneticHotplate3D';
+import { BuretteStand3D } from './equipment/BuretteStand3D';
+import { SmokeGenerator3D } from './equipment/SmokeGenerator3D';
+import { LaserPointer3D } from './equipment/LaserPointer3D';
+import { AnalyticalBalance3D } from './equipment/AnalyticalBalance3D';
+import { AttachableProbes3D } from './equipment/AttachableProbes3D';
+import { SpawnableItems3D } from './equipment/SpawnableItems3D';
+import { VolumetricSmokeSystem } from './vfx/VolumetricSmokeSystem';
+import { BubblesSystem } from './vfx/BubblesSystem';
+import { CrystalGrowth3D } from './vfx/CrystalGrowth3D';
+import { FoamEruption3D } from './vfx/FoamEruption3D';
+import { SparksAndFlameSpectra } from './vfx/SparksAndFlameSpectra';
+import { HeatShimmerAndPop } from './vfx/HeatShimmerAndPop';
+import { transientSceneState } from './vfx/sceneBridge';
+import {
+  ElectroBioSandbox3D,
+  type ElectroBioFocusModule,
+  type ElectroBioSandboxState,
+} from './electro-sandbox/ElectroBioSandbox3D';
+import type { ElectrodeId } from '@/engine/electrochem/electrochemSolver';
+
+// Enable fast BVH raycasting across Three.js geometries once
+let bvhInitialized = false;
+function initMeshBvh() {
+  if (bvhInitialized) return;
+  bvhInitialized = true;
+  (
+    THREE.BufferGeometry.prototype as unknown as {
+      computeBoundsTree: typeof computeBoundsTree;
+    }
+  ).computeBoundsTree = computeBoundsTree;
+  (
+    THREE.BufferGeometry.prototype as unknown as {
+      disposeBoundsTree: typeof disposeBoundsTree;
+    }
+  ).disposeBoundsTree = disposeBoundsTree;
+  THREE.Mesh.prototype.raycast = acceleratedRaycast;
+}
+initMeshBvh();
+
+function CameraRig({ mobileMode }: { mobileMode: boolean }) {
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const { camera } = useThree();
+  const preset = useLabStore((s) => s.cameraPreset);
+  const nonce = useLabStore((s) => s.cameraTransitionNonce);
+  const targetPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.position));
+  const targetLook = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
+  const transitioning = useRef(false);
+
+  useEffect(() => {
+    const cfg = CAMERA_PRESETS[preset];
+    targetPos.current.set(...cfg.position);
+    targetLook.current.set(...cfg.target);
+    transitioning.current = true;
+  }, [preset, nonce]);
+
+  useFrame((_, delta) => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+
+    // Disable OrbitControls ONLY while dragging a vessel.
+    // Free camera orbiting MUST stay active even when paused or scrubbing in Replay Studio!
+    controls.enabled = !transientSceneState.orbitLockedByDrag;
+
+    if (!transitioning.current) return;
+    const t = Math.min(1, delta * 5.2);
+    camera.position.lerp(targetPos.current, t);
+    controls.target.lerp(targetLook.current, t);
+    controls.update();
+    if (
+      camera.position.distanceTo(targetPos.current) < 0.008 &&
+      controls.target.distanceTo(targetLook.current) < 0.008
+    ) {
+      transitioning.current = false;
+    }
+  });
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={mobileMode ? 0.1 : 0.06}
+      rotateSpeed={mobileMode ? 0.85 : 1.0}
+      zoomSpeed={mobileMode ? 0.9 : 1.0}
+      touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
+      minDistance={0.28}
+      maxDistance={5.2}
+      maxPolarAngle={Math.PI * 0.49}
+      target={CAMERA_PRESETS.overview.target}
+      onStart={() => {
+        transitioning.current = false;
+      }}
+    />
+  );
+}
+
+/**
+ * Advances GLSL plume swirl/diffusion timers & tracks smoothed FPS
+ * plus forwards Replay Studio snapshot playback via transient Zustand reads
+ * (zero React re-renders per frame).
+ */
+function SimulationTicker() {
+  const frameAccum = useRef(0);
+  const timeAccum = useRef(0);
+
+  useFrame((_, delta) => {
+    const store = useLabStore.getState();
+    const replay = useReplayStore.getState();
+
+    // Update transient replay override so glassware & VFX scrub seamlessly
+    const isPlaybackActive =
+      replay.mode === 'playback' && replay.currentSnapshot !== null;
+    transientSceneState.replayOverride = isPlaybackActive
+      ? {
+          isActive: true,
+          isPlaying: replay.isPlaying,
+          isScrubbing: replay.isScrubbing,
+          t: replay.currentTime,
+          vessels: replay.currentSnapshot?.vessels ?? [],
+        }
+      : null;
+
+    if (!isPlaybackActive) {
+      store.advancePlumes(delta);
+    }
+
+    frameAccum.current += 1;
+    timeAccum.current += delta;
+    if (timeAccum.current >= 0.75) {
+      const fps = Math.round(frameAccum.current / timeAccum.current);
+      store.setFpsEstimate(fps);
+      frameAccum.current = 0;
+      timeAccum.current = 0;
+    }
+  });
+
+  return null;
+}
+
+function LabBenchColliders() {
+  return (
+    <>
+      {/* Main Epoxy-Resin Benchtop fixed collider */}
+      <RigidBody type="fixed" colliders={false}>
+        <CuboidCollider args={[1.425, 0.024, 0.59]} position={[0, BENCH_TOP_Y - 0.024, -0.08]} />
+        {/* Fume Hood raised spill floor */}
+        <CuboidCollider args={[0.46, 0.0125, 0.34]} position={[0.85, FUME_HOOD_FLOOR_Y - 0.0125, -0.12]} />
+        {/* Rear tiled backsplash wall */}
+        <CuboidCollider args={[1.7, 1.15, 0.03]} position={[0, 1.55, -0.7]} />
+      </RigidBody>
+    </>
+  );
+}
+
+function VesselGroup() {
+  const joinedIds = useLabStore((s) => s.vessels.map((v) => v.id).join('|'));
+  const stableIds = joinedIds ? joinedIds.split('|') : [];
+  return (
+    <group>
+      {stableIds.map((id) => (
+        <BorosilicateVessel key={id} vesselId={id} />
+      ))}
+    </group>
+  );
+}
+
+function EquipmentGroup() {
+  return (
+    <group>
+      <MagneticHotplate3D />
+      <BuretteStand3D />
+      <BunsenBurner3D />
+      <SmokeGenerator3D />
+      <LaserPointer3D />
+      <AnalyticalBalance3D />
+      <AttachableProbes3D />
+      <SpawnableItems3D />
+    </group>
+  );
+}
+
+function VfxGroup() {
+  return (
+    <group>
+      <VolumetricSmokeSystem />
+      <BubblesSystem />
+      <CrystalGrowth3D />
+      <FoamEruption3D />
+      <SparksAndFlameSpectra />
+      <HeatShimmerAndPop />
+    </group>
+  );
+}
+
+const VALID_ELECTRODES = new Set<ElectrodeId>(['Zn', 'Cu', 'Ag', 'Fe', 'Mg', 'Pt', 'C']);
+
+function ElectroBioMount() {
+  const lightingMode = useLabStore((s) => s.lightingMode);
+  const sandbox = useLabStore((s) => s.sandbox);
+  const activeTab = sandbox.activeTab;
+
+  const isVisible = activeTab !== 'none';
+  const focusModule: ElectroBioFocusModule =
+    activeTab === 'biolab' ? 'gel' : 'all';
+
+  const stateOverrides: Partial<ElectroBioSandboxState> = useMemo(() => {
+    const left = VALID_ELECTRODES.has(sandbox.anodeMetal)
+      ? sandbox.anodeMetal
+      : 'Zn';
+    const right = VALID_ELECTRODES.has(sandbox.cathodeMetal)
+      ? sandbox.cathodeMetal
+      : 'Cu';
+    return {
+      cellMode: sandbox.cellMode,
+      leftElectrode: left,
+      rightElectrode: right,
+      leftConcentrationM: sandbox.electrolyteConcM,
+      rightConcentrationM: sandbox.electrolyteConcM,
+      powerMode: sandbox.cellMode === 'galvanic' ? 'galvanic' : 'dc_supply',
+      dcSupplyVoltageV: sandbox.supplyVoltageV,
+      seriesResistorOhm: sandbox.resistorOhm,
+      switchClosed: sandbox.switchClosed,
+      ledColorHex: sandbox.ledColorHex,
+      gelRunning: sandbox.gelRunning,
+    };
+  }, [
+    sandbox.anodeMetal,
+    sandbox.cathodeMetal,
+    sandbox.cellMode,
+    sandbox.electrolyteConcM,
+    sandbox.supplyVoltageV,
+    sandbox.resistorOhm,
+    sandbox.switchClosed,
+    sandbox.ledColorHex,
+    sandbox.gelRunning,
+  ]);
+
+  if (!isVisible) return null;
+
+  return (
+    <ElectroBioSandbox3D
+      position={[-0.22, BENCH_TOP_Y + 0.002, 0.24]}
+      scale={0.95}
+      visible={isVisible}
+      lightingMode={lightingMode}
+      focusModule={focusModule}
+      stateOverrides={stateOverrides}
+      onToggleSwitch={(closed) => {
+        useLabStore.getState().updateSandbox({ switchClosed: closed });
+      }}
+      onPotentiometerChange={(ohm) => {
+        useLabStore.getState().updateSandbox({ resistorOhm: ohm });
+      }}
+      onLedBurnout={() => {
+        useLabStore.getState().updateSandbox({ ledBurnedOut: true });
+      }}
+    />
+  );
+}
+
+class SceneErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  state = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex h-full w-full items-center justify-center bg-[#060911] p-8 text-center">
+          <div className="lab-glass-strong max-w-md rounded-2xl p-6">
+            <h2 className="text-sm font-semibold text-rose-300">
+              WebGL Viewport Fallback
+            </h2>
+            <p className="mt-2 text-xs text-slate-300">
+              The 3D renderer encountered an error: {this.state.message}
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export interface LabSceneProps {
+  /** Optional explicit override to show the Electro/Bio/Circuits sandbox rig */
+  electroSandboxVisible?: boolean;
+}
+
+export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
+  const lightingMode = useLabStore((s) => s.lightingMode);
+  const showGrid = useLabStore((s) => s.showGrid);
+  const selectVessel = useLabStore((s) => s.selectVessel);
+  const activeTab = useLabStore((s) => s.sandbox.activeTab);
+  const mobileMode = useLabStore((s) => Boolean((s as unknown as { mobileMode?: boolean }).mobileMode));
+  const [contextLost, setContextLost] = useState(false);
+
+  const showSandbox = electroSandboxVisible ?? activeTab !== 'none';
+
+  const bloomIntensity =
+    lightingMode === 'uv_darkroom'
+      ? 0.42
+      : lightingMode === 'dim'
+        ? 0.22
+        : 0.08;
+
+  const bloomThreshold =
+    lightingMode === 'uv_darkroom'
+      ? 1.1
+      : lightingMode === 'dim'
+        ? 1.25
+        : 1.45;
+
+  if (contextLost) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#060911]">
+        <div className="lab-glass-strong rounded-2xl p-6 text-center">
+          <p className="text-sm font-medium text-amber-300">
+            WebGL context was lost.
+          </p>
+          <button
+            className="mt-3 rounded-lg bg-cyan-500 px-4 py-1.5 text-xs font-semibold text-slate-950"
+            onClick={() => setContextLost(false)}
+          >
+            Restore 3D Viewport
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <SceneErrorBoundary>
+      <div className="relative h-full w-full">
+        <Canvas
+          shadows={!mobileMode ? true : 'percentage'}
+          dpr={mobileMode ? [1, 1.25] : [1, 2]}
+          camera={{
+            position: CAMERA_PRESETS.overview.position,
+            fov: 38,
+            near: 0.05,
+            far: 40,
+          }}
+          gl={{
+            antialias: true,
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: lightingMode === 'daylight' ? 1.05 : 1.0,
+            powerPreference: 'high-performance',
+          }}
+          onPointerMissed={() => selectVessel(null)}
+          onCreated={({ gl }) => {
+            gl.domElement.addEventListener(
+              'webglcontextlost',
+              (event) => {
+                event.preventDefault();
+                setContextLost(true);
+              },
+              false
+            );
+          }}
+        >
+          <Suspense fallback={null}>
+            <LabEnvironment lightingMode={lightingMode} showGrid={showGrid} mobileMode={mobileMode} />
+            <Physics gravity={[0, -9.81, 0]} paused={false}>
+              <LabBenchColliders />
+              {!showSandbox && <VesselGroup />}
+              {!showSandbox && <EquipmentGroup />}
+            </Physics>
+            {showSandbox && <ElectroBioMount />}
+            {!showSandbox && <VfxGroup />}
+            <SimulationTicker />
+            <CameraRig mobileMode={mobileMode} />
+            {!mobileMode && (
+              <EffectComposer multisampling={4}>
+                <Bloom
+                  mipmapBlur
+                  luminanceThreshold={bloomThreshold}
+                  intensity={bloomIntensity}
+                  radius={0.38}
+                />
+                <Vignette
+                  eskil={false}
+                  offset={0.28}
+                  darkness={lightingMode === 'daylight' ? 0.16 : 0.42}
+                />
+              </EffectComposer>
+            )}
+          </Suspense>
+        </Canvas>
+      </div>
+    </SceneErrorBoundary>
+  );
+}

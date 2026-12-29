@@ -1,0 +1,80 @@
+import { LabScene } from '@/scene/LabScene';
+import { LabHUD } from '@/ui/LabHUD';
+import { TelemetryDock } from '@/ui/TelemetryDock';
+import { MolecularModal } from '@/ui/MolecularModal';
+import { OfflineManager } from '@/ui/OfflineManager';
+import { useLabStore } from '@/store/labStore';
+import { useReplayStore } from '@/store/replayStore';
+import { saveBench, type SavedBenchRecord, type SavedReplayRecord } from '@/lib/offlineDb';
+
+export function App() {
+  const offlineOpen = useLabStore((s) => s.offlineModalOpen);
+  const setOfflineOpen = useLabStore((s) => s.setOfflineModalOpen);
+  const mobileMode = useLabStore((s) => s.mobileMode);
+  const zenMinimized = useLabStore((s) => s.zenMinimized);
+
+  const handleSaveCurrentBench = async (name: string) => {
+    const lab = useLabStore.getState();
+    const record: SavedBenchRecord = {
+      id: `bench-${Date.now()}`,
+      name: name || `Lab Bench (${new Date().toLocaleTimeString()})`,
+      updatedAt: Date.now(),
+      lighting: lab.lightingMode,
+      vessels: lab.vessels,
+      equipment: {
+        burner: lab.burner,
+        hotplate: lab.hotplate,
+        burette: lab.burette,
+        smokeGenerator: lab.smokeGenerator,
+        laserPointer: lab.laserPointer,
+      },
+      sandbox: { ...lab.sandbox },
+    };
+    await saveBench(record);
+  };
+
+  const handleLoadBench = (bench: SavedBenchRecord) => {
+    useLabStore.setState((s) => ({
+      vessels: bench.vessels,
+      selectedVesselId: bench.vessels[0]?.id ?? s.selectedVesselId,
+    }));
+    setOfflineOpen(false);
+  };
+
+  const handleLoadReplay = (replay: SavedReplayRecord) => {
+    const startT = replay.keyframes[0]?.t ?? 0;
+    const endT = replay.keyframes[replay.keyframes.length - 1]?.t ?? startT;
+    useReplayStore.setState({
+      mode: 'playback',
+      isPlaying: false,
+      playbackPaused: true,
+      keyframes: replay.keyframes,
+      eventMarkers: replay.eventTags.map((tag, i) => ({
+        t: replay.keyframes[Math.min(i, Math.max(0, replay.keyframes.length - 1))]?.t ?? startT,
+        tag,
+      })),
+      currentTime: startT,
+      duration: Math.max(0, Number((endT - startT).toFixed(2))),
+      currentSnapshot: replay.keyframes[0] ?? null,
+    });
+    setOfflineOpen(false);
+  };
+
+  return (
+    <main className="relative h-screen w-screen overflow-hidden bg-[#060911]">
+      <LabScene />
+      <LabHUD />
+      {!mobileMode && !zenMinimized && <TelemetryDock />}
+      <MolecularModal />
+      <OfflineManager
+        open={offlineOpen}
+        onClose={() => setOfflineOpen(false)}
+        onSaveCurrentBench={handleSaveCurrentBench}
+        onLoadBench={handleLoadBench}
+        onLoadReplay={handleLoadReplay}
+      />
+    </main>
+  );
+}
+
+export default App;

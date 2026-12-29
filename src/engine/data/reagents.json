@@ -1,0 +1,6228 @@
+[
+  {
+    "id": "h2o",
+    "formula": "H2O",
+    "name": "Deionized Water",
+    "smiles": "O",
+    "pubchemCid": 962,
+    "category": "solvent",
+    "molarMass": 18.015,
+    "density": 0.997,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -285.83,
+    "deltaGf": -237.13,
+    "entropyS": 69.91,
+    "heatCapacityCp": 75.327,
+    "pKa": [
+      14
+    ],
+    "boilingPointK": 373.15,
+    "meltingPointK": 273.15,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [],
+    "notes": "Primary polar protic laboratory solvent."
+  },
+  {
+    "id": "ethanol",
+    "formula": "C2H5OH",
+    "name": "Ethanol",
+    "smiles": "CCO",
+    "pubchemCid": 702,
+    "category": "solvent",
+    "molarMass": 46.069,
+    "density": 0.789,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.18,
+    "deltaHf": -277.69,
+    "deltaGf": -174.78,
+    "entropyS": 160.7,
+    "heatCapacityCp": 112.3,
+    "pKa": [
+      15.9
+    ],
+    "flameColorHex": "#3b82f6",
+    "boilingPointK": 351.44,
+    "meltingPointK": 159.05,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "notes": "Volatile polar organic solvent and esterification alcohol."
+  },
+  {
+    "id": "methanol",
+    "formula": "CH3OH",
+    "name": "Methanol",
+    "smiles": "CO",
+    "pubchemCid": 887,
+    "category": "solvent",
+    "molarMass": 32.042,
+    "density": 0.792,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.18,
+    "deltaHf": -238.66,
+    "deltaGf": -166.27,
+    "entropyS": 126.8,
+    "heatCapacityCp": 81.1,
+    "pKa": [
+      15.5
+    ],
+    "flameColorHex": "#60a5fa",
+    "boilingPointK": 337.85,
+    "meltingPointK": 175.55,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "flammable",
+      "toxic",
+      "health_hazard"
+    ],
+    "notes": "Toxic light alcohol used in flame tests and organic synthesis."
+  },
+  {
+    "id": "acetone",
+    "formula": "CH3COCH3",
+    "name": "Acetone",
+    "smiles": "CC(=O)C",
+    "pubchemCid": 180,
+    "category": "solvent",
+    "molarMass": 58.08,
+    "density": 0.784,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.18,
+    "deltaHf": -248.1,
+    "deltaGf": -155.4,
+    "entropyS": 200.4,
+    "heatCapacityCp": 126.3,
+    "flameColorHex": "#f59e0b",
+    "boilingPointK": 329.2,
+    "meltingPointK": 178.5,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "notes": "Polar aprotic solvent with high vapor pressure."
+  },
+  {
+    "id": "hexane",
+    "formula": "C6H14",
+    "name": "n-Hexane",
+    "smiles": "CCCCCC",
+    "pubchemCid": 8058,
+    "category": "solvent",
+    "molarMass": 86.178,
+    "density": 0.659,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.24,
+    "deltaHf": -198.7,
+    "deltaGf": -4,
+    "entropyS": 296.1,
+    "heatCapacityCp": 195.6,
+    "flameColorHex": "#fb923c",
+    "boilingPointK": 341.88,
+    "meltingPointK": 178,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant",
+      "environmental"
+    ],
+    "notes": "Nonpolar hydrocarbon forming an upper immiscible layer above water."
+  },
+  {
+    "id": "cyclohexane",
+    "formula": "C6H12",
+    "name": "Cyclohexane",
+    "smiles": "C1CCCCC1",
+    "pubchemCid": 8078,
+    "category": "solvent",
+    "molarMass": 84.162,
+    "density": 0.779,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "deltaHf": -156.4,
+    "deltaGf": 26.8,
+    "entropyS": 204.4,
+    "heatCapacityCp": 156,
+    "boilingPointK": 353.9,
+    "meltingPointK": 279.6,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "diethyl_ether",
+    "formula": "(C2H5)2O",
+    "name": "Diethyl Ether",
+    "smiles": "CCOCC",
+    "pubchemCid": 3283,
+    "category": "solvent",
+    "molarMass": 74.123,
+    "density": 0.713,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.2,
+    "deltaHf": -279.3,
+    "deltaGf": -122.4,
+    "entropyS": 253.1,
+    "heatCapacityCp": 172.5,
+    "boilingPointK": 307.75,
+    "meltingPointK": 156.85,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ]
+  },
+  {
+    "id": "ethyl_acetate",
+    "formula": "CH3COOC2H5",
+    "name": "Ethyl Acetate",
+    "smiles": "CCOC(=O)C",
+    "pubchemCid": 8857,
+    "category": "solvent",
+    "molarMass": 88.106,
+    "density": 0.902,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.24,
+    "deltaHf": -479,
+    "deltaGf": -332.7,
+    "entropyS": 259.4,
+    "heatCapacityCp": 170.7,
+    "boilingPointK": 350.25,
+    "meltingPointK": 189.55,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "notes": "Fruity-smelling ester formed from acetic acid and ethanol."
+  },
+  {
+    "id": "hcl",
+    "formula": "HCl",
+    "name": "Hydrochloric Acid",
+    "smiles": "Cl",
+    "pubchemCid": 313,
+    "category": "acid",
+    "molarMass": 36.46,
+    "density": 1.18,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -167.16,
+    "deltaGf": -131.23,
+    "entropyS": 56.5,
+    "heatCapacityCp": 75.3,
+    "pKa": [
+      -6.3
+    ],
+    "vaporColorHex": "#f1f5f9",
+    "boilingPointK": 188.1,
+    "meltingPointK": 158.97,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "H+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "Cl-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "corrosive",
+      "irritant"
+    ],
+    "notes": "Strong monoprotic mineral acid; fumes react with NH3 to produce white NH4Cl smoke."
+  },
+  {
+    "id": "hcl_gas",
+    "formula": "HCl(g)",
+    "name": "Hydrogen Chloride Gas",
+    "smiles": "Cl",
+    "pubchemCid": 313,
+    "category": "smoke_former",
+    "molarMass": 36.46,
+    "density": 1.49,
+    "phase": "gas",
+    "colorHex": "#d4d8dd",
+    "opacity": 0.24,
+    "deltaHf": -92.31,
+    "deltaGf": -95.3,
+    "entropyS": 186.91,
+    "heatCapacityCp": 29.12,
+    "vaporColorHex": "#d4d8dd",
+    "boilingPointK": 188.1,
+    "meltingPointK": 158.97,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "corrosive",
+      "toxic",
+      "compressed_gas"
+    ]
+  },
+  {
+    "id": "h2so4",
+    "formula": "H2SO4",
+    "name": "Sulfuric Acid",
+    "smiles": "OS(=O)(=O)O",
+    "pubchemCid": 1118,
+    "category": "acid",
+    "molarMass": 98.079,
+    "density": 1.84,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "deltaHf": -909.27,
+    "deltaGf": -744.53,
+    "entropyS": 20.1,
+    "heatCapacityCp": 138.9,
+    "pKa": [
+      -3,
+      1.99
+    ],
+    "boilingPointK": 610.15,
+    "meltingPointK": 283.46,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "H+": {
+        "stoichiometry": 2,
+        "charge": 1
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": [
+      "corrosive"
+    ]
+  },
+  {
+    "id": "hno3",
+    "formula": "HNO3",
+    "name": "Nitric Acid",
+    "smiles": "O[N+](=O)[O-]",
+    "pubchemCid": 944,
+    "category": "acid",
+    "molarMass": 63.012,
+    "density": 1.51,
+    "phase": "aqueous",
+    "colorHex": "#ebe8d5",
+    "opacity": 0.22,
+    "deltaHf": -207.36,
+    "deltaGf": -111.25,
+    "entropyS": 146.4,
+    "heatCapacityCp": 109.9,
+    "pKa": [
+      -1.4
+    ],
+    "standardReductionPotentialE0": 0.96,
+    "vaporColorHex": "#c8a47c",
+    "boilingPointK": 356.15,
+    "meltingPointK": 231.55,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "H+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "NO3-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive",
+      "toxic"
+    ]
+  },
+  {
+    "id": "acetic_acid",
+    "formula": "CH3COOH",
+    "name": "Acetic Acid (Ethanoic)",
+    "smiles": "CC(=O)O",
+    "pubchemCid": 176,
+    "category": "acid",
+    "molarMass": 60.052,
+    "density": 1.049,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -484.5,
+    "deltaGf": -389.9,
+    "entropyS": 159.8,
+    "heatCapacityCp": 123.3,
+    "pKa": [
+      4.76
+    ],
+    "boilingPointK": 391.05,
+    "meltingPointK": 289.75,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "flammable",
+      "corrosive"
+    ]
+  },
+  {
+    "id": "h3po4",
+    "formula": "H3PO4",
+    "name": "Phosphoric Acid",
+    "smiles": "OP(=O)(O)O",
+    "pubchemCid": 1004,
+    "category": "acid",
+    "molarMass": 97.994,
+    "density": 1.88,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "deltaHf": -1277.4,
+    "deltaGf": -1142.5,
+    "entropyS": 158.2,
+    "heatCapacityCp": 145,
+    "pKa": [
+      2.15,
+      7.2,
+      12.35
+    ],
+    "boilingPointK": 431.15,
+    "meltingPointK": 315.5,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "corrosive"
+    ]
+  },
+  {
+    "id": "h2co3",
+    "formula": "H2CO3",
+    "name": "Carbonic Acid",
+    "smiles": "C(=O)(O)O",
+    "pubchemCid": 767,
+    "category": "acid",
+    "molarMass": 62.024,
+    "density": 1,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -699.65,
+    "deltaGf": -623.16,
+    "entropyS": 187.4,
+    "heatCapacityCp": 82,
+    "pKa": [
+      6.35,
+      10.33
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "citric_acid",
+    "formula": "C6H8O7",
+    "name": "Citric Acid",
+    "smiles": "C(C(=O)O)C(CC(=O)O)(C(=O)O)O",
+    "pubchemCid": 311,
+    "category": "acid",
+    "molarMass": 192.124,
+    "density": 1.665,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.85,
+    "deltaHf": -1543.8,
+    "deltaGf": -1236.4,
+    "entropyS": 166.2,
+    "heatCapacityCp": 226.5,
+    "pKa": [
+      3.13,
+      4.76,
+      6.4
+    ],
+    "meltingPointK": 426.15,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "oxalic_acid",
+    "formula": "H2C2O4",
+    "name": "Oxalic Acid",
+    "smiles": "C(=O)(C(=O)O)O",
+    "pubchemCid": 971,
+    "category": "acid",
+    "molarMass": 90.035,
+    "density": 1.9,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.82,
+    "deltaHf": -827.2,
+    "deltaGf": -697.9,
+    "entropyS": 120.1,
+    "heatCapacityCp": 117,
+    "pKa": [
+      1.25,
+      4.14
+    ],
+    "meltingPointK": 462.65,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "toxic",
+      "corrosive"
+    ]
+  },
+  {
+    "id": "naoh",
+    "formula": "NaOH",
+    "name": "Sodium Hydroxide",
+    "smiles": "[OH-].[Na+]",
+    "pubchemCid": 14798,
+    "category": "base",
+    "molarMass": 39.997,
+    "density": 2.13,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -469.15,
+    "deltaGf": -419.15,
+    "entropyS": 48.1,
+    "heatCapacityCp": 75.3,
+    "pKb": [
+      -0.56
+    ],
+    "meltingPointK": 596.15,
+    "boilingPointK": 1661.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "OH-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "corrosive"
+    ]
+  },
+  {
+    "id": "koh",
+    "formula": "KOH",
+    "name": "Potassium Hydroxide",
+    "smiles": "[OH-].[K+]",
+    "pubchemCid": 14797,
+    "category": "base",
+    "molarMass": 56.106,
+    "density": 2.044,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -482.37,
+    "deltaGf": -440.5,
+    "entropyS": 91.6,
+    "heatCapacityCp": 64.9,
+    "pKb": [
+      -0.5
+    ],
+    "meltingPointK": 679.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "OH-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "corrosive"
+    ]
+  },
+  {
+    "id": "nh3",
+    "formula": "NH3",
+    "name": "Ammonia",
+    "smiles": "N",
+    "pubchemCid": 222,
+    "category": "smoke_former",
+    "molarMass": 17.031,
+    "density": 0.73,
+    "phase": "gas",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -45.9,
+    "deltaGf": -16.4,
+    "entropyS": 192.77,
+    "heatCapacityCp": 35.06,
+    "pKb": [
+      4.75
+    ],
+    "vaporColorHex": "#d4d8dd",
+    "boilingPointK": 239.81,
+    "meltingPointK": 195.42,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "corrosive",
+      "toxic",
+      "environmental",
+      "compressed_gas"
+    ],
+    "notes": "Light alkaline gas; forms dense white NH4Cl smoke with HCl vapor."
+  },
+  {
+    "id": "caoh2",
+    "formula": "Ca(OH)2",
+    "name": "Calcium Hydroxide",
+    "smiles": "[OH-].[OH-].[Ca+2]",
+    "pubchemCid": 6093208,
+    "category": "base",
+    "molarMass": 74.093,
+    "density": 2.21,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.26,
+    "deltaHf": -986.09,
+    "deltaGf": -898.49,
+    "entropyS": 83.39,
+    "heatCapacityCp": 87.5,
+    "pKb": [
+      1.4,
+      2.43
+    ],
+    "solubilityKsp": 0.0000055,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Ca^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "OH-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "corrosive",
+      "irritant"
+    ]
+  },
+  {
+    "id": "baoh2",
+    "formula": "Ba(OH)2·8H2O",
+    "name": "Barium Hydroxide Octahydrate",
+    "smiles": "[OH-].[OH-].[Ba+2]",
+    "pubchemCid": 6093165,
+    "category": "base",
+    "molarMass": 315.46,
+    "density": 2.18,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.9,
+    "deltaHf": -3342.2,
+    "deltaGf": -2793.2,
+    "entropyS": 427,
+    "heatCapacityCp": 350,
+    "pKb": [
+      0.15,
+      0.64
+    ],
+    "meltingPointK": 351.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "corrosive",
+      "toxic"
+    ],
+    "notes": "Reacts strongly endothermically with NH4SCN or NH4Cl, freezing water under beaker."
+  },
+  {
+    "id": "nahco3",
+    "formula": "NaHCO3",
+    "name": "Sodium Bicarbonate",
+    "smiles": "C(=O)(O)[O-].[Na+]",
+    "pubchemCid": 516892,
+    "category": "base",
+    "molarMass": 84.007,
+    "density": 2.2,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.9,
+    "deltaHf": -950.8,
+    "deltaGf": -851,
+    "entropyS": 101.7,
+    "heatCapacityCp": 87.6,
+    "pKb": [
+      7.65
+    ],
+    "pKa": [
+      10.33
+    ],
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "HCO3-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "na2co3",
+    "formula": "Na2CO3",
+    "name": "Sodium Carbonate",
+    "smiles": "C(=O)([O-])[O-].[Na+].[Na+]",
+    "pubchemCid": 10340,
+    "category": "base",
+    "molarMass": 105.988,
+    "density": 2.54,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.88,
+    "deltaHf": -1130.7,
+    "deltaGf": -1044.4,
+    "entropyS": 135,
+    "heatCapacityCp": 112.3,
+    "pKb": [
+      3.67
+    ],
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 2,
+        "charge": 1
+      },
+      "CO3^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "nacl",
+    "formula": "NaCl",
+    "name": "Sodium Chloride",
+    "smiles": "[Na+].[Cl-]",
+    "pubchemCid": 5234,
+    "category": "salt",
+    "molarMass": 58.44,
+    "density": 2.165,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.85,
+    "deltaHf": -411.15,
+    "deltaGf": -384.14,
+    "entropyS": 72.13,
+    "heatCapacityCp": 50.5,
+    "flameColorHex": "#facc15",
+    "meltingPointK": 1074.15,
+    "boilingPointK": 1738.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "Cl-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "kcl",
+    "formula": "KCl",
+    "name": "Potassium Chloride",
+    "smiles": "[K+].[Cl-]",
+    "pubchemCid": 4873,
+    "category": "salt",
+    "molarMass": 74.551,
+    "density": 1.984,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.84,
+    "deltaHf": -436.75,
+    "deltaGf": -409.14,
+    "entropyS": 82.59,
+    "heatCapacityCp": 51.3,
+    "flameColorHex": "#c084fc",
+    "meltingPointK": 1043.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "Cl-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "kno3",
+    "formula": "KNO3",
+    "name": "Potassium Nitrate",
+    "smiles": "[K+].[O-][N+](=O)[O-]",
+    "pubchemCid": 24434,
+    "category": "salt",
+    "molarMass": 101.103,
+    "density": 2.11,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.86,
+    "deltaHf": -494.63,
+    "deltaGf": -394.86,
+    "entropyS": 133.05,
+    "heatCapacityCp": 96.4,
+    "flameColorHex": "#c084fc",
+    "meltingPointK": 607.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "NO3-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer"
+    ]
+  },
+  {
+    "id": "agno3",
+    "formula": "AgNO3",
+    "name": "Silver Nitrate",
+    "smiles": "[Ag+].[O-][N+](=O)[O-]",
+    "pubchemCid": 24470,
+    "category": "salt",
+    "molarMass": 169.873,
+    "density": 4.35,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -124.39,
+    "deltaGf": -33.41,
+    "entropyS": 140.92,
+    "heatCapacityCp": 93.05,
+    "standardReductionPotentialE0": 0.8,
+    "meltingPointK": 485.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Ag+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "NO3-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive",
+      "environmental"
+    ]
+  },
+  {
+    "id": "agcl",
+    "formula": "AgCl",
+    "name": "Silver Chloride",
+    "smiles": "[Ag+].[Cl-]",
+    "pubchemCid": 24561,
+    "category": "salt",
+    "molarMass": 143.32,
+    "density": 5.56,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.94,
+    "deltaHf": -127.01,
+    "deltaGf": -109.79,
+    "entropyS": 96.3,
+    "heatCapacityCp": 50.8,
+    "solubilityKsp": 1.77e-10,
+    "meltingPointK": 728.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "environmental"
+    ]
+  },
+  {
+    "id": "pb_no3_2",
+    "formula": "Pb(NO3)2",
+    "name": "Lead(II) Nitrate",
+    "smiles": "[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]",
+    "pubchemCid": 24924,
+    "category": "salt",
+    "molarMass": 331.21,
+    "density": 4.53,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -451.9,
+    "deltaGf": -252.3,
+    "entropyS": 213,
+    "heatCapacityCp": 147,
+    "standardReductionPotentialE0": -0.126,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Pb^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "NO3-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ]
+  },
+  {
+    "id": "pbi2",
+    "formula": "PbI2",
+    "name": "Lead(II) Iodide",
+    "smiles": "[Pb+2].[I-].[I-]",
+    "pubchemCid": 24931,
+    "category": "salt",
+    "molarMass": 461.01,
+    "density": 6.16,
+    "phase": "solid",
+    "colorHex": "#d19b12",
+    "opacity": 0.94,
+    "deltaHf": -175.48,
+    "deltaGf": -173.64,
+    "entropyS": 174.85,
+    "heatCapacityCp": 77.36,
+    "solubilityKsp": 9.8e-9,
+    "meltingPointK": 675.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ]
+  },
+  {
+    "id": "ki",
+    "formula": "KI",
+    "name": "Potassium Iodide",
+    "smiles": "[K+].[I-]",
+    "pubchemCid": 4875,
+    "category": "catalyst",
+    "molarMass": 166.003,
+    "density": 3.12,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -327.9,
+    "deltaGf": -324.89,
+    "entropyS": 106.32,
+    "heatCapacityCp": 52.93,
+    "meltingPointK": 954.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "I-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "irritant",
+      "health_hazard"
+    ]
+  },
+  {
+    "id": "cuso4",
+    "formula": "CuSO4",
+    "name": "Copper(II) Sulfate",
+    "smiles": "[Cu+2].[O-]S(=O)(=O)[O-]",
+    "pubchemCid": 24462,
+    "category": "salt",
+    "molarMass": 159.609,
+    "density": 3.6,
+    "phase": "aqueous",
+    "colorHex": "#1c7ca6",
+    "opacity": 0.62,
+    "deltaHf": -771.36,
+    "deltaGf": -661.8,
+    "entropyS": 109,
+    "heatCapacityCp": 98.9,
+    "standardReductionPotentialE0": 0.34,
+    "flameColorHex": "#22c55e",
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Cu^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": [
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "cuoh2",
+    "formula": "Cu(OH)2",
+    "name": "Copper(II) Hydroxide",
+    "smiles": "[Cu+2].[OH-].[OH-]",
+    "pubchemCid": 30153,
+    "category": "salt",
+    "molarMass": 97.56,
+    "density": 3.37,
+    "phase": "solid",
+    "colorHex": "#2a82a6",
+    "opacity": 0.92,
+    "deltaHf": -449.8,
+    "deltaGf": -359.5,
+    "entropyS": 87,
+    "heatCapacityCp": 95.2,
+    "solubilityKsp": 2.2e-20,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "cucl2",
+    "formula": "CuCl2",
+    "name": "Copper(II) Chloride",
+    "smiles": "[Cu+2].[Cl-].[Cl-]",
+    "pubchemCid": 24014,
+    "category": "salt",
+    "molarMass": 134.45,
+    "density": 3.386,
+    "phase": "aqueous",
+    "colorHex": "#19828c",
+    "opacity": 0.6,
+    "deltaHf": -220.1,
+    "deltaGf": -175.7,
+    "entropyS": 108.1,
+    "heatCapacityCp": 71.88,
+    "flameColorHex": "#10b981",
+    "standardReductionPotentialE0": 0.34,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Cu^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "Cl-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "corrosive",
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "znso4",
+    "formula": "ZnSO4",
+    "name": "Zinc Sulfate",
+    "smiles": "[Zn+2].[O-]S(=O)(=O)[O-]",
+    "pubchemCid": 24424,
+    "category": "salt",
+    "molarMass": 161.47,
+    "density": 3.54,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -982.8,
+    "deltaGf": -871.5,
+    "entropyS": 110.5,
+    "heatCapacityCp": 99.2,
+    "standardReductionPotentialE0": -0.76,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Zn^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": [
+      "corrosive",
+      "environmental"
+    ]
+  },
+  {
+    "id": "feso4",
+    "formula": "FeSO4",
+    "name": "Iron(II) Sulfate",
+    "smiles": "[Fe+2].[O-]S(=O)(=O)[O-]",
+    "pubchemCid": 24393,
+    "category": "salt",
+    "molarMass": 151.91,
+    "density": 3.65,
+    "phase": "aqueous",
+    "colorHex": "#6ea87d",
+    "opacity": 0.44,
+    "deltaHf": -928.4,
+    "deltaGf": -820.8,
+    "entropyS": 107.5,
+    "heatCapacityCp": 100.6,
+    "standardReductionPotentialE0": -0.44,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Fe^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "fecl3",
+    "formula": "FeCl3",
+    "name": "Iron(III) Chloride",
+    "smiles": "[Fe+3].[Cl-].[Cl-].[Cl-]",
+    "pubchemCid": 24380,
+    "category": "salt",
+    "molarMass": 162.2,
+    "density": 2.9,
+    "phase": "aqueous",
+    "colorHex": "#a86419",
+    "opacity": 0.64,
+    "deltaHf": -399.49,
+    "deltaGf": -334,
+    "entropyS": 142.3,
+    "heatCapacityCp": 96.65,
+    "standardReductionPotentialE0": 0.77,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Fe^3+": {
+        "stoichiometry": 1,
+        "charge": 3
+      },
+      "Cl-": {
+        "stoichiometry": 3,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "corrosive",
+      "irritant"
+    ]
+  },
+  {
+    "id": "bacl2",
+    "formula": "BaCl2",
+    "name": "Barium Chloride",
+    "smiles": "[Ba+2].[Cl-].[Cl-]",
+    "pubchemCid": 25204,
+    "category": "salt",
+    "molarMass": 208.23,
+    "density": 3.856,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -858.6,
+    "deltaGf": -810.4,
+    "entropyS": 123.7,
+    "heatCapacityCp": 75.1,
+    "flameColorHex": "#84cc16",
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Ba^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "Cl-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "toxic"
+    ]
+  },
+  {
+    "id": "baso4",
+    "formula": "BaSO4",
+    "name": "Barium Sulfate",
+    "smiles": "[Ba+2].[O-]S(=O)(=O)[O-]",
+    "pubchemCid": 24414,
+    "category": "salt",
+    "molarMass": 233.39,
+    "density": 4.49,
+    "phase": "solid",
+    "colorHex": "#e8ecef",
+    "opacity": 0.94,
+    "deltaHf": -1473.2,
+    "deltaGf": -1362.2,
+    "entropyS": 132.2,
+    "heatCapacityCp": 101.75,
+    "solubilityKsp": 1.07e-10,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "srcl2",
+    "formula": "SrCl2",
+    "name": "Strontium Chloride",
+    "smiles": "[Sr+2].[Cl-].[Cl-]",
+    "pubchemCid": 6101866,
+    "category": "salt",
+    "molarMass": 158.53,
+    "density": 3.052,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.85,
+    "deltaHf": -828.9,
+    "deltaGf": -781.1,
+    "entropyS": 114.85,
+    "heatCapacityCp": 75.6,
+    "flameColorHex": "#ef4444",
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "corrosive"
+    ]
+  },
+  {
+    "id": "cacl2",
+    "formula": "CaCl2",
+    "name": "Calcium Chloride",
+    "smiles": "[Ca+2].[Cl-].[Cl-]",
+    "pubchemCid": 5284359,
+    "category": "salt",
+    "molarMass": 110.98,
+    "density": 2.15,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.86,
+    "deltaHf": -795.8,
+    "deltaGf": -748.1,
+    "entropyS": 104.6,
+    "heatCapacityCp": 72.59,
+    "flameColorHex": "#f97316",
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Ca^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "Cl-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "caco3",
+    "formula": "CaCO3",
+    "name": "Calcium Carbonate",
+    "smiles": "[Ca+2].C(=O)([O-])[O-]",
+    "pubchemCid": 10112,
+    "category": "salt",
+    "molarMass": 100.087,
+    "density": 2.71,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.96,
+    "deltaHf": -1206.92,
+    "deltaGf": -1128.76,
+    "entropyS": 92.9,
+    "heatCapacityCp": 81.88,
+    "solubilityKsp": 3.36e-9,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "licl",
+    "formula": "LiCl",
+    "name": "Lithium Chloride",
+    "smiles": "[Li+].[Cl-]",
+    "pubchemCid": 433294,
+    "category": "salt",
+    "molarMass": 42.394,
+    "density": 2.068,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.84,
+    "deltaHf": -408.61,
+    "deltaGf": -384.37,
+    "entropyS": 59.33,
+    "heatCapacityCp": 47.99,
+    "flameColorHex": "#e11d48",
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "na_acetate",
+    "formula": "CH3COONa",
+    "name": "Sodium Acetate Trihydrate",
+    "smiles": "CC(=O)[O-].[Na+]",
+    "pubchemCid": 517045,
+    "category": "salt",
+    "molarMass": 82.034,
+    "density": 1.528,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "deltaHf": -708.8,
+    "deltaGf": -607.2,
+    "entropyS": 123,
+    "heatCapacityCp": 79.9,
+    "meltingPointK": 331.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "CH3COO-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [],
+    "notes": "Supersaturated hot-ice crystallization demo reagent."
+  },
+  {
+    "id": "na2s2o3",
+    "formula": "Na2S2O3",
+    "name": "Sodium Thiosulfate",
+    "smiles": "[Na+].[Na+].[O-]S(=O)(=S)[O-]",
+    "pubchemCid": 24477,
+    "category": "reducer",
+    "molarMass": 158.11,
+    "density": 1.667,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -1123,
+    "deltaGf": -1028,
+    "entropyS": 155,
+    "heatCapacityCp": 146,
+    "standardReductionPotentialE0": 0.08,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 2,
+        "charge": 1
+      },
+      "S2O3^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "kio3",
+    "formula": "KIO3",
+    "name": "Potassium Iodate",
+    "smiles": "[K+].[O-]I(=O)=O",
+    "pubchemCid": 24542,
+    "category": "oxidizer",
+    "molarMass": 214,
+    "density": 3.89,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -501.4,
+    "deltaGf": -418.4,
+    "entropyS": 151.5,
+    "heatCapacityCp": 106.5,
+    "standardReductionPotentialE0": 1.195,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "IO3-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ]
+  },
+  {
+    "id": "nahso3",
+    "formula": "NaHSO3",
+    "name": "Sodium Bisulfite",
+    "smiles": "[Na+].[O-]S(=O)O",
+    "pubchemCid": 23665763,
+    "category": "reducer",
+    "molarMass": 104.061,
+    "density": 1.48,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -885.5,
+    "deltaGf": -768,
+    "entropyS": 135,
+    "heatCapacityCp": 108,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "nh4cl",
+    "formula": "NH4Cl",
+    "name": "Ammonium Chloride",
+    "smiles": "[NH4+].[Cl-]",
+    "pubchemCid": 25517,
+    "category": "salt",
+    "molarMass": 53.491,
+    "density": 1.527,
+    "phase": "solid",
+    "colorHex": "#d4d8dd",
+    "opacity": 0.86,
+    "deltaHf": -314.43,
+    "deltaGf": -202.87,
+    "entropyS": 94.6,
+    "heatCapacityCp": 84.1,
+    "pKa": [
+      9.25
+    ],
+    "vaporColorHex": "#d4d8dd",
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "NH4+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "Cl-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Fine white crystalline smoke produced by NH3(g) + HCl(g)."
+  },
+  {
+    "id": "nh4scn",
+    "formula": "NH4SCN",
+    "name": "Ammonium Thiocyanate",
+    "smiles": "[NH4+].[S-]C#N",
+    "pubchemCid": 15666,
+    "category": "salt",
+    "molarMass": 76.122,
+    "density": 1.305,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.88,
+    "deltaHf": -78.7,
+    "deltaGf": 68.4,
+    "entropyS": 158,
+    "heatCapacityCp": 110,
+    "meltingPointK": 422.15,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "NH4+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "SCN-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "toxic",
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "kscn",
+    "formula": "KSCN",
+    "name": "Potassium Thiocyanate",
+    "smiles": "[K+].[S-]C#N",
+    "pubchemCid": 516872,
+    "category": "salt",
+    "molarMass": 97.181,
+    "density": 1.886,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -200.2,
+    "deltaGf": -178.3,
+    "entropyS": 124.3,
+    "heatCapacityCp": 88.5,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "SCN-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "toxic",
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "fe_scn_2plus",
+    "formula": "[Fe(SCN)]2+",
+    "name": "Thiocyanatoiron(III) Complex",
+    "smiles": "[Fe+3].[S-]C#N",
+    "category": "salt",
+    "molarMass": 113.93,
+    "density": 1.2,
+    "phase": "aqueous",
+    "colorHex": "#7c1515",
+    "opacity": 0.82,
+    "deltaHf": -131,
+    "deltaGf": -82,
+    "entropyS": 90,
+    "heatCapacityCp": 100,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "k3fe_cn_6",
+    "formula": "K3[Fe(CN)6]",
+    "name": "Potassium Ferricyanide",
+    "smiles": "[K+].[K+].[K+].N#C[Fe-3](C#N)(C#N)(C#N)(C#N)C#N",
+    "pubchemCid": 26250,
+    "category": "catalyst",
+    "molarMass": 329.24,
+    "density": 1.89,
+    "phase": "aqueous",
+    "colorHex": "#c48924",
+    "opacity": 0.62,
+    "deltaHf": -249.8,
+    "deltaGf": 129,
+    "entropyS": 426,
+    "heatCapacityCp": 316.5,
+    "standardReductionPotentialE0": 0.36,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "kmno4",
+    "formula": "KMnO4",
+    "name": "Potassium Permanganate",
+    "smiles": "[K+].[O-][Mn](=O)(=O)=O",
+    "pubchemCid": 516875,
+    "category": "oxidizer",
+    "molarMass": 158.034,
+    "density": 2.703,
+    "phase": "aqueous",
+    "colorHex": "#5c116e",
+    "opacity": 0.84,
+    "deltaHf": -837.2,
+    "deltaGf": -737.6,
+    "entropyS": 171.71,
+    "heatCapacityCp": 117.6,
+    "standardReductionPotentialE0": 1.51,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "MnO4-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive",
+      "environmental"
+    ]
+  },
+  {
+    "id": "k2cr2o7",
+    "formula": "K2Cr2O7",
+    "name": "Potassium Dichromate",
+    "smiles": "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]",
+    "pubchemCid": 24502,
+    "category": "oxidizer",
+    "molarMass": 294.185,
+    "density": 2.676,
+    "phase": "aqueous",
+    "colorHex": "#b84a14",
+    "opacity": 0.74,
+    "deltaHf": -2061.5,
+    "deltaGf": -1881.8,
+    "entropyS": 291.2,
+    "heatCapacityCp": 219.2,
+    "standardReductionPotentialE0": 1.33,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "oxidizer",
+      "toxic",
+      "corrosive",
+      "health_hazard",
+      "environmental"
+    ]
+  },
+  {
+    "id": "h2o2",
+    "formula": "H2O2",
+    "name": "Hydrogen Peroxide (30%)",
+    "smiles": "OO",
+    "pubchemCid": 784,
+    "category": "oxidizer",
+    "molarMass": 34.0147,
+    "density": 1.11,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -187.78,
+    "deltaGf": -120.35,
+    "entropyS": 109.6,
+    "heatCapacityCp": 89.1,
+    "standardReductionPotentialE0": 1.776,
+    "boilingPointK": 423.35,
+    "meltingPointK": 272.72,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive"
+    ]
+  },
+  {
+    "id": "mno2",
+    "formula": "MnO2",
+    "name": "Manganese(IV) Oxide",
+    "smiles": "O=[Mn]=O",
+    "pubchemCid": 14801,
+    "category": "catalyst",
+    "molarMass": 86.937,
+    "density": 5.026,
+    "phase": "solid",
+    "colorHex": "#1e293b",
+    "opacity": 0.96,
+    "deltaHf": -520.03,
+    "deltaGf": -465.14,
+    "entropyS": 53.05,
+    "heatCapacityCp": 54.14,
+    "standardReductionPotentialE0": 1.224,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "cu",
+    "formula": "Cu",
+    "name": "Copper Metal",
+    "smiles": "[Cu]",
+    "pubchemCid": 23978,
+    "category": "metal",
+    "molarMass": 63.546,
+    "density": 8.96,
+    "phase": "solid",
+    "colorHex": "#d97706",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 33.15,
+    "heatCapacityCp": 24.44,
+    "standardReductionPotentialE0": 0.34,
+    "flameColorHex": "#10b981",
+    "meltingPointK": 1357.77,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "zn",
+    "formula": "Zn",
+    "name": "Zinc Metal",
+    "smiles": "[Zn]",
+    "pubchemCid": 23994,
+    "category": "metal",
+    "molarMass": 65.38,
+    "density": 7.14,
+    "phase": "solid",
+    "colorHex": "#94a3b8",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 41.63,
+    "heatCapacityCp": 25.4,
+    "standardReductionPotentialE0": -0.7618,
+    "flameColorHex": "#38bdf8",
+    "meltingPointK": 692.68,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "flammable",
+      "environmental"
+    ]
+  },
+  {
+    "id": "mg",
+    "formula": "Mg",
+    "name": "Magnesium Ribbon",
+    "smiles": "[Mg]",
+    "pubchemCid": 5462224,
+    "category": "metal",
+    "molarMass": 24.305,
+    "density": 1.738,
+    "phase": "solid",
+    "colorHex": "#bfc6ce",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 32.68,
+    "heatCapacityCp": 24.87,
+    "standardReductionPotentialE0": -2.372,
+    "flameColorHex": "#ffffff",
+    "emitsGlowHex": "#e8edf2",
+    "meltingPointK": 923.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "flammable"
+    ]
+  },
+  {
+    "id": "mgo",
+    "formula": "MgO",
+    "name": "Magnesium Oxide",
+    "smiles": "[Mg+2].[O-2]",
+    "pubchemCid": 14792,
+    "category": "salt",
+    "molarMass": 40.304,
+    "density": 3.58,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.96,
+    "deltaHf": -601.6,
+    "deltaGf": -569.3,
+    "entropyS": 26.95,
+    "heatCapacityCp": 37.2,
+    "meltingPointK": 3125.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "na",
+    "formula": "Na",
+    "name": "Sodium Metal",
+    "smiles": "[Na]",
+    "pubchemCid": 5360545,
+    "category": "metal",
+    "molarMass": 22.99,
+    "density": 0.968,
+    "phase": "solid",
+    "colorHex": "#e2e8f0",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 51.3,
+    "heatCapacityCp": 28.23,
+    "standardReductionPotentialE0": -2.71,
+    "flameColorHex": "#facc15",
+    "meltingPointK": 370.94,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "flammable",
+      "corrosive"
+    ],
+    "notes": "Reacts violently with water producing H2, NaOH, and yellow flame sparks."
+  },
+  {
+    "id": "k",
+    "formula": "K",
+    "name": "Potassium Metal",
+    "smiles": "[K]",
+    "pubchemCid": 5462222,
+    "category": "metal",
+    "molarMass": 39.098,
+    "density": 0.862,
+    "phase": "solid",
+    "colorHex": "#cbd5e1",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 64.68,
+    "heatCapacityCp": 29.6,
+    "standardReductionPotentialE0": -2.931,
+    "flameColorHex": "#c084fc",
+    "meltingPointK": 336.7,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "flammable",
+      "corrosive"
+    ]
+  },
+  {
+    "id": "fe",
+    "formula": "Fe",
+    "name": "Iron Filings",
+    "smiles": "[Fe]",
+    "pubchemCid": 23925,
+    "category": "metal",
+    "molarMass": 55.845,
+    "density": 7.874,
+    "phase": "solid",
+    "colorHex": "#475569",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 27.28,
+    "heatCapacityCp": 25.1,
+    "standardReductionPotentialE0": -0.44,
+    "flameColorHex": "#fbbf24",
+    "meltingPointK": 1811.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "flammable"
+    ]
+  },
+  {
+    "id": "ag",
+    "formula": "Ag",
+    "name": "Silver Metal",
+    "smiles": "[Ag]",
+    "pubchemCid": 23954,
+    "category": "metal",
+    "molarMass": 107.868,
+    "density": 10.49,
+    "phase": "solid",
+    "colorHex": "#e2e8f0",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 42.55,
+    "heatCapacityCp": 25.35,
+    "standardReductionPotentialE0": 0.7996,
+    "meltingPointK": 1234.93,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "al",
+    "formula": "Al",
+    "name": "Aluminum Foil",
+    "smiles": "[Al]",
+    "pubchemCid": 5359268,
+    "category": "metal",
+    "molarMass": 26.982,
+    "density": 2.7,
+    "phase": "solid",
+    "colorHex": "#cbd5e1",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 28.3,
+    "heatCapacityCp": 24.2,
+    "standardReductionPotentialE0": -1.662,
+    "meltingPointK": 933.47,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "flammable"
+    ]
+  },
+  {
+    "id": "co2",
+    "formula": "CO2",
+    "name": "Carbon Dioxide Gas",
+    "smiles": "C(=O)=O",
+    "pubchemCid": 280,
+    "category": "gas",
+    "molarMass": 44.01,
+    "density": 1.98,
+    "phase": "gas",
+    "colorHex": "#cbd5e1",
+    "opacity": 0.22,
+    "deltaHf": -393.51,
+    "deltaGf": -394.36,
+    "entropyS": 213.78,
+    "heatCapacityCp": 37.13,
+    "vaporColorHex": "#cbd5e1",
+    "boilingPointK": 194.65,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "compressed_gas"
+    ],
+    "notes": "Denser than air (44.01 vs 28.97 g/mol); sinks and pools."
+  },
+  {
+    "id": "co2_solid",
+    "formula": "CO2(s)",
+    "name": "Dry Ice (Solid CO2)",
+    "smiles": "C(=O)=O",
+    "pubchemCid": 280,
+    "category": "smoke_former",
+    "molarMass": 44.01,
+    "density": 1.56,
+    "phase": "solid",
+    "colorHex": "#dde3e9",
+    "opacity": 0.88,
+    "deltaHf": -418.7,
+    "deltaGf": -394.36,
+    "entropyS": 115,
+    "heatCapacityCp": 55,
+    "vaporColorHex": "#cbd5e1",
+    "boilingPointK": 194.65,
+    "meltingPointK": 194.65,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "compressed_gas"
+    ],
+    "notes": "Sublimes at -78.5 °C; creates heavy cascading cold fog."
+  },
+  {
+    "id": "o2",
+    "formula": "O2",
+    "name": "Oxygen Gas",
+    "smiles": "O=O",
+    "pubchemCid": 977,
+    "category": "gas",
+    "molarMass": 31.998,
+    "density": 1.429,
+    "phase": "gas",
+    "colorHex": "#e6eff5",
+    "opacity": 0.12,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 205.15,
+    "heatCapacityCp": 29.38,
+    "standardReductionPotentialE0": 1.229,
+    "vaporColorHex": "#dce3ea",
+    "boilingPointK": 90.19,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "oxidizer",
+      "compressed_gas"
+    ]
+  },
+  {
+    "id": "h2",
+    "formula": "H2",
+    "name": "Hydrogen Gas",
+    "smiles": "[H][H]",
+    "pubchemCid": 783,
+    "category": "gas",
+    "molarMass": 2.016,
+    "density": 0.0899,
+    "phase": "gas",
+    "colorHex": "#e6eff5",
+    "opacity": 0.1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 130.68,
+    "heatCapacityCp": 28.84,
+    "standardReductionPotentialE0": 0,
+    "flameColorHex": "#fde68a",
+    "vaporColorHex": "#dce3ea",
+    "boilingPointK": 20.28,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "flammable",
+      "compressed_gas"
+    ],
+    "notes": "Extremely buoyant light gas (2.016 vs 28.97 g/mol)."
+  },
+  {
+    "id": "n2",
+    "formula": "N2",
+    "name": "Nitrogen Gas",
+    "smiles": "N#N",
+    "pubchemCid": 947,
+    "category": "gas",
+    "molarMass": 28.014,
+    "density": 1.251,
+    "phase": "gas",
+    "colorHex": "#f8fafc",
+    "opacity": 0.08,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 191.61,
+    "heatCapacityCp": 29.12,
+    "boilingPointK": 77.36,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "compressed_gas"
+    ]
+  },
+  {
+    "id": "cl2",
+    "formula": "Cl2",
+    "name": "Chlorine Gas",
+    "smiles": "ClCl",
+    "pubchemCid": 24526,
+    "category": "smoke_former",
+    "molarMass": 70.906,
+    "density": 3.214,
+    "phase": "gas",
+    "colorHex": "#96a368",
+    "opacity": 0.42,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 223.08,
+    "heatCapacityCp": 33.95,
+    "standardReductionPotentialE0": 1.358,
+    "vaporColorHex": "#96a368",
+    "boilingPointK": 239.11,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "oxidizer",
+      "toxic",
+      "corrosive",
+      "environmental",
+      "compressed_gas"
+    ],
+    "notes": "Dense yellow-green toxic gas; sinks strongly in air."
+  },
+  {
+    "id": "br2",
+    "formula": "Br2",
+    "name": "Bromine",
+    "smiles": "BrBr",
+    "pubchemCid": 24408,
+    "category": "smoke_former",
+    "molarMass": 159.808,
+    "density": 3.102,
+    "phase": "liquid",
+    "colorHex": "#642212",
+    "opacity": 0.86,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 152.21,
+    "heatCapacityCp": 75.69,
+    "standardReductionPotentialE0": 1.066,
+    "vaporColorHex": "#642212",
+    "boilingPointK": 331.95,
+    "meltingPointK": 265.95,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "toxic",
+      "corrosive",
+      "environmental"
+    ],
+    "notes": "Emits heavy red-brown fuming vapor (159.8 g/mol) that sinks rapidly."
+  },
+  {
+    "id": "no2",
+    "formula": "NO2",
+    "name": "Nitrogen Dioxide",
+    "smiles": "[O-][N+]=O",
+    "pubchemCid": 3032552,
+    "category": "smoke_former",
+    "molarMass": 46.006,
+    "density": 1.88,
+    "phase": "gas",
+    "colorHex": "#78381b",
+    "opacity": 0.62,
+    "deltaHf": 33.18,
+    "deltaGf": 51.31,
+    "entropyS": 240.06,
+    "heatCapacityCp": 37.2,
+    "vaporColorHex": "#78381b",
+    "boilingPointK": 294.25,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "oxidizer",
+      "toxic",
+      "corrosive",
+      "compressed_gas"
+    ],
+    "notes": "Brown toxic gas heavier than air."
+  },
+  {
+    "id": "i2",
+    "formula": "I2",
+    "name": "Iodine Crystals",
+    "smiles": "II",
+    "pubchemCid": 807,
+    "category": "smoke_former",
+    "molarMass": 253.809,
+    "density": 4.933,
+    "phase": "solid",
+    "colorHex": "#3f1e4f",
+    "opacity": 0.92,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 116.14,
+    "heatCapacityCp": 54.44,
+    "standardReductionPotentialE0": 0.5355,
+    "vaporColorHex": "#592669",
+    "boilingPointK": 457.4,
+    "meltingPointK": 386.85,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "irritant",
+      "environmental"
+    ],
+    "notes": "Sublimes when heated to form dense vivid purple vapor."
+  },
+  {
+    "id": "ch4",
+    "formula": "CH4",
+    "name": "Methane",
+    "smiles": "C",
+    "pubchemCid": 297,
+    "category": "gas",
+    "molarMass": 16.043,
+    "density": 0.717,
+    "phase": "gas",
+    "colorHex": "#f8fafc",
+    "opacity": 0.1,
+    "deltaHf": -74.81,
+    "deltaGf": -50.72,
+    "entropyS": 186.26,
+    "heatCapacityCp": 35.69,
+    "flameColorHex": "#3b82f6",
+    "boilingPointK": 111.65,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "flammable",
+      "compressed_gas"
+    ]
+  },
+  {
+    "id": "phenolphthalein",
+    "formula": "C20H14O4",
+    "name": "Phenolphthalein",
+    "smiles": "C1=CC=C2C(=C1)C(=O)OC2(C3=CC=C(C=C3)O)C4=CC=C(C=C4)O",
+    "pubchemCid": 4764,
+    "category": "indicator",
+    "molarMass": 318.32,
+    "density": 1.299,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.18,
+    "deltaHf": -488,
+    "deltaGf": -320,
+    "entropyS": 340,
+    "heatCapacityCp": 260,
+    "pKa": [
+      8.2,
+      9.8
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "health_hazard"
+    ],
+    "notes": "Colorless below pH 8.2, vivid magenta-pink above pH 8.2."
+  },
+  {
+    "id": "bromothymol_blue",
+    "formula": "C27H28Br2O5S",
+    "name": "Bromothymol Blue",
+    "smiles": "CC(C)C1=CC(=C(C(=C1)Br)O)C2(C3=CC=CC=C3S(=O)(=O)O2)C4=CC(=C(C(=C4)C(C)C)O)Br",
+    "pubchemCid": 6450,
+    "category": "indicator",
+    "molarMass": 624.38,
+    "density": 1.25,
+    "phase": "aqueous",
+    "colorHex": "#2f855a",
+    "opacity": 0.62,
+    "deltaHf": -620,
+    "deltaGf": -420,
+    "entropyS": 420,
+    "heatCapacityCp": 310,
+    "pKa": [
+      7.1
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [],
+    "notes": "Yellow (<6.0), green (6.0-7.6), blue (>7.6)."
+  },
+  {
+    "id": "methyl_orange",
+    "formula": "C14H14N3NaO3S",
+    "name": "Methyl Orange",
+    "smiles": "CN(C)C1=CC=C(C=C1)N=NC2=CC=C(C=C2)S(=O)(=O)[O-].[Na+]",
+    "pubchemCid": 23673835,
+    "category": "indicator",
+    "molarMass": 327.33,
+    "density": 1.28,
+    "phase": "aqueous",
+    "colorHex": "#c85a1c",
+    "opacity": 0.66,
+    "deltaHf": -520,
+    "deltaGf": -310,
+    "entropyS": 350,
+    "heatCapacityCp": 240,
+    "pKa": [
+      3.47
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "toxic"
+    ],
+    "notes": "Red (<3.1), orange (3.1-4.4), yellow (>4.4)."
+  },
+  {
+    "id": "universal_indicator",
+    "formula": "Mix",
+    "name": "Universal pH Indicator",
+    "category": "indicator",
+    "molarMass": 350,
+    "density": 0.99,
+    "phase": "aqueous",
+    "colorHex": "#2f855a",
+    "opacity": 0.62,
+    "deltaHf": -400,
+    "deltaGf": -280,
+    "entropyS": 300,
+    "heatCapacityCp": 200,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "flammable"
+    ],
+    "notes": "Full ROYGBIV spectral indicator across pH 1–14."
+  },
+  {
+    "id": "luminol",
+    "formula": "C8H7N3O2",
+    "name": "Luminol",
+    "smiles": "C1=CC2=C(C(=C1)N)C(=O)NNC2=O",
+    "pubchemCid": 10638,
+    "category": "fluorophore",
+    "molarMass": 177.16,
+    "density": 1.38,
+    "phase": "aqueous",
+    "colorHex": "#dce4ea",
+    "opacity": 0.24,
+    "deltaHf": -230,
+    "deltaGf": -80,
+    "entropyS": 230,
+    "heatCapacityCp": 190,
+    "emitsGlowHex": "#1d63e6",
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Chemiluminescent cyan-blue glow when oxidized with H2O2 in alkaline solution."
+  },
+  {
+    "id": "fluorescein",
+    "formula": "C20H12O5",
+    "name": "Fluorescein",
+    "smiles": "C1=CC=C2C(=C1)C(=O)OC23C4=C(C=C(C=C4)O)OC5=C3C=CC(=C5)O",
+    "pubchemCid": 16850,
+    "category": "fluorophore",
+    "molarMass": 332.31,
+    "density": 1.6,
+    "phase": "aqueous",
+    "colorHex": "#8b9d28",
+    "opacity": 0.56,
+    "deltaHf": -610,
+    "deltaGf": -390,
+    "entropyS": 350,
+    "heatCapacityCp": 265,
+    "emitsGlowHex": "#3d9e58",
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Intense neon-green fluorescence under UV light."
+  },
+  {
+    "id": "rhodamine_b",
+    "formula": "C28H31ClN2O3",
+    "name": "Rhodamine B",
+    "smiles": "CCN(CC)C1=CC2=C(C=C1)C(=C3C=CC(=[N+](CC)CC)C=C3O2)C4=CC=CC=C4C(=O)O.[Cl-]",
+    "pubchemCid": 6694,
+    "category": "fluorophore",
+    "molarMass": 479.02,
+    "density": 1.31,
+    "phase": "aqueous",
+    "colorHex": "#b02a5b",
+    "opacity": 0.68,
+    "deltaHf": -480,
+    "deltaGf": -200,
+    "entropyS": 430,
+    "heatCapacityCp": 350,
+    "emitsGlowHex": "#b83260",
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "corrosive",
+      "toxic",
+      "environmental"
+    ]
+  },
+  {
+    "id": "starch",
+    "formula": "(C6H10O5)n",
+    "name": "Soluble Starch",
+    "category": "biochem",
+    "molarMass": 162.14,
+    "density": 1.5,
+    "phase": "aqueous",
+    "colorHex": "#e6eaee",
+    "opacity": 0.26,
+    "deltaHf": -1000,
+    "deltaGf": -680,
+    "entropyS": 200,
+    "heatCapacityCp": 220,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [],
+    "notes": "Forms deep blue-black triiodide complex with I2/I-."
+  },
+  {
+    "id": "dish_soap",
+    "formula": "C12H25OSO3Na",
+    "name": "Surfactant (Dish Soap)",
+    "smiles": "CCCCCCCCCCCCOS(=O)(=O)[O-].[Na+]",
+    "pubchemCid": 3423265,
+    "category": "organic",
+    "molarMass": 288.38,
+    "density": 1.03,
+    "phase": "liquid",
+    "colorHex": "#7fa8bc",
+    "opacity": 0.44,
+    "deltaHf": -1250,
+    "deltaGf": -980,
+    "entropyS": 380,
+    "heatCapacityCp": 320,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Traps O2 gas bubbles during Elephant Toothpaste eruption."
+  },
+  {
+    "id": "milk_colloid",
+    "formula": "Colloid",
+    "name": "Dilute Milk (Tyndall Colloid)",
+    "category": "biochem",
+    "molarMass": 300,
+    "density": 1.03,
+    "phase": "aqueous",
+    "colorHex": "#f8fafc",
+    "opacity": 0.48,
+    "deltaHf": -285,
+    "deltaGf": -237,
+    "entropyS": 75,
+    "heatCapacityCp": 76,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "glucose",
+    "formula": "C6H12O6",
+    "name": "D-Glucose",
+    "smiles": "C(C1C(C(C(C(O1)O)O)O)O)O",
+    "pubchemCid": 5793,
+    "category": "biochem",
+    "molarMass": 180.156,
+    "density": 1.54,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -1273.3,
+    "deltaGf": -910.4,
+    "entropyS": 212.1,
+    "heatCapacityCp": 218.6,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "sucrose",
+    "formula": "C12H22O11",
+    "name": "Sucrose",
+    "smiles": "C(C1C(C(C(C(O1)OC2(C(C(C(O2)CO)O)O)CO)O)O)O)O",
+    "pubchemCid": 5988,
+    "category": "biochem",
+    "molarMass": 342.297,
+    "density": 1.587,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.85,
+    "deltaHf": -2226.1,
+    "deltaGf": -1544.3,
+    "entropyS": 360.2,
+    "heatCapacityCp": 424.3,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "lactose",
+    "formula": "C12H22O11",
+    "name": "Lactose",
+    "smiles": "C(C1C(C(C(C(O1)OC2C(OC(C(C2O)O)O)CO)O)O)O)O",
+    "pubchemCid": 6134,
+    "category": "biochem",
+    "molarMass": 342.297,
+    "density": 1.525,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -2236.7,
+    "deltaGf": -1567.3,
+    "entropyS": 386.2,
+    "heatCapacityCp": 419,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "protein",
+    "formula": "BSA",
+    "name": "Albumin Protein Solution",
+    "category": "biochem",
+    "molarMass": 66430,
+    "density": 1.02,
+    "phase": "aqueous",
+    "colorHex": "#e6e2cf",
+    "opacity": 0.28,
+    "deltaHf": -500,
+    "deltaGf": -320,
+    "entropyS": 250,
+    "heatCapacityCp": 300,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "lipid",
+    "formula": "Triglyceride",
+    "name": "Vegetable Oil (Lipid)",
+    "category": "biochem",
+    "molarMass": 885.43,
+    "density": 0.91,
+    "phase": "liquid",
+    "colorHex": "#d8b959",
+    "opacity": 0.54,
+    "deltaHf": -2100,
+    "deltaGf": -900,
+    "entropyS": 820,
+    "heatCapacityCp": 1650,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": []
+  },
+  {
+    "id": "catalase",
+    "formula": "Enzyme",
+    "name": "Catalase Enzyme",
+    "category": "enzyme",
+    "molarMass": 250000,
+    "density": 1.05,
+    "phase": "aqueous",
+    "colorHex": "#e8e2ce",
+    "opacity": 0.26,
+    "deltaHf": -285,
+    "deltaGf": -237,
+    "entropyS": 80,
+    "heatCapacityCp": 80,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [],
+    "notes": "Rapidly decomposes H2O2 into H2O and O2; optimal ~37 °C, pH 7."
+  },
+  {
+    "id": "amylase",
+    "formula": "Enzyme",
+    "name": "Alpha-Amylase Enzyme",
+    "category": "enzyme",
+    "molarMass": 51000,
+    "density": 1.04,
+    "phase": "aqueous",
+    "colorHex": "#e8e4d2",
+    "opacity": 0.26,
+    "deltaHf": -285,
+    "deltaGf": -237,
+    "entropyS": 80,
+    "heatCapacityCp": 80,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "health_hazard"
+    ],
+    "notes": "Hydrolyzes starch into reducing sugars (maltose/glucose)."
+  },
+  {
+    "id": "lactase",
+    "formula": "Enzyme",
+    "name": "Lactase (β-Galactosidase)",
+    "category": "enzyme",
+    "molarMass": 116000,
+    "density": 1.04,
+    "phase": "aqueous",
+    "colorHex": "#e2eaf0",
+    "opacity": 0.24,
+    "deltaHf": -285,
+    "deltaGf": -237,
+    "entropyS": 80,
+    "heatCapacityCp": 80,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [],
+    "notes": "Hydrolyzes lactose into glucose and galactose."
+  },
+  {
+    "id": "benedicts_reagent",
+    "formula": "CuSO4/Citrate",
+    "name": "Benedict's Reagent",
+    "category": "biochem",
+    "molarMass": 250,
+    "density": 1.12,
+    "phase": "aqueous",
+    "colorHex": "#1b7ea8",
+    "opacity": 0.64,
+    "deltaHf": -770,
+    "deltaGf": -660,
+    "entropyS": 110,
+    "heatCapacityCp": 100,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Turns green → orange → brick-red on heating with reducing sugars."
+  },
+  {
+    "id": "biuret_reagent",
+    "formula": "CuSO4/NaOH",
+    "name": "Biuret Reagent",
+    "category": "biochem",
+    "molarMass": 200,
+    "density": 1.08,
+    "phase": "aqueous",
+    "colorHex": "#2c7da0",
+    "opacity": 0.6,
+    "deltaHf": -700,
+    "deltaGf": -600,
+    "entropyS": 100,
+    "heatCapacityCp": 90,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "notes": "Turns deep violet in presence of peptide bonds (proteins)."
+  },
+  {
+    "id": "lugols_iodine",
+    "formula": "I2/KI",
+    "name": "Lugol's Iodine Solution",
+    "category": "biochem",
+    "molarMass": 419.81,
+    "density": 1.05,
+    "phase": "aqueous",
+    "colorHex": "#7a3c12",
+    "opacity": 0.78,
+    "deltaHf": -327,
+    "deltaGf": -324,
+    "entropyS": 180,
+    "heatCapacityCp": 100,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Amber-brown solution turning blue-black in presence of starch."
+  },
+  {
+    "id": "sudan_iii",
+    "formula": "C22H16N4O",
+    "name": "Sudan III Stain",
+    "smiles": "C1=CC=C(C=C1)N=NC2=CC=C(C=C2)N=NC3=C(C=CC4=CC=CC=C43)O",
+    "pubchemCid": 62330,
+    "category": "biochem",
+    "molarMass": 352.4,
+    "density": 1.15,
+    "phase": "liquid",
+    "colorHex": "#9e2424",
+    "opacity": 0.78,
+    "deltaHf": -120,
+    "deltaGf": 90,
+    "entropyS": 380,
+    "heatCapacityCp": 290,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "notes": "Lipid-soluble red dye partitioning into the top nonpolar oil layer."
+  },
+  {
+    "id": "cu2o",
+    "formula": "Cu2O",
+    "name": "Copper(I) Oxide",
+    "smiles": "[Cu+].[Cu+].[O-2]",
+    "pubchemCid": 10313194,
+    "category": "salt",
+    "molarMass": 143.09,
+    "density": 6,
+    "phase": "solid",
+    "colorHex": "#8c271e",
+    "opacity": 0.94,
+    "deltaHf": -168.6,
+    "deltaGf": -146,
+    "entropyS": 93.14,
+    "heatCapacityCp": 63.64,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "kcl_salt_bridge",
+    "formula": "KCl(aq,sat)",
+    "name": "Saturated KCl Salt Bridge Electrolyte",
+    "smiles": "[K+].[Cl-]",
+    "pubchemCid": 4873,
+    "category": "salt",
+    "molarMass": 74.551,
+    "density": 1.17,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -419.5,
+    "deltaGf": -414.5,
+    "entropyS": 159,
+    "heatCapacityCp": 75.3,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "Cl-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "mgso4",
+    "formula": "MgSO4",
+    "name": "Magnesium Sulfate",
+    "smiles": "[Mg+2].[O-]S(=O)(=O)[O-]",
+    "pubchemCid": 24083,
+    "category": "salt",
+    "molarMass": 120.366,
+    "density": 2.66,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.88,
+    "deltaHf": -1284.9,
+    "deltaGf": -1170.6,
+    "entropyS": 91.6,
+    "heatCapacityCp": 96.5,
+    "standardReductionPotentialE0": -2.37,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Mg^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "mgcl2",
+    "formula": "MgCl2",
+    "name": "Magnesium Chloride",
+    "smiles": "[Mg+2].[Cl-].[Cl-]",
+    "pubchemCid": 5360315,
+    "category": "salt",
+    "molarMass": 95.211,
+    "density": 2.32,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -641.3,
+    "deltaGf": -591.8,
+    "entropyS": 89.6,
+    "heatCapacityCp": 71.4,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Mg^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "Cl-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "zncl2",
+    "formula": "ZnCl2",
+    "name": "Zinc Chloride",
+    "smiles": "[Zn+2].[Cl-].[Cl-]",
+    "pubchemCid": 5727,
+    "category": "salt",
+    "molarMass": 136.286,
+    "density": 2.907,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -415.1,
+    "deltaGf": -369.4,
+    "entropyS": 111.5,
+    "heatCapacityCp": 71.3,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Zn^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "Cl-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "corrosive",
+      "environmental"
+    ]
+  },
+  {
+    "id": "cu_no3_2",
+    "formula": "Cu(NO3)2",
+    "name": "Copper(II) Nitrate",
+    "smiles": "[Cu+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]",
+    "pubchemCid": 18616,
+    "category": "salt",
+    "molarMass": 187.556,
+    "density": 3.05,
+    "phase": "aqueous",
+    "colorHex": "#1b6f96",
+    "opacity": 0.6,
+    "deltaHf": -302.9,
+    "deltaGf": -171,
+    "entropyS": 193,
+    "heatCapacityCp": 150,
+    "standardReductionPotentialE0": 0.34,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Cu^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "NO3-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive",
+      "environmental"
+    ]
+  },
+  {
+    "id": "na2so4",
+    "formula": "Na2SO4",
+    "name": "Sodium Sulfate",
+    "smiles": "[Na+].[Na+].[O-]S(=O)(=O)[O-]",
+    "pubchemCid": 24436,
+    "category": "salt",
+    "molarMass": 142.04,
+    "density": 2.664,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -1387.1,
+    "deltaGf": -1270.2,
+    "entropyS": 149.6,
+    "heatCapacityCp": 128.2,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 2,
+        "charge": 1
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "nano3",
+    "formula": "NaNO3",
+    "name": "Sodium Nitrate",
+    "smiles": "[Na+].[O-][N+](=O)[O-]",
+    "pubchemCid": 24268,
+    "category": "salt",
+    "molarMass": 84.995,
+    "density": 2.257,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -467.85,
+    "deltaGf": -367,
+    "entropyS": 116.52,
+    "heatCapacityCp": 92.88,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Na+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "NO3-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ]
+  },
+  {
+    "id": "kbr",
+    "formula": "KBr",
+    "name": "Potassium Bromide",
+    "smiles": "[K+].[Br-]",
+    "pubchemCid": 253877,
+    "category": "salt",
+    "molarMass": 119.002,
+    "density": 2.75,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.86,
+    "deltaHf": -393.8,
+    "deltaGf": -380.7,
+    "entropyS": 95.9,
+    "heatCapacityCp": 52.3,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "Br-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "na2s",
+    "formula": "Na2S",
+    "name": "Sodium Sulfide",
+    "smiles": "[Na+].[Na+].[S-2]",
+    "pubchemCid": 237873,
+    "category": "salt",
+    "molarMass": 78.045,
+    "density": 1.856,
+    "phase": "solid",
+    "colorHex": "#fef08a",
+    "opacity": 0.78,
+    "deltaHf": -364.8,
+    "deltaGf": -349.8,
+    "entropyS": 83.7,
+    "heatCapacityCp": 79,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "corrosive",
+      "toxic",
+      "environmental"
+    ]
+  },
+  {
+    "id": "cus",
+    "formula": "CuS",
+    "name": "Copper(II) Sulfide",
+    "smiles": "[Cu+2].[S-2]",
+    "pubchemCid": 14831,
+    "category": "salt",
+    "molarMass": 95.611,
+    "density": 4.76,
+    "phase": "solid",
+    "colorHex": "#181c24",
+    "opacity": 0.96,
+    "deltaHf": -53.1,
+    "deltaGf": -53.6,
+    "entropyS": 66.5,
+    "heatCapacityCp": 47.8,
+    "solubilityKsp": 6.3e-36,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "fe_oh_3",
+    "formula": "Fe(OH)3",
+    "name": "Iron(III) Hydroxide",
+    "smiles": "[Fe+3].[OH-].[OH-].[OH-]",
+    "pubchemCid": 73964,
+    "category": "salt",
+    "molarMass": 106.867,
+    "density": 3.12,
+    "phase": "solid",
+    "colorHex": "#7d3616",
+    "opacity": 0.94,
+    "deltaHf": -823,
+    "deltaGf": -696.5,
+    "entropyS": 106.7,
+    "heatCapacityCp": 101.7,
+    "solubilityKsp": 2.79e-39,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "nh4no3",
+    "formula": "NH4NO3",
+    "name": "Ammonium Nitrate",
+    "smiles": "[NH4+].[O-][N+](=O)[O-]",
+    "pubchemCid": 22985,
+    "category": "salt",
+    "molarMass": 80.043,
+    "density": 1.72,
+    "phase": "solid",
+    "colorHex": "#f8fafc",
+    "opacity": 0.88,
+    "deltaHf": -365.56,
+    "deltaGf": -183.87,
+    "entropyS": 151.08,
+    "heatCapacityCp": 139.3,
+    "meltingPointK": 442.85,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "NH4+": {
+        "stoichiometry": 1,
+        "charge": 1
+      },
+      "NO3-": {
+        "stoichiometry": 1,
+        "charge": -1
+      }
+    },
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ],
+    "notes": "Strong endothermic dissolution (ΔHsoln ≈ +25.7 kJ/mol)."
+  },
+  {
+    "id": "bascn2",
+    "formula": "Ba(SCN)2",
+    "name": "Barium Thiocyanate",
+    "smiles": "[Ba+2].[S-]C#N.[S-]C#N",
+    "pubchemCid": 161472,
+    "category": "salt",
+    "molarMass": 253.49,
+    "density": 2.286,
+    "phase": "aqueous",
+    "colorHex": "#e2e6ea",
+    "opacity": 0.26,
+    "deltaHf": -275,
+    "deltaGf": -190,
+    "entropyS": 240,
+    "heatCapacityCp": 170,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "toxic",
+      "irritant"
+    ]
+  },
+  {
+    "id": "cuo",
+    "formula": "CuO",
+    "name": "Copper(II) Oxide",
+    "smiles": "[Cu+2].[O-2]",
+    "pubchemCid": 14829,
+    "category": "oxidizer",
+    "molarMass": 79.545,
+    "density": 6.31,
+    "phase": "solid",
+    "colorHex": "#0f172a",
+    "opacity": 0.98,
+    "deltaHf": -157.3,
+    "deltaGf": -129.7,
+    "entropyS": 42.63,
+    "heatCapacityCp": 42.3,
+    "meltingPointK": 1599.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "irritant",
+      "environmental"
+    ]
+  },
+  {
+    "id": "starch_iodine",
+    "formula": "Starch·I3-",
+    "name": "Blue-Black Starch-Triiodide Complex",
+    "category": "indicator",
+    "molarMass": 542.85,
+    "density": 1.4,
+    "phase": "aqueous",
+    "colorHex": "#0d1024",
+    "opacity": 0.92,
+    "deltaHf": -1050,
+    "deltaGf": -730,
+    "entropyS": 260,
+    "heatCapacityCp": 240,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "tris_buffer",
+    "formula": "C4H11NO3",
+    "name": "Tris Base Buffer",
+    "smiles": "C(C(CO)(CO)N)O",
+    "pubchemCid": 6503,
+    "category": "base",
+    "molarMass": 121.136,
+    "density": 1.328,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -717.4,
+    "deltaGf": -422,
+    "entropyS": 180,
+    "heatCapacityCp": 167,
+    "pKb": [
+      5.93
+    ],
+    "pKa": [
+      8.07
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "edta",
+    "formula": "C10H16N2O8",
+    "name": "EDTA (Disodium)",
+    "smiles": "C(CN(CC(=O)O)CC(=O)O)N(CC(=O)O)CC(=O)O",
+    "pubchemCid": 6049,
+    "category": "organic",
+    "molarMass": 292.24,
+    "density": 0.86,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -1759.4,
+    "deltaGf": -1255,
+    "entropyS": 310,
+    "heatCapacityCp": 290,
+    "pKa": [
+      2,
+      2.67,
+      6.16,
+      10.26
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "glycerol",
+    "formula": "C3H8O3",
+    "name": "Glycerol",
+    "smiles": "C(C(CO)O)O",
+    "pubchemCid": 753,
+    "category": "solvent",
+    "molarMass": 92.094,
+    "density": 1.261,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "deltaHf": -668.5,
+    "deltaGf": -477,
+    "entropyS": 204.5,
+    "heatCapacityCp": 221.9,
+    "boilingPointK": 563.15,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "toluene",
+    "formula": "C7H8",
+    "name": "Toluene",
+    "smiles": "CC1=CC=CC=C1",
+    "pubchemCid": 1140,
+    "category": "solvent",
+    "molarMass": 92.14,
+    "density": 0.867,
+    "phase": "liquid",
+    "colorHex": "#ebe8de",
+    "opacity": 0.24,
+    "deltaHf": 12.4,
+    "deltaGf": 110.6,
+    "entropyS": 221,
+    "heatCapacityCp": 157.3,
+    "boilingPointK": 383.78,
+    "meltingPointK": 178.15,
+    "miscibilityGroup": "nonpolar",
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant"
+    ]
+  },
+  {
+    "id": "borax",
+    "formula": "Na2B4O7·10H2O",
+    "name": "Sodium Tetraborate (Borax)",
+    "category": "salt",
+    "molarMass": 381.37,
+    "density": 1.73,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.88,
+    "deltaHf": -6288.6,
+    "deltaGf": -5516.6,
+    "entropyS": 586,
+    "heatCapacityCp": 615,
+    "pKb": [
+      4.76
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "health_hazard",
+      "irritant"
+    ]
+  },
+  {
+    "id": "k_acid_phthalate",
+    "formula": "KHC8H4O4",
+    "name": "Potassium Hydrogen Phthalate (KHP)",
+    "smiles": "C1=CC=C(C(=C1)C(=O)O)C(=O)[O-].[K+]",
+    "pubchemCid": 23664702,
+    "category": "acid",
+    "molarMass": 204.22,
+    "density": 1.636,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.85,
+    "deltaHf": -946,
+    "deltaGf": -768,
+    "entropyS": 230,
+    "heatCapacityCp": 195,
+    "pKa": [
+      5.4
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [],
+    "notes": "Primary standard weak acid for standardizing NaOH solutions."
+  },
+  {
+    "id": "pt",
+    "formula": "Pt",
+    "name": "Platinum Electrode",
+    "smiles": "[Pt]",
+    "pubchemCid": 23939,
+    "category": "metal",
+    "molarMass": 195.084,
+    "density": 21.45,
+    "phase": "solid",
+    "colorHex": "#e2e8f0",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 41.63,
+    "heatCapacityCp": 25.86,
+    "standardReductionPotentialE0": 1.18,
+    "meltingPointK": 2041.4,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "c_graphite",
+    "formula": "C",
+    "name": "Graphite Electrode",
+    "smiles": "C",
+    "pubchemCid": 5462310,
+    "category": "metal",
+    "molarMass": 12.011,
+    "density": 2.267,
+    "phase": "solid",
+    "colorHex": "#1e293b",
+    "opacity": 1,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 5.74,
+    "heatCapacityCp": 8.517,
+    "meltingPointK": 3823.15,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "so2",
+    "formula": "SO2",
+    "name": "Sulfur Dioxide",
+    "smiles": "O=S=O",
+    "pubchemCid": 1119,
+    "category": "gas",
+    "molarMass": 64.066,
+    "density": 2.927,
+    "phase": "gas",
+    "colorHex": "#cbd5e1",
+    "opacity": 0.28,
+    "deltaHf": -296.83,
+    "deltaGf": -300.19,
+    "entropyS": 248.22,
+    "heatCapacityCp": 39.87,
+    "vaporColorHex": "#cbd5e1",
+    "boilingPointK": 263.1,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "toxic",
+      "corrosive",
+      "compressed_gas"
+    ]
+  },
+  {
+    "id": "he",
+    "formula": "He",
+    "name": "Helium Gas",
+    "smiles": "[He]",
+    "pubchemCid": 23987,
+    "category": "gas",
+    "molarMass": 4.0026,
+    "density": 0.1786,
+    "phase": "gas",
+    "colorHex": "#f8fafc",
+    "opacity": 0.08,
+    "deltaHf": 0,
+    "deltaGf": 0,
+    "entropyS": 126.15,
+    "heatCapacityCp": 20.786,
+    "boilingPointK": 4.22,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "compressed_gas"
+    ],
+    "notes": "Very buoyant inert noble gas."
+  },
+  {
+    "id": "sf6",
+    "formula": "SF6",
+    "name": "Sulfur Hexafluoride",
+    "smiles": "FS(F)(F)(F)(F)F",
+    "pubchemCid": 17358,
+    "category": "smoke_former",
+    "molarMass": 146.055,
+    "density": 6.17,
+    "phase": "gas",
+    "colorHex": "#d4d8dd",
+    "opacity": 0.22,
+    "deltaHf": -1220.5,
+    "deltaGf": -1116.5,
+    "entropyS": 291.5,
+    "heatCapacityCp": 97,
+    "vaporColorHex": "#d4d8dd",
+    "boilingPointK": 209.35,
+    "miscibilityGroup": "gas",
+    "ghsHazards": [
+      "compressed_gas"
+    ],
+    "notes": "Ultra-dense inert gas (~5x heavier than air)."
+  },
+  {
+    "id": "methylene_blue",
+    "formula": "C16H18ClN3S",
+    "name": "Methylene Blue",
+    "smiles": "CN(C)C1=CC2=C(C=C1)N=C3C=CC(=[N+](C)C)C=C3S2.[Cl-]",
+    "pubchemCid": 6099,
+    "category": "indicator",
+    "molarMass": 319.85,
+    "density": 1,
+    "phase": "aqueous",
+    "colorHex": "#1a458a",
+    "opacity": 0.78,
+    "deltaHf": -310,
+    "deltaGf": -120,
+    "entropyS": 340,
+    "heatCapacityCp": 260,
+    "standardReductionPotentialE0": 0.011,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Redox indicator used in the Blue Bottle oscillation experiment."
+  },
+  {
+    "id": "caffeine",
+    "formula": "C8H10N4O2",
+    "name": "Caffeine",
+    "smiles": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
+    "pubchemCid": 2519,
+    "category": "organic",
+    "molarMass": 194.19,
+    "density": 1.23,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.86,
+    "deltaHf": -317.8,
+    "deltaGf": -100,
+    "entropyS": 270,
+    "heatCapacityCp": 230,
+    "meltingPointK": 511.15,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "toxic"
+    ]
+  },
+  {
+    "id": "aspirin",
+    "formula": "C9H8O4",
+    "name": "Acetylsalicylic Acid (Aspirin)",
+    "smiles": "CC(=O)OC1=CC=CC=C1C(=O)O",
+    "pubchemCid": 2244,
+    "category": "organic",
+    "molarMass": 180.16,
+    "density": 1.4,
+    "phase": "solid",
+    "colorHex": "#ffffff",
+    "opacity": 0.88,
+    "deltaHf": -815.5,
+    "deltaGf": -538,
+    "entropyS": 240,
+    "heatCapacityCp": 205,
+    "pKa": [
+      3.5
+    ],
+    "meltingPointK": 408.15,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ]
+  },
+  {
+    "id": "dna_sample",
+    "formula": "dsDNA",
+    "name": "DNA Ladder / Sample",
+    "category": "biochem",
+    "molarMass": 650000,
+    "density": 1.7,
+    "phase": "aqueous",
+    "colorHex": "#9cc0d6",
+    "opacity": 0.34,
+    "deltaHf": -500,
+    "deltaGf": -320,
+    "entropyS": 250,
+    "heatCapacityCp": 250,
+    "emitsGlowHex": "#1d63e6",
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": []
+  },
+  {
+    "id": "k_metal_ox",
+    "formula": "K2O",
+    "name": "Potassium Oxide",
+    "smiles": "[K+].[K+].[O-2]",
+    "pubchemCid": 9989219,
+    "category": "base",
+    "molarMass": 94.2,
+    "density": 2.35,
+    "phase": "solid",
+    "colorHex": "#fef3c7",
+    "opacity": 0.9,
+    "deltaHf": -363.2,
+    "deltaGf": -322.1,
+    "entropyS": 94.1,
+    "heatCapacityCp": 72,
+    "miscibilityGroup": "solid",
+    "ghsHazards": [
+      "corrosive"
+    ]
+  },
+  {
+    "deltaHf": -294.6,
+    "deltaGf": -243.4,
+    "entropyS": 75.9,
+    "heatCapacityCp": 84.3,
+    "ghsHazards": [],
+    "id": "d2o",
+    "formula": "D2O",
+    "name": "Heavy Water (Deuterium Oxide)",
+    "smiles": "[2H]O[2H]",
+    "category": "solvent",
+    "molarMass": 20.028,
+    "density": 1.107,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "boilingPointK": 374.55,
+    "meltingPointK": 276.96,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -318.1,
+    "deltaGf": -180.3,
+    "entropyS": 180.5,
+    "heatCapacityCp": 154,
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "id": "isopropanol",
+    "formula": "(CH3)2CHOH",
+    "name": "Isopropanol (IPA)",
+    "smiles": "CC(C)O",
+    "category": "solvent",
+    "molarMass": 60.096,
+    "density": 0.786,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.18,
+    "boilingPointK": 355.75,
+    "meltingPointK": 184.15,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -327.3,
+    "deltaGf": -162.5,
+    "entropyS": 225.8,
+    "heatCapacityCp": 177.2,
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "id": "butanol",
+    "formula": "C4H9OH",
+    "name": "1-Butanol",
+    "smiles": "CCCCO",
+    "category": "solvent",
+    "molarMass": 74.123,
+    "density": 0.81,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "boilingPointK": 390.85,
+    "meltingPointK": 183.35,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": 40.6,
+    "deltaGf": 86.5,
+    "entropyS": 149.6,
+    "heatCapacityCp": 91.5,
+    "ghsHazards": [
+      "flammable",
+      "toxic",
+      "irritant"
+    ],
+    "id": "acetonitrile",
+    "formula": "CH3CN",
+    "name": "Acetonitrile (MeCN)",
+    "smiles": "CC#N",
+    "category": "solvent",
+    "molarMass": 41.053,
+    "density": 0.786,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.18,
+    "boilingPointK": 354.75,
+    "meltingPointK": 228.15,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -204.2,
+    "deltaGf": -99.2,
+    "entropyS": 188.3,
+    "heatCapacityCp": 153.2,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "dmso",
+    "formula": "(CH3)2SO",
+    "name": "Dimethyl Sulfoxide (DMSO)",
+    "smiles": "CS(=O)C",
+    "category": "solvent",
+    "molarMass": 78.13,
+    "density": 1.1,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.21,
+    "boilingPointK": 462.15,
+    "meltingPointK": 292.15,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -239.4,
+    "deltaGf": -112,
+    "entropyS": 193,
+    "heatCapacityCp": 148,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant"
+    ],
+    "id": "dmf",
+    "formula": "HCON(CH3)2",
+    "name": "Dimethylformamide (DMF)",
+    "smiles": "CN(C)C=O",
+    "category": "solvent",
+    "molarMass": 73.095,
+    "density": 0.944,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "boilingPointK": 426.15,
+    "meltingPointK": 212.15,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -216.2,
+    "deltaGf": -81,
+    "entropyS": 193.6,
+    "heatCapacityCp": 123.7,
+    "ghsHazards": [
+      "flammable",
+      "irritant",
+      "health_hazard"
+    ],
+    "id": "thf",
+    "formula": "C4H8O",
+    "name": "Tetrahydrofuran (THF)",
+    "smiles": "C1CCOC1",
+    "category": "solvent",
+    "molarMass": 72.107,
+    "density": 0.889,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.19,
+    "boilingPointK": 339.15,
+    "meltingPointK": 164.65,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -134.5,
+    "deltaGf": -73.7,
+    "entropyS": 201.7,
+    "heatCapacityCp": 116.3,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "irritant"
+    ],
+    "id": "chloroform",
+    "formula": "CHCl3",
+    "name": "Chloroform",
+    "smiles": "C(Cl)(Cl)Cl",
+    "category": "solvent",
+    "molarMass": 119.38,
+    "density": 1.489,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "boilingPointK": 334.3,
+    "meltingPointK": 209.65,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -124.2,
+    "deltaGf": -68.9,
+    "entropyS": 177.8,
+    "heatCapacityCp": 101,
+    "ghsHazards": [
+      "health_hazard",
+      "irritant"
+    ],
+    "id": "dcm",
+    "formula": "CH2Cl2",
+    "name": "Dichloromethane (DCM)",
+    "smiles": "C(Cl)Cl",
+    "category": "solvent",
+    "molarMass": 84.93,
+    "density": 1.326,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.21,
+    "boilingPointK": 312.75,
+    "meltingPointK": 176.45,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -128.2,
+    "deltaGf": -62.6,
+    "entropyS": 214.4,
+    "heatCapacityCp": 131.7,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "ccl4",
+    "formula": "CCl4",
+    "name": "Carbon Tetrachloride",
+    "smiles": "C(Cl)(Cl)(Cl)Cl",
+    "category": "solvent",
+    "molarMass": 153.82,
+    "density": 1.594,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "boilingPointK": 349.85,
+    "meltingPointK": 250.25,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -224.2,
+    "deltaGf": 1.8,
+    "entropyS": 328.6,
+    "heatCapacityCp": 224.7,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant",
+      "environmental"
+    ],
+    "id": "heptane",
+    "formula": "C7H16",
+    "name": "n-Heptane",
+    "smiles": "CCCCCCC",
+    "category": "solvent",
+    "molarMass": 100.205,
+    "density": 0.684,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "boilingPointK": 371.55,
+    "meltingPointK": 182.55,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -173.5,
+    "deltaGf": -8.3,
+    "entropyS": 263.4,
+    "heatCapacityCp": 167.2,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "pentane",
+    "formula": "C5H12",
+    "name": "n-Pentane",
+    "smiles": "CCCCC",
+    "category": "solvent",
+    "molarMass": 72.15,
+    "density": 0.626,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.2,
+    "boilingPointK": 309.25,
+    "meltingPointK": 143.45,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -24.4,
+    "deltaGf": 107.7,
+    "entropyS": 252.2,
+    "heatCapacityCp": 181.6,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant"
+    ],
+    "id": "xylene",
+    "formula": "C8H10",
+    "name": "Xylene (Mixed Isomers)",
+    "smiles": "CC1=CC=C(C)C=C1",
+    "category": "solvent",
+    "molarMass": 106.168,
+    "density": 0.864,
+    "phase": "liquid",
+    "colorHex": "#ebe8de",
+    "opacity": 0.24,
+    "boilingPointK": 411.55,
+    "meltingPointK": 225.25,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": 49,
+    "deltaGf": 124.5,
+    "entropyS": 173.4,
+    "heatCapacityCp": 135.7,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "toxic"
+    ],
+    "id": "benzene",
+    "formula": "C6H6",
+    "name": "Benzene",
+    "smiles": "C1=CC=CC=C1",
+    "category": "solvent",
+    "molarMass": 78.114,
+    "density": 0.876,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "boilingPointK": 353.25,
+    "meltingPointK": 278.68,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -185,
+    "deltaGf": -6,
+    "entropyS": 280,
+    "heatCapacityCp": 180,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "petroleum_ether",
+    "formula": "C5-C6",
+    "name": "Petroleum Ether (40–60 °C)",
+    "category": "solvent",
+    "molarMass": 82,
+    "density": 0.64,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.2,
+    "boilingPointK": 323.15,
+    "meltingPointK": 165,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -620,
+    "deltaGf": -120,
+    "entropyS": 510,
+    "heatCapacityCp": 410,
+    "ghsHazards": [],
+    "id": "mineral_oil",
+    "formula": "CnH2n+2",
+    "name": "Mineral Oil (Paraffin)",
+    "category": "solvent",
+    "molarMass": 340,
+    "density": 0.84,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.26,
+    "boilingPointK": 583.15,
+    "meltingPointK": 253.15,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -2050,
+    "deltaGf": -880,
+    "entropyS": 800,
+    "heatCapacityCp": 1620,
+    "ghsHazards": [],
+    "id": "olive_oil",
+    "formula": "Triglyceride",
+    "name": "Olive Oil",
+    "category": "solvent",
+    "molarMass": 882.4,
+    "density": 0.916,
+    "phase": "liquid",
+    "colorHex": "#c8be6b",
+    "opacity": 0.52,
+    "boilingPointK": 573.15,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -454.8,
+    "deltaGf": -323.2,
+    "entropyS": 166.9,
+    "heatCapacityCp": 149.8,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard"
+    ],
+    "id": "ethylene_glycol",
+    "formula": "HOCH2CH2OH",
+    "name": "Ethylene Glycol",
+    "smiles": "OCCO",
+    "category": "solvent",
+    "molarMass": 62.068,
+    "density": 1.113,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.23,
+    "boilingPointK": 470.45,
+    "meltingPointK": 260.25,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -425.1,
+    "deltaGf": -361.4,
+    "entropyS": 129,
+    "heatCapacityCp": 99,
+    "ghsHazards": [
+      "flammable",
+      "corrosive"
+    ],
+    "id": "formic_acid",
+    "formula": "HCOOH",
+    "name": "Formic Acid",
+    "smiles": "C(=O)O",
+    "category": "solvent",
+    "molarMass": 46.025,
+    "density": 1.22,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKa": [
+      3.75
+    ],
+    "boilingPointK": 373.95,
+    "meltingPointK": 281.55,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -624.4,
+    "deltaGf": -489.1,
+    "entropyS": 266,
+    "heatCapacityCp": 171.7,
+    "ghsHazards": [
+      "flammable",
+      "corrosive",
+      "toxic"
+    ],
+    "id": "acetic_anhydride",
+    "formula": "(CH3CO)2O",
+    "name": "Acetic Anhydride",
+    "smiles": "CC(=O)OC(=O)C",
+    "category": "solvent",
+    "molarMass": 102.09,
+    "density": 1.082,
+    "phase": "liquid",
+    "colorHex": "#ebe8de",
+    "opacity": 0.22,
+    "boilingPointK": 412.65,
+    "meltingPointK": 200.05,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": 100.2,
+    "deltaGf": 181.3,
+    "entropyS": 177.9,
+    "heatCapacityCp": 132.7,
+    "ghsHazards": [
+      "flammable",
+      "toxic",
+      "irritant"
+    ],
+    "id": "pyridine",
+    "formula": "C5H5N",
+    "name": "Pyridine",
+    "smiles": "C1=CC=NC=C1",
+    "category": "solvent",
+    "molarMass": 79.1,
+    "density": 0.982,
+    "phase": "liquid",
+    "colorHex": "#ebe8d8",
+    "opacity": 0.22,
+    "pKb": [
+      8.77
+    ],
+    "boilingPointK": 388.35,
+    "meltingPointK": 231.55,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": 89.7,
+    "deltaGf": 65.3,
+    "entropyS": 151.3,
+    "heatCapacityCp": 76.4,
+    "ghsHazards": [
+      "flammable",
+      "toxic",
+      "health_hazard",
+      "irritant"
+    ],
+    "id": "carbon_disulfide",
+    "formula": "CS2",
+    "name": "Carbon Disulfide",
+    "smiles": "S=C=S",
+    "category": "solvent",
+    "molarMass": 76.143,
+    "density": 1.263,
+    "phase": "liquid",
+    "colorHex": "#eae6d4",
+    "opacity": 0.24,
+    "boilingPointK": 319.35,
+    "meltingPointK": 161.65,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -16,
+    "deltaGf": 120,
+    "entropyS": 270,
+    "heatCapacityCp": 220,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant",
+      "environmental"
+    ],
+    "id": "turpentine",
+    "formula": "C10H16",
+    "name": "Turpentine Oil",
+    "smiles": "CC1=CCC2CC1C2(C)C",
+    "category": "solvent",
+    "molarMass": 136.24,
+    "density": 0.86,
+    "phase": "liquid",
+    "colorHex": "#ebe6d2",
+    "opacity": 0.28,
+    "boilingPointK": 428.15,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -302.6,
+    "deltaGf": -170.6,
+    "entropyS": 193.6,
+    "heatCapacityCp": 143.9,
+    "ghsHazards": [
+      "flammable",
+      "corrosive",
+      "irritant"
+    ],
+    "id": "propanol",
+    "formula": "C3H7OH",
+    "name": "1-Propanol",
+    "smiles": "CCCO",
+    "category": "solvent",
+    "molarMass": 60.096,
+    "density": 0.803,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.19,
+    "boilingPointK": 370.35,
+    "meltingPointK": 147.05,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -353.9,
+    "deltaGf": -188.1,
+    "entropyS": 195,
+    "heatCapacityCp": 150.7,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "irritant"
+    ],
+    "id": "dioxane",
+    "formula": "C4H8O2",
+    "name": "1,4-Dioxane",
+    "smiles": "C1COCCO1",
+    "category": "solvent",
+    "molarMass": 88.106,
+    "density": 1.033,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "boilingPointK": 374.25,
+    "meltingPointK": 284.95,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -377.5,
+    "deltaGf": -152.3,
+    "entropyS": 289.4,
+    "heatCapacityCp": 240.4,
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "id": "hexanol",
+    "formula": "C6H13OH",
+    "name": "1-Hexanol",
+    "smiles": "CCCCCCO",
+    "category": "solvent",
+    "molarMass": 102.177,
+    "density": 0.814,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "boilingPointK": 430.15,
+    "meltingPointK": 226.45,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -250.3,
+    "deltaGf": 6.4,
+    "entropyS": 361.2,
+    "heatCapacityCp": 254.6,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "octane",
+    "formula": "C8H18",
+    "name": "n-Octane",
+    "smiles": "CCCCCCCC",
+    "category": "solvent",
+    "molarMass": 114.232,
+    "density": 0.703,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "boilingPointK": 398.75,
+    "meltingPointK": 216.35,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": 12.5,
+    "deltaGf": 146.2,
+    "entropyS": 224.3,
+    "heatCapacityCp": 185.8,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "nitrobenzene",
+    "formula": "C6H5NO2",
+    "name": "Nitrobenzene",
+    "smiles": "O=[N+]([O-])C1=CC=CC=C1",
+    "category": "solvent",
+    "molarMass": 123.11,
+    "density": 1.199,
+    "phase": "liquid",
+    "colorHex": "#d9d09c",
+    "opacity": 0.42,
+    "boilingPointK": 483.95,
+    "meltingPointK": 278.85,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": 11,
+    "deltaGf": 89.2,
+    "entropyS": 213.8,
+    "heatCapacityCp": 150.1,
+    "ghsHazards": [
+      "flammable",
+      "irritant",
+      "environmental"
+    ],
+    "id": "chlorobenzene",
+    "formula": "C6H5Cl",
+    "name": "Chlorobenzene",
+    "smiles": "ClC1=CC=CC=C1",
+    "category": "solvent",
+    "molarMass": 112.56,
+    "density": 1.106,
+    "phase": "liquid",
+    "colorHex": "#eceae2",
+    "opacity": 0.22,
+    "boilingPointK": 404.85,
+    "meltingPointK": 227.55,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -273.3,
+    "deltaGf": -151.4,
+    "entropyS": 239,
+    "heatCapacityCp": 158.7,
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "id": "methyl_ethyl_ketone",
+    "formula": "CH3COC2H5",
+    "name": "2-Butanone (MEK)",
+    "smiles": "CCC(=O)C",
+    "category": "solvent",
+    "molarMass": 72.107,
+    "density": 0.805,
+    "phase": "liquid",
+    "colorHex": "#e6eff5",
+    "opacity": 0.19,
+    "boilingPointK": 352.75,
+    "meltingPointK": 187.15,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "methyl_red",
+    "formula": "C15H15N3O2",
+    "name": "Methyl Red",
+    "smiles": "CN(C)C1=CC=C(C=C1)N=NC2=CC=CC=C2C(=O)O",
+    "category": "indicator",
+    "molarMass": 269.3,
+    "density": 1.31,
+    "phase": "aqueous",
+    "colorHex": "#a62626",
+    "opacity": 0.64,
+    "pKa": [
+      5.1
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "bromocresol_green",
+    "formula": "C21H14Br4O5S",
+    "name": "Bromocresol Green",
+    "category": "indicator",
+    "molarMass": 698.01,
+    "density": 1.6,
+    "phase": "aqueous",
+    "colorHex": "#398061",
+    "opacity": 0.66,
+    "pKa": [
+      4.7
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "thymol_blue",
+    "formula": "C27H30O5S",
+    "name": "Thymol Blue",
+    "category": "indicator",
+    "molarMass": 466.59,
+    "density": 1.2,
+    "phase": "aqueous",
+    "colorHex": "#c9a21c",
+    "opacity": 0.64,
+    "pKa": [
+      1.7,
+      8.9
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "alizarin_yellow",
+    "formula": "C13H8N3NaO5",
+    "name": "Alizarin Yellow R",
+    "category": "indicator",
+    "molarMass": 309.21,
+    "density": 1.35,
+    "phase": "aqueous",
+    "colorHex": "#c9a422",
+    "opacity": 0.66,
+    "pKa": [
+      11
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "health_hazard"
+    ],
+    "id": "congo_red",
+    "formula": "C32H22N6Na2O6S2",
+    "name": "Congo Red",
+    "category": "indicator",
+    "molarMass": 696.66,
+    "density": 1.3,
+    "phase": "aqueous",
+    "colorHex": "#9e2b25",
+    "opacity": 0.72,
+    "pKa": [
+      4.1
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "litmus",
+    "formula": "Azolitmin",
+    "name": "Litmus Solution",
+    "category": "indicator",
+    "molarMass": 3300,
+    "density": 1,
+    "phase": "aqueous",
+    "colorHex": "#65447a",
+    "opacity": 0.66,
+    "pKa": [
+      6.8
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "red_cabbage_anthocyanin",
+    "formula": "C15H11O6+",
+    "name": "Red Cabbage Anthocyanin",
+    "category": "indicator",
+    "molarMass": 287.24,
+    "density": 1.02,
+    "phase": "aqueous",
+    "colorHex": "#5c3c7a",
+    "opacity": 0.68,
+    "pKa": [
+      4,
+      7,
+      10.5
+    ],
+    "miscibilityGroup": "aqueous",
+    "notes": "Natural pH 1–13 spectral indicator: crimson → violet → blue → teal → green → olive."
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "indigo_carmine",
+    "formula": "C16H8N2Na2O8S2",
+    "name": "Indigo Carmine (Traffic Light)",
+    "category": "indicator",
+    "molarMass": 466.35,
+    "density": 1.05,
+    "phase": "aqueous",
+    "colorHex": "#1d5478",
+    "opacity": 0.74,
+    "pKa": [
+      12.2
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic"
+    ],
+    "id": "ferroin",
+    "formula": "[Fe(phen)3]SO4",
+    "name": "Ferroin Redox Indicator",
+    "category": "indicator",
+    "molarMass": 692.52,
+    "density": 1.08,
+    "phase": "aqueous",
+    "colorHex": "#9c2424",
+    "opacity": 0.76,
+    "standardReductionPotentialE0": 1.06,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "eriochrome_black_t",
+    "formula": "C20H12N3NaO7S",
+    "name": "Eriochrome Black T",
+    "category": "indicator",
+    "molarMass": 461.38,
+    "density": 1.15,
+    "phase": "aqueous",
+    "colorHex": "#254a80",
+    "opacity": 0.7,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "niso4",
+    "formula": "NiSO4",
+    "name": "Nickel(II) Sulfate",
+    "category": "salt",
+    "molarMass": 154.75,
+    "density": 3.68,
+    "phase": "aqueous",
+    "colorHex": "#2e8b67",
+    "opacity": 0.6,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Ni^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    }
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "ni_oh_2",
+    "formula": "Ni(OH)2",
+    "name": "Nickel(II) Hydroxide",
+    "category": "salt",
+    "molarMass": 92.71,
+    "density": 4.1,
+    "phase": "solid",
+    "colorHex": "#5ca37d",
+    "opacity": 0.92,
+    "solubilityKsp": 5.48e-16,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "cocl2",
+    "formula": "CoCl2",
+    "name": "Cobalt(II) Chloride",
+    "category": "salt",
+    "molarMass": 129.84,
+    "density": 3.36,
+    "phase": "aqueous",
+    "colorHex": "#c25978",
+    "opacity": 0.58,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Co^2+": {
+        "stoichiometry": 1,
+        "charge": 2
+      },
+      "Cl-": {
+        "stoichiometry": 2,
+        "charge": -1
+      }
+    }
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic"
+    ],
+    "id": "co_cl4_2minus",
+    "formula": "[CoCl4]2-",
+    "name": "Tetrachlorocobaltate(II)",
+    "category": "salt",
+    "molarMass": 200.74,
+    "density": 1.35,
+    "phase": "aqueous",
+    "colorHex": "#1c4d8f",
+    "opacity": 0.72,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "k2cro4",
+    "formula": "K2CrO4",
+    "name": "Potassium Chromate",
+    "category": "salt",
+    "molarMass": 194.19,
+    "density": 2.73,
+    "phase": "aqueous",
+    "colorHex": "#c9a61a",
+    "opacity": 0.64,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "k4fe_cn_6",
+    "formula": "K4[Fe(CN)6]",
+    "name": "Potassium Ferrocyanide",
+    "category": "salt",
+    "molarMass": 368.35,
+    "density": 1.85,
+    "phase": "aqueous",
+    "colorHex": "#d9c452",
+    "opacity": 0.44,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "prussian_blue",
+    "formula": "Fe4[Fe(CN)6]3",
+    "name": "Prussian Blue Pigment",
+    "category": "salt",
+    "molarMass": 859.23,
+    "density": 1.8,
+    "phase": "solid",
+    "colorHex": "#143066",
+    "opacity": 0.96,
+    "solubilityKsp": 3.3e-41,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive",
+      "irritant"
+    ],
+    "id": "crcl3",
+    "formula": "CrCl3",
+    "name": "Chromium(III) Chloride",
+    "category": "salt",
+    "molarMass": 158.36,
+    "density": 2.87,
+    "phase": "aqueous",
+    "colorHex": "#2c6b4e",
+    "opacity": 0.66,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "mnso4",
+    "formula": "MnSO4",
+    "name": "Manganese(II) Sulfate",
+    "category": "salt",
+    "molarMass": 151,
+    "density": 3.25,
+    "phase": "aqueous",
+    "colorHex": "#e2cfd6",
+    "opacity": 0.3,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive"
+    ],
+    "id": "k2mno4",
+    "formula": "K2MnO4",
+    "name": "Potassium Manganate (Green)",
+    "category": "salt",
+    "molarMass": 197.13,
+    "density": 2.79,
+    "phase": "aqueous",
+    "colorHex": "#226646",
+    "opacity": 0.78,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "cd_no3_2",
+    "formula": "Cd(NO3)2",
+    "name": "Cadmium Nitrate",
+    "category": "salt",
+    "molarMass": 236.42,
+    "density": 3.6,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "cds",
+    "formula": "CdS",
+    "name": "Cadmium Sulfide",
+    "category": "salt",
+    "molarMass": 144.47,
+    "density": 4.82,
+    "phase": "solid",
+    "colorHex": "#cca018",
+    "opacity": 0.95,
+    "solubilityKsp": 8e-27,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "environmental"
+    ],
+    "id": "agbr",
+    "formula": "AgBr",
+    "name": "Silver Bromide",
+    "category": "salt",
+    "molarMass": 187.77,
+    "density": 6.47,
+    "phase": "solid",
+    "colorHex": "#dfd8be",
+    "opacity": 0.95,
+    "solubilityKsp": 5.35e-13,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "environmental"
+    ],
+    "id": "agi",
+    "formula": "AgI",
+    "name": "Silver Iodide",
+    "category": "salt",
+    "molarMass": 234.77,
+    "density": 5.68,
+    "phase": "solid",
+    "colorHex": "#d4c97a",
+    "opacity": 0.95,
+    "solubilityKsp": 8.52e-17,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "environmental"
+    ],
+    "id": "pb_so4",
+    "formula": "PbSO4",
+    "name": "Lead(II) Sulfate",
+    "category": "salt",
+    "molarMass": 303.26,
+    "density": 6.29,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.95,
+    "solubilityKsp": 2.53e-8,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "fe_oh_2",
+    "formula": "Fe(OH)2",
+    "name": "Iron(II) Hydroxide",
+    "category": "salt",
+    "molarMass": 89.86,
+    "density": 3.4,
+    "phase": "solid",
+    "colorHex": "#4f7a61",
+    "opacity": 0.94,
+    "solubilityKsp": 4.87e-17,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "zn_oh_2",
+    "formula": "Zn(OH)2",
+    "name": "Zinc Hydroxide",
+    "category": "salt",
+    "molarMass": 99.42,
+    "density": 3.05,
+    "phase": "solid",
+    "colorHex": "#e2e6ea",
+    "opacity": 0.92,
+    "solubilityKsp": 3e-17,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "mn_oh_2",
+    "formula": "Mn(OH)2",
+    "name": "Manganese(II) Hydroxide",
+    "category": "salt",
+    "molarMass": 88.95,
+    "density": 3.26,
+    "phase": "solid",
+    "colorHex": "#cdbba8",
+    "opacity": 0.92,
+    "solubilityKsp": 1.9e-13,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "al_oh_3",
+    "formula": "Al(OH)3",
+    "name": "Aluminum Hydroxide",
+    "category": "salt",
+    "molarMass": 78,
+    "density": 2.42,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.9,
+    "solubilityKsp": 1.3e-33,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "cu_nh3_4",
+    "formula": "[Cu(NH3)4]2+",
+    "name": "Tetraamminecopper(II) Complex",
+    "category": "salt",
+    "molarMass": 131.67,
+    "density": 1.15,
+    "phase": "aqueous",
+    "colorHex": "#15398c",
+    "opacity": 0.84,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive",
+      "environmental"
+    ],
+    "id": "naocl",
+    "formula": "NaOCl",
+    "name": "Sodium Hypochlorite (Bleach)",
+    "category": "oxidizer",
+    "molarMass": 74.44,
+    "density": 1.11,
+    "phase": "aqueous",
+    "colorHex": "#e6e8d5",
+    "opacity": 0.24,
+    "standardReductionPotentialE0": 0.89,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "ph4_buffer",
+    "formula": "KHP Buffer",
+    "name": "pH 4.00 Calibration Buffer",
+    "category": "salt",
+    "molarMass": 204.22,
+    "density": 1.01,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKa": [
+      4
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "ph7_buffer",
+    "formula": "Phosphate Buffer",
+    "name": "pH 7.00 Calibration Buffer",
+    "category": "salt",
+    "molarMass": 136.09,
+    "density": 1.01,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKa": [
+      7
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "ph10_buffer",
+    "formula": "Borate Buffer",
+    "name": "pH 10.00 Calibration Buffer",
+    "category": "salt",
+    "molarMass": 381.37,
+    "density": 1.01,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKb": [
+      4
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "tartaric_acid",
+    "formula": "C4H6O6",
+    "name": "Tartaric Acid",
+    "smiles": "OC(C(O)C(=O)O)C(=O)O",
+    "category": "acid",
+    "molarMass": 150.087,
+    "density": 1.79,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.84,
+    "pKa": [
+      2.98,
+      4.34
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "ascorbic_acid",
+    "formula": "C6H8O6",
+    "name": "Ascorbic Acid (Vitamin C)",
+    "category": "acid",
+    "molarMass": 176.12,
+    "density": 1.65,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.84,
+    "pKa": [
+      4.1,
+      11.6
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive",
+      "irritant"
+    ],
+    "id": "salicylic_acid",
+    "formula": "C7H6O3",
+    "name": "Salicylic Acid",
+    "smiles": "OC(=O)C1=CC=CC=C1O",
+    "category": "acid",
+    "molarMass": 138.12,
+    "density": 1.44,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.84,
+    "pKa": [
+      2.97
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "health_hazard"
+    ],
+    "id": "boric_acid",
+    "formula": "H3BO3",
+    "name": "Boric Acid",
+    "smiles": "OB(O)O",
+    "category": "acid",
+    "molarMass": 61.83,
+    "density": 1.435,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.84,
+    "pKa": [
+      9.24
+    ],
+    "flameColorHex": "#3f9948",
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "lioh",
+    "formula": "LiOH",
+    "name": "Lithium Hydroxide",
+    "category": "base",
+    "molarMass": 23.95,
+    "density": 1.46,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKb": [
+      -0.36
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "mg_oh_2",
+    "formula": "Mg(OH)2",
+    "name": "Magnesium Hydroxide",
+    "category": "base",
+    "molarMass": 58.32,
+    "density": 2.34,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.88,
+    "solubilityKsp": 5.61e-12,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "hbr",
+    "formula": "HBr",
+    "name": "Hydrobromic Acid",
+    "category": "acid",
+    "molarMass": 80.91,
+    "density": 1.49,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "pKa": [
+      -9
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "hi",
+    "formula": "HI",
+    "name": "Hydroiodic Acid",
+    "category": "acid",
+    "molarMass": 127.91,
+    "density": 1.7,
+    "phase": "aqueous",
+    "colorHex": "#e8e2cb",
+    "opacity": 0.24,
+    "pKa": [
+      -10
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "na2so3",
+    "formula": "Na2SO3",
+    "name": "Sodium Sulfite",
+    "category": "reducer",
+    "molarMass": 126.04,
+    "density": 2.63,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "nahso4",
+    "formula": "NaHSO4",
+    "name": "Sodium Bisulfate",
+    "category": "acid",
+    "molarMass": 120.06,
+    "density": 2.435,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKa": [
+      1.99
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive",
+      "environmental"
+    ],
+    "id": "nh4oh",
+    "formula": "NH4OH",
+    "name": "Aqueous Ammonia (1 M)",
+    "category": "base",
+    "molarMass": 35.05,
+    "density": 0.96,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKb": [
+      4.75
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "alcl3",
+    "formula": "AlCl3",
+    "name": "Aluminum Chloride",
+    "category": "salt",
+    "molarMass": 133.34,
+    "density": 2.48,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive",
+      "toxic"
+    ],
+    "id": "sncl2",
+    "formula": "SnCl2",
+    "name": "Tin(II) Chloride",
+    "category": "reducer",
+    "molarMass": 189.62,
+    "density": 3.95,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "standardReductionPotentialE0": 0.15,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "ni_cl2",
+    "formula": "NiCl2",
+    "name": "Nickel(II) Chloride",
+    "category": "salt",
+    "molarMass": 129.6,
+    "density": 3.55,
+    "phase": "aqueous",
+    "colorHex": "#2f8a63",
+    "opacity": 0.58,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive"
+    ],
+    "id": "fe_no3_3",
+    "formula": "Fe(NO3)3",
+    "name": "Iron(III) Nitrate",
+    "category": "salt",
+    "molarMass": 241.86,
+    "density": 1.68,
+    "phase": "aqueous",
+    "colorHex": "#b8823c",
+    "opacity": 0.48,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "co_no3_2",
+    "formula": "Co(NO3)2",
+    "name": "Cobalt(II) Nitrate",
+    "category": "salt",
+    "molarMass": 182.94,
+    "density": 2.49,
+    "phase": "aqueous",
+    "colorHex": "#be647e",
+    "opacity": 0.56,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "pb_acetate",
+    "formula": "Pb(CH3COO)2",
+    "name": "Lead(II) Acetate",
+    "category": "salt",
+    "molarMass": 325.29,
+    "density": 3.25,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ],
+    "id": "zn_no3_2",
+    "formula": "Zn(NO3)2",
+    "name": "Zinc Nitrate",
+    "category": "salt",
+    "molarMass": 189.36,
+    "density": 2.065,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "na2sio3",
+    "formula": "Na2SiO3",
+    "name": "Sodium Silicate (Water Glass)",
+    "category": "salt",
+    "molarMass": 122.06,
+    "density": 2.4,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.24,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "toxic",
+      "health_hazard"
+    ],
+    "id": "na2cro4",
+    "formula": "Na2CrO4",
+    "name": "Sodium Chromate",
+    "category": "salt",
+    "molarMass": 161.97,
+    "density": 2.72,
+    "phase": "aqueous",
+    "colorHex": "#c9a61a",
+    "opacity": 0.62,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "na3po4",
+    "formula": "Na3PO4",
+    "name": "Trisodium Phosphate",
+    "category": "base",
+    "molarMass": 163.94,
+    "density": 2.536,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKb": [
+      1.65
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "kh2po4",
+    "formula": "KH2PO4",
+    "name": "Monopotassium Phosphate",
+    "category": "salt",
+    "molarMass": 136.09,
+    "density": 2.34,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKa": [
+      7.2
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "k2hpo4",
+    "formula": "K2HPO4",
+    "name": "Dipotassium Phosphate",
+    "category": "salt",
+    "molarMass": 174.18,
+    "density": 2.44,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKb": [
+      6.8
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ],
+    "id": "ca_no3_2",
+    "formula": "Ca(NO3)2",
+    "name": "Calcium Nitrate",
+    "category": "salt",
+    "molarMass": 164.09,
+    "density": 2.5,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "toxic"
+    ],
+    "id": "ba_no3_2",
+    "formula": "Ba(NO3)2",
+    "name": "Barium Nitrate",
+    "category": "salt",
+    "molarMass": 261.34,
+    "density": 3.24,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "flameColorHex": "#7da832",
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ],
+    "id": "sr_no3_2",
+    "formula": "Sr(NO3)2",
+    "name": "Strontium Nitrate",
+    "category": "salt",
+    "molarMass": 211.63,
+    "density": 2.986,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "flameColorHex": "#b82525",
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "nh4_so4",
+    "formula": "(NH4)2SO4",
+    "name": "Ammonium Sulfate",
+    "category": "salt",
+    "molarMass": 132.14,
+    "density": 1.77,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "urea",
+    "formula": "CO(NH2)2",
+    "name": "Urea Solution",
+    "smiles": "NC(=O)N",
+    "category": "organic",
+    "molarMass": 60.06,
+    "density": 1.32,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "na_citrate",
+    "formula": "Na3C6H5O7",
+    "name": "Sodium Citrate",
+    "category": "salt",
+    "molarMass": 258.06,
+    "density": 1.76,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "pKb": [
+      7.6
+    ],
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "k_tartrate",
+    "formula": "K2C4H4O6",
+    "name": "Potassium Sodium Tartrate",
+    "category": "salt",
+    "molarMass": 282.22,
+    "density": 1.79,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "fe_cl2",
+    "formula": "FeCl2",
+    "name": "Iron(II) Chloride",
+    "category": "salt",
+    "molarMass": 126.75,
+    "density": 3.16,
+    "phase": "aqueous",
+    "colorHex": "#7da684",
+    "opacity": 0.42,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "environmental"
+    ],
+    "id": "mncl2",
+    "formula": "MnCl2",
+    "name": "Manganese(II) Chloride",
+    "category": "salt",
+    "molarMass": 125.84,
+    "density": 2.98,
+    "phase": "aqueous",
+    "colorHex": "#e2cfd6",
+    "opacity": 0.28,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "al2so4_3",
+    "formula": "Al2(SO4)3",
+    "name": "Aluminum Sulfate",
+    "category": "salt",
+    "molarMass": 342.15,
+    "density": 2.672,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "na_benzoate",
+    "formula": "C7H5NaO2",
+    "name": "Sodium Benzoate",
+    "category": "salt",
+    "molarMass": 144.11,
+    "density": 1.44,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive",
+      "environmental"
+    ],
+    "id": "cu_acetate",
+    "formula": "Cu(CH3COO)2",
+    "name": "Copper(II) Acetate",
+    "category": "salt",
+    "molarMass": 181.63,
+    "density": 1.882,
+    "phase": "aqueous",
+    "colorHex": "#1e7878",
+    "opacity": 0.6,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive"
+    ],
+    "id": "k_iodate_sol",
+    "formula": "KIO4",
+    "name": "Potassium Periodate",
+    "category": "oxidizer",
+    "molarMass": 230,
+    "density": 3.618,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.22,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ],
+    "id": "li_no3",
+    "formula": "LiNO3",
+    "name": "Lithium Nitrate",
+    "category": "salt",
+    "molarMass": 68.95,
+    "density": 2.38,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "flameColorHex": "#b82548",
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "corrosive"
+    ],
+    "id": "k_fluoride",
+    "formula": "KF",
+    "name": "Potassium Fluoride",
+    "category": "salt",
+    "molarMass": 58.1,
+    "density": 2.48,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "corrosive"
+    ],
+    "id": "li",
+    "formula": "Li",
+    "name": "Lithium Metal",
+    "smiles": "[Li]",
+    "category": "metal",
+    "molarMass": 6.941,
+    "density": 0.534,
+    "phase": "solid",
+    "colorHex": "#b8bec7",
+    "opacity": 1,
+    "standardReductionPotentialE0": -3.04,
+    "flameColorHex": "#b82548",
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable"
+    ],
+    "id": "ca",
+    "formula": "Ca",
+    "name": "Calcium Turnings",
+    "smiles": "[Ca]",
+    "category": "metal",
+    "molarMass": 40.078,
+    "density": 1.55,
+    "phase": "solid",
+    "colorHex": "#b8bdc4",
+    "opacity": 1,
+    "standardReductionPotentialE0": -2.87,
+    "flameColorHex": "#c45b20",
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "pb",
+    "formula": "Pb",
+    "name": "Lead Foil",
+    "smiles": "[Pb]",
+    "category": "metal",
+    "molarMass": 207.2,
+    "density": 11.34,
+    "phase": "solid",
+    "colorHex": "#5c6470",
+    "opacity": 1,
+    "standardReductionPotentialE0": -0.126,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "sn",
+    "formula": "Sn",
+    "name": "Tin Granules",
+    "smiles": "[Sn]",
+    "category": "metal",
+    "molarMass": 118.71,
+    "density": 7.31,
+    "phase": "solid",
+    "colorHex": "#a3aab3",
+    "opacity": 1,
+    "standardReductionPotentialE0": -0.138,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "health_hazard"
+    ],
+    "id": "ni",
+    "formula": "Ni",
+    "name": "Nickel Turnings",
+    "smiles": "[Ni]",
+    "category": "metal",
+    "molarMass": 58.693,
+    "density": 8.9,
+    "phase": "solid",
+    "colorHex": "#9ba2a8",
+    "opacity": 1,
+    "standardReductionPotentialE0": -0.257,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "sulfur",
+    "formula": "S8",
+    "name": "Sulfur Powder",
+    "smiles": "[S]",
+    "category": "organic",
+    "molarMass": 32.06,
+    "density": 2.07,
+    "phase": "solid",
+    "colorHex": "#c7b848",
+    "opacity": 0.94,
+    "meltingPointK": 388.36,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "fe2o3",
+    "formula": "Fe2O3",
+    "name": "Iron(III) Oxide (Rust)",
+    "category": "salt",
+    "molarMass": 159.69,
+    "density": 5.24,
+    "phase": "solid",
+    "colorHex": "#7c321d",
+    "opacity": 0.96,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "corrosive"
+    ],
+    "id": "cac2",
+    "formula": "CaC2",
+    "name": "Calcium Carbide",
+    "category": "organic",
+    "molarMass": 64.1,
+    "density": 2.22,
+    "phase": "solid",
+    "colorHex": "#4f545c",
+    "opacity": 0.96,
+    "miscibilityGroup": "solid",
+    "notes": "Reacts with water producing flammable acetylene (C2H2) gas."
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "compressed_gas"
+    ],
+    "id": "acetylene",
+    "formula": "C2H2",
+    "name": "Acetylene Gas",
+    "smiles": "C#C",
+    "category": "gas",
+    "molarMass": 26.038,
+    "density": 1.097,
+    "phase": "gas",
+    "colorHex": "#cbd5e1",
+    "opacity": 0.2,
+    "vaporColorHex": "#cbd5e1",
+    "miscibilityGroup": "gas"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "toxic",
+      "health_hazard",
+      "explosive",
+      "environmental"
+    ],
+    "id": "nh4_2cr2o7",
+    "formula": "(NH4)2Cr2O7",
+    "name": "Ammonium Dichromate (Volcano)",
+    "category": "oxidizer",
+    "molarMass": 252.06,
+    "density": 2.15,
+    "phase": "solid",
+    "colorHex": "#b84c18",
+    "opacity": 0.94,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "cr2o3",
+    "formula": "Cr2O3",
+    "name": "Chromium(III) Oxide Ash",
+    "category": "salt",
+    "molarMass": 151.99,
+    "density": 5.22,
+    "phase": "solid",
+    "colorHex": "#3c5e3a",
+    "opacity": 0.96,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "oxidizer",
+      "toxic"
+    ],
+    "id": "kclo3",
+    "formula": "KClO3",
+    "name": "Potassium Chlorate",
+    "category": "oxidizer",
+    "molarMass": 122.55,
+    "density": 2.34,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.9,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "compressed_gas"
+    ],
+    "id": "ln2",
+    "formula": "N2(l)",
+    "name": "Liquid Nitrogen (-196 °C)",
+    "smiles": "N#N",
+    "category": "smoke_former",
+    "molarMass": 28.014,
+    "density": 0.807,
+    "phase": "liquid",
+    "colorHex": "#dce4ec",
+    "opacity": 0.34,
+    "vaporColorHex": "#d6dee6",
+    "boilingPointK": 77.36,
+    "meltingPointK": 63.15,
+    "miscibilityGroup": "aqueous",
+    "notes": "Cryogenic liquid producing dense rolling condensation fog."
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "activated_charcoal",
+    "formula": "C(act)",
+    "name": "Activated Charcoal",
+    "smiles": "C",
+    "category": "catalyst",
+    "molarMass": 12.011,
+    "density": 0.48,
+    "phase": "solid",
+    "colorHex": "#1f2329",
+    "opacity": 0.98,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "silica_gel",
+    "formula": "SiO2",
+    "name": "Silica Gel Desiccant",
+    "category": "salt",
+    "molarMass": 60.08,
+    "density": 2.2,
+    "phase": "solid",
+    "colorHex": "#d8dee4",
+    "opacity": 0.86,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "dry_yeast",
+    "formula": "Catalyst",
+    "name": "Dry Yeast (Catalase)",
+    "category": "catalyst",
+    "molarMass": 100,
+    "density": 0.72,
+    "phase": "solid",
+    "colorHex": "#b89d74",
+    "opacity": 0.92,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "corrosive"
+    ],
+    "id": "sodium_metal_piece",
+    "formula": "Na(s)",
+    "name": "Sodium Chunk (Oil-Stored)",
+    "smiles": "[Na]",
+    "category": "metal",
+    "molarMass": 22.99,
+    "density": 0.968,
+    "phase": "solid",
+    "colorHex": "#c6cbd1",
+    "opacity": 1,
+    "standardReductionPotentialE0": -2.71,
+    "flameColorHex": "#d4a017",
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "copper_wire",
+    "formula": "Cu(wire)",
+    "name": "Copper Wire Coil",
+    "smiles": "[Cu]",
+    "category": "metal",
+    "molarMass": 63.546,
+    "density": 8.96,
+    "phase": "solid",
+    "colorHex": "#a86538",
+    "opacity": 1,
+    "standardReductionPotentialE0": 0.34,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable"
+    ],
+    "id": "steel_wool",
+    "formula": "Fe(wool)",
+    "name": "Steel Wool",
+    "smiles": "[Fe]",
+    "category": "metal",
+    "molarMass": 55.845,
+    "density": 7.874,
+    "phase": "solid",
+    "colorHex": "#59606b",
+    "opacity": 1,
+    "standardReductionPotentialE0": -0.44,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "environmental"
+    ],
+    "id": "zno",
+    "formula": "ZnO",
+    "name": "Zinc Oxide",
+    "category": "salt",
+    "molarMass": 81.38,
+    "density": 5.61,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.95,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "cao",
+    "formula": "CaO",
+    "name": "Calcium Oxide (Quicklime)",
+    "category": "base",
+    "molarMass": 56.077,
+    "density": 3.34,
+    "phase": "solid",
+    "colorHex": "#e2e5e8",
+    "opacity": 0.94,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive"
+    ],
+    "id": "p2o5",
+    "formula": "P4O10",
+    "name": "Phosphorus Pentoxide",
+    "category": "acid",
+    "molarMass": 283.88,
+    "density": 2.39,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.92,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [],
+    "id": "sand_sio2",
+    "formula": "SiO2(s)",
+    "name": "Washed Silica Sand",
+    "category": "salt",
+    "molarMass": 60.08,
+    "density": 2.65,
+    "phase": "solid",
+    "colorHex": "#bfb091",
+    "opacity": 0.95,
+    "miscibilityGroup": "solid"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "compressed_gas"
+    ],
+    "id": "ar",
+    "formula": "Ar",
+    "name": "Argon Gas",
+    "smiles": "[Ar]",
+    "category": "gas",
+    "molarMass": 39.948,
+    "density": 1.784,
+    "phase": "gas",
+    "colorHex": "#d4d8dd",
+    "opacity": 0.12,
+    "miscibilityGroup": "gas"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "toxic",
+      "environmental"
+    ],
+    "id": "h2s",
+    "formula": "H2S",
+    "name": "Hydrogen Sulfide Gas",
+    "smiles": "S",
+    "category": "gas",
+    "molarMass": 34.08,
+    "density": 1.539,
+    "phase": "gas",
+    "colorHex": "#d4d8dd",
+    "opacity": 0.18,
+    "miscibilityGroup": "gas"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "toxic",
+      "health_hazard"
+    ],
+    "id": "co_gas",
+    "formula": "CO",
+    "name": "Carbon Monoxide",
+    "smiles": "[C-]#[O+]",
+    "category": "gas",
+    "molarMass": 28.01,
+    "density": 1.145,
+    "phase": "gas",
+    "colorHex": "#d4d8dd",
+    "opacity": 0.1,
+    "miscibilityGroup": "gas"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "irritant"
+    ],
+    "id": "nh4_br",
+    "formula": "NH4Br",
+    "name": "Ammonium Bromide",
+    "category": "salt",
+    "molarMass": 97.94,
+    "density": 2.429,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.88,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "irritant"
+    ],
+    "id": "k_thiocyanate_s",
+    "formula": "NaSCN",
+    "name": "Sodium Thiocyanate",
+    "category": "salt",
+    "molarMass": 81.07,
+    "density": 1.735,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.88,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "health_hazard",
+      "environmental"
+    ],
+    "id": "naphthalene",
+    "formula": "C10H8",
+    "name": "Naphthalene Crystals",
+    "smiles": "C1=CC=C2C=CC=CC2=C1",
+    "category": "organic",
+    "molarMass": 128.17,
+    "density": 1.14,
+    "phase": "solid",
+    "colorHex": "#e2e5e8",
+    "opacity": 0.9,
+    "meltingPointK": 353.4,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "corrosive",
+      "irritant"
+    ],
+    "id": "benzoic_acid",
+    "formula": "C7H6O2",
+    "name": "Benzoic Acid",
+    "smiles": "OC(=O)C1=CC=CC=C1",
+    "category": "organic",
+    "molarMass": 122.12,
+    "density": 1.266,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.9,
+    "pKa": [
+      4.2
+    ],
+    "meltingPointK": 395.5,
+    "miscibilityGroup": "aqueous"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "flammable",
+      "irritant"
+    ],
+    "id": "camphor",
+    "formula": "C10H16O",
+    "name": "Camphor",
+    "category": "organic",
+    "molarMass": 152.23,
+    "density": 0.99,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.88,
+    "miscibilityGroup": "nonpolar"
+  },
+  {
+    "deltaHf": -200,
+    "deltaGf": -150,
+    "entropyS": 100,
+    "heatCapacityCp": 85,
+    "ghsHazards": [
+      "toxic",
+      "irritant"
+    ],
+    "id": "ninhydrin",
+    "formula": "C9H6O4",
+    "name": "Ninhydrin Reagent",
+    "category": "biochem",
+    "molarMass": 178.14,
+    "density": 0.86,
+    "phase": "aqueous",
+    "colorHex": "#e2e0b4",
+    "opacity": 0.34,
+    "miscibilityGroup": "aqueous"
+  }
+]

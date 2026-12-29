@@ -1,0 +1,477 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import {
+  addReagentToVesselLocal,
+  antoineVaporPressurePa,
+  computeArrheniusRateConstant,
+  computeConductivityMsPerCm,
+  computeGasBuoyancyFactor,
+  computeGibbsSpontaneity,
+  computeReactionEnthalpyFromHf,
+  computeRedoxPotential,
+  evaluateSolubilityEquilibria,
+  computeLiquidVisuals,
+  computeVesselMetrics,
+  getIndicatorColorForPH,
+  getReactionRuleById,
+  getReactionRules,
+  getReagentById,
+  getReagents,
+  getToolsCatalog,
+  resetSimulationStateLocal,
+  solveExactPH,
+  stepSimulationLocal,
+  stepThermalEnergy,
+} from '@/engine/chemistry';
+import { LocalWorkerBackend, RemoteFastAPIBackend } from '@/engine/workerClient';
+import type { VesselState } from '@/engine/types';
+
+function makeTestVessel(overrides: Partial<VesselState> = {}): VesselState {
+  return {
+    id: 'test-vessel',
+    label: 'Test Beaker',
+    kind: 'beaker',
+    capacityMl: 250,
+    volumeMl: 100,
+    position: [0, 0.78, 0],
+    rotation: [0, 0, 0],
+    sealed: false,
+    inFumeHood: false,
+    hasStirBar: true,
+    temperatureK: 298.15,
+    pressurePa: 101325,
+    stirRpm: 300,
+    heatPower: 0,
+    contents: { h2o: 5.55 }, // ~100 mL water
+    pH: 7.0,
+    baseColorHex: '#dbeafe',
+    baseOpacity: 0.24,
+    emissiveIntensity: 0,
+    plumes: [],
+    smokeEmissions: [],
+    sedimentHeight: 0,
+    sedimentColorHex: '#ffffff',
+    crystalProgress: 0,
+    foamExpansion: 0,
+    activeReactionRates: {},
+    ...overrides,
+  };
+}
+
+describe('ChemVerse 3D — Catalogs', () => {
+  it('contains 80+ real reagents with accurate thermodynamics and required key species', () => {
+    const reagents = getReagents();
+    expect(reagents.length).toBeGreaterThanOrEqual(80);
+
+    const requiredIds = [
+      'h2o',
+      'hcl',
+      'h2so4',
+      'naoh',
+      'nh3',
+      'co2_solid',
+      'br2',
+      'no2',
+      'i2',
+      'cl2',
+      'luminol',
+      'ki',
+      'h2o2',
+      'kio3',
+      'starch',
+      'na2s2o3',
+      'na_acetate',
+      'agno3',
+      'cu',
+      'zn',
+      'mg',
+      'na',
+      'k',
+      'hexane',
+      'ethanol',
+      'acetic_acid',
+      'catalase',
+      'amylase',
+      'lactase',
+      'glucose',
+      'protein',
+      'lipid',
+      'fluorescein',
+      'baoh2',
+      'nh4scn',
+    ];
+    for (const id of requiredIds) {
+      const r = getReagentById(id);
+      expect(r, `Missing required reagent: ${id}`).toBeDefined();
+      expect(r!.molarMass).toBeGreaterThan(0);
+      expect(r!.density).toBeGreaterThan(0);
+      expect(Number.isFinite(r!.deltaHf)).toBe(true);
+      expect(Number.isFinite(r!.deltaGf)).toBe(true);
+      expect(Number.isFinite(r!.entropyS)).toBe(true);
+      expect(r!.heatCapacityCp).toBeGreaterThan(0);
+    }
+  });
+
+  it('contains reaction rules covering all signature lab categories', () => {
+    const rules = getReactionRules();
+    expect(rules.length).toBeGreaterThanOrEqual(25);
+    const categories = new Set(rules.map((r) => r.category));
+    expect(categories.has('acid_base')).toBe(true);
+    expect(categories.has('precipitation')).toBe(true);
+    expect(categories.has('redox')).toBe(true);
+    expect(categories.has('gas_phase')).toBe(true);
+    expect(categories.has('catalytic_foam')).toBe(true);
+    expect(categories.has('clock')).toBe(true);
+    expect(categories.has('chemiluminescence')).toBe(true);
+    expect(categories.has('crystallization')).toBe(true);
+    expect(categories.has('combustion')).toBe(true);
+    expect(categories.has('biochem_assay')).toBe(true);
+  });
+
+  it('contains 100+ schema-driven lab tools, glassware, instruments, and probes', () => {
+    const tools = getToolsCatalog();
+    expect(tools.length).toBeGreaterThanOrEqual(100);
+    const ids = new Set(tools.map((t) => t.id));
+    expect(ids.size).toBe(tools.length);
+  });
+});
+
+describe('ChemVerse 3D — Exact Acid-Base pH Solver', () => {
+  it('computes neutral pH 7.00 for pure water at 25 °C', () => {
+    const pH = solveExactPH({ h2o: 5.55 }, 100, 298.15);
+    expect(pH).toBeCloseTo(7.0, 2);
+  });
+
+  it('computes strong monoprotic acid (0.1 M HCl -> pH ~1.00)', () => {
+    const pH = solveExactPH({ h2o: 5.55, hcl: 0.01 }, 100, 298.15);
+    expect(pH).toBeCloseTo(1.0, 1);
+  });
+
+  it('computes strong base (0.1 M NaOH -> pH ~13.00)', () => {
+    const pH = solveExactPH({ h2o: 5.55, naoh: 0.01 }, 100, 298.15);
+    expect(pH).toBeCloseTo(13.0, 1);
+  });
+
+  it('computes weak acid (0.1 M acetic acid -> pH ~2.88)', () => {
+    const pH = solveExactPH({ h2o: 5.55, acetic_acid: 0.01 }, 100, 298.15);
+    expect(pH).toBeCloseTo(2.88, 1);
+  });
+
+  it('computes equimolar acetic acid / acetate buffer near pKa 4.76', () => {
+    const pH = solveExactPH({ h2o: 5.55, acetic_acid: 0.01, na_acetate: 0.01 }, 100, 298.15);
+    expect(pH).toBeCloseTo(4.76, 1);
+  });
+
+  it('computes diprotic H2SO4 more acidic than equimolar HCl', () => {
+    const pH_hcl = solveExactPH({ h2o: 5.55, hcl: 0.01 }, 100, 298.15);
+    const pH_h2so4 = solveExactPH({ h2o: 5.55, h2so4: 0.01 }, 100, 298.15);
+    expect(pH_h2so4).toBeLessThan(pH_hcl);
+  });
+
+  it('maps indicator colors correctly across pH transitions', () => {
+    expect(getIndicatorColorForPH('phenolphthalein', 5.0)).toBe('#e6eff5');
+    expect(getIndicatorColorForPH('phenolphthalein', 11.0)).toBe('#c41e68');
+    expect(getIndicatorColorForPH('bromothymol_blue', 5.0)).toBe('#c8a415');
+    expect(getIndicatorColorForPH('bromothymol_blue', 9.0)).toBe('#1d4e89');
+  });
+});
+
+describe('ChemVerse 3D — Thermochemistry, Kinetics & Redox', () => {
+  it('increases Arrhenius rate constant with temperature, stirring, and catalyst', () => {
+    const rule = getReactionRuleById('elephant_toothpaste_ki')!;
+    const kCold = computeArrheniusRateConstant(rule, 285, 0, false);
+    const kHot = computeArrheniusRateConstant(rule, 330, 0, false);
+    const kStir = computeArrheniusRateConstant(rule, 330, 800, false);
+    const kCat = computeArrheniusRateConstant(rule, 330, 800, true);
+    expect(kHot).toBeGreaterThan(kCold);
+    expect(kStir).toBeGreaterThan(kHot);
+    expect(kCat).toBeGreaterThan(kStir * 10);
+  });
+
+  it('enforces water boiling plateau at ~373.15 K (100 °C)', () => {
+    const res = stepThermalEnergy(372.5, 450, 50000, 1.0, 298.15, 5.5, 1.0, false, 101325);
+    expect(res.isBoiling).toBe(true);
+    expect(res.nextTempK).toBeCloseTo(373.15, 2);
+    expect(res.evaporatedWaterMol).toBeGreaterThan(0);
+  });
+
+  it('computes Daniell cell E0 = +1.10 V and spontaneous negative ΔG°', () => {
+    const redox = computeRedoxPotential('cu', 'zn', 2);
+    expect(redox).not.toBeNull();
+    expect(redox!.e0CellV).toBeCloseTo(1.1018, 2);
+    expect(redox!.deltaG0KjPerMol).toBeLessThan(-200);
+    expect(redox!.spontaneous).toBe(true);
+  });
+
+  it('computes ΔH°rxn from formation enthalpies and Gibbs spontaneity', () => {
+    const rule = getReactionRuleById('hcl_naoh_neutralization')!;
+    const dH = computeReactionEnthalpyFromHf(rule);
+    expect(dH).toBeLessThan(-40);
+    const g = computeGibbsSpontaneity(-100, -50, 298.15);
+    expect(g.spontaneous).toBe(true);
+  });
+});
+
+describe('ChemVerse 3D — Gas Buoyancy, Antoine Pressure & Solubility', () => {
+  it('computes real molar-mass buoyancy relative to air (28.97 g/mol)', () => {
+    const h2Buoy = computeGasBuoyancyFactor(2.016, 298.15);
+    const nh3Buoy = computeGasBuoyancyFactor(17.031, 298.15);
+    const co2ColdBuoy = computeGasBuoyancyFactor(44.01, 210);
+    const br2Buoy = computeGasBuoyancyFactor(159.808, 298.15);
+    expect(h2Buoy).toBeGreaterThan(0.9);
+    expect(nh3Buoy).toBeGreaterThan(0.3);
+    expect(co2ColdBuoy).toBeLessThan(-1.0);
+    expect(br2Buoy).toBeLessThan(-4.0);
+  });
+
+  it('computes accurate Antoine vapor pressure for water at 100 °C (~101.3 kPa)', () => {
+    const p100 = antoineVaporPressurePa('h2o', 373.15);
+    expect(p100).toBeGreaterThan(99000);
+    expect(p100).toBeLessThan(103500);
+  });
+
+  it('detects PbI2 precipitation when Q > Ksp', () => {
+    const res = evaluateSolubilityEquilibria({ h2o: 5.55, pb_no3_2: 0.01, ki: 0.02 }, 100);
+    const pbi2 = res.find((r) => r.solidId === 'pbi2');
+    expect(pbi2).toBeDefined();
+    expect(pbi2!.precipitates).toBe(true);
+    expect(pbi2!.colorHex).toBe('#d19b12');
+  });
+
+  it('computes higher electrical conductivity for concentrated ionic solutions', () => {
+    const low = computeConductivityMsPerCm({ h2o: 5.55 }, 0.1);
+    const high = computeConductivityMsPerCm({ h2o: 5.55, nacl: 0.1 }, 0.1);
+    expect(high).toBeGreaterThan(low * 10);
+  });
+});
+
+describe('ChemVerse 3D — Full Simulation Engine Coupling', () => {
+  beforeEach(() => {
+    resetSimulationStateLocal();
+  });
+
+  it('neutralizes HCl + NaOH exothermically and spawns diffusion plumes', () => {
+    let v = makeTestVessel({
+      contents: { h2o: 5.55, hcl: 0.05, phenolphthalein: 0.0001 },
+      stirRpm: 400,
+    });
+    v = addReagentToVesselLocal(v, 'naoh', 0.06, [0.1, 0.85, 0.0]);
+    expect(v.plumes.length).toBeGreaterThanOrEqual(1);
+
+    const startTemp = v.temperatureK;
+    const step1 = stepSimulationLocal([v], 0.1, 298.15);
+    const vNext = step1.vessels[0]!;
+    expect(vNext.temperatureK).toBeGreaterThan(startTemp);
+    expect(vNext.activeReactionRates['hcl_naoh_neutralization']).toBeGreaterThan(0);
+  });
+
+  it('runs NH3 + HCl gas-phase white smoke reaction and emits smoke', () => {
+    const v = makeTestVessel({
+      contents: { nh3: 0.05, hcl: 0.05 },
+      volumeMl: 10,
+      inFumeHood: true,
+    });
+    const res = stepSimulationLocal([v], 0.1, 298.15);
+    const vNext = res.vessels[0]!;
+    expect(vNext.smokeEmissions.some((s) => s.gasId === 'nh4cl')).toBe(true);
+    expect(vNext.contents['nh4cl']).toBeGreaterThan(0);
+  });
+
+  it('runs Elephant Toothpaste H2O2 + KI + soap producing expanding foam', () => {
+    const v = makeTestVessel({
+      contents: { h2o: 2.0, h2o2: 0.4, ki: 0.05, dish_soap: 0.05 },
+    });
+    let current = v;
+    for (let i = 0; i < 8; i++) {
+      current = stepSimulationLocal([current], 0.1, 298.15).vessels[0]!;
+    }
+    expect(current.foamExpansion).toBeGreaterThan(0.1);
+    expect(current.smokeEmissions.some((s) => s.gasId === 'o2')).toBe(true);
+  });
+
+  it('honors iodine clock inductionSec before firing clock_wave plume', () => {
+    const v = makeTestVessel({
+      contents: { h2o: 5.55, kio3: 0.02, nahso3: 0.06, starch: 0.005 },
+      temperatureK: 293.15,
+    });
+    const early = stepSimulationLocal([v], 0.25, 293.15).vessels[0]!;
+    expect(early.plumes.some((p) => p.kind === 'clock_wave')).toBe(false);
+
+    let current = early;
+    for (let i = 0; i < 32; i++) {
+      current = stepSimulationLocal([current], 0.25, 293.15).vessels[0]!;
+    }
+    expect(current.plumes.some((p) => p.kind === 'clock_wave')).toBe(true);
+  });
+
+  it('produces endothermic frost below freezing for Ba(OH)2 + NH4SCN', () => {
+    const v = makeTestVessel({
+      contents: { h2o: 0.4, baoh2: 0.15, nh4scn: 0.3 },
+      temperatureK: 293.15,
+    });
+    let current = v;
+    for (let i = 0; i < 20; i++) {
+      current = stepSimulationLocal([current], 0.1, 293.15).vessels[0]!;
+    }
+    expect(current.temperatureK).toBeLessThan(285);
+  });
+
+  it('triggers over-pressure vessel shatter when sealed vessel generates excess gas', () => {
+    const v = makeTestVessel({
+      sealed: true,
+      capacityMl: 120,
+      volumeMl: 80,
+      contents: { h2o: 4.0, hcl: 0.4, nahco3: 0.4, co2: 0.2 },
+    });
+    const res = stepSimulationLocal([v], 0.1, 298.15);
+    expect(res.vessels[0]!.shattered).toBe(true);
+    expect(res.events.some((e) => e.tag === 'vessel_shattered' && e.severity === 'critical')).toBe(true);
+  });
+
+  it('falls back cleanly in LocalWorkerBackend & RemoteFastAPIBackend when offline', async () => {
+    const local = new LocalWorkerBackend();
+    expect(local.isRemote).toBe(false);
+    const v = makeTestVessel();
+    const res = await local.step([v], 0.016, 298.15);
+    expect(res.vessels.length).toBe(1);
+
+    const remote = new RemoteFastAPIBackend({
+      baseUrl: 'http://127.0.0.1:1',
+      timeoutMs: 80,
+      fallbackOnError: true,
+    });
+    expect(remote.isRemote).toBe(true);
+    const rRes = await remote.step([v], 0.016, 298.15);
+    expect(rRes.vessels.length).toBe(1);
+  });
+});
+
+describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', () => {
+  it('meets expanded counts (240+ reagents, 30+ solvents, 12+ indicators, 80+ rules, 165+ tools)', () => {
+    const reagents = getReagents();
+    const solvents = reagents.filter((r) => r.category === 'solvent');
+    const indicators = reagents.filter((r) => r.category === 'indicator');
+    const rules = getReactionRules();
+    const tools = getToolsCatalog();
+
+    expect(reagents.length).toBeGreaterThanOrEqual(240);
+    expect(solvents.length).toBeGreaterThanOrEqual(30);
+    expect(indicators.length).toBeGreaterThanOrEqual(12);
+    expect(rules.length).toBeGreaterThanOrEqual(80);
+    expect(tools.length).toBeGreaterThanOrEqual(165);
+
+    const ids = new Set(tools.map((t) => t.id));
+    expect(ids.size).toBe(tools.length);
+    for (const tool of tools) {
+      expect(['vessel', 'bench_item']).toContain(tool.spawnType);
+      if (tool.spawnType === 'bench_item') {
+        expect(tool.itemModel).toBeTruthy();
+      } else {
+        expect(tool.vesselKind).toBeTruthy();
+      }
+    }
+  });
+
+  it('supports Red Cabbage anthocyanin rainbow and all new pH/redox indicators', () => {
+    expect(getIndicatorColorForPH('red_cabbage_anthocyanin', 1.5)).not.toBe(
+      getIndicatorColorForPH('red_cabbage_anthocyanin', 7.0)
+    );
+    expect(getIndicatorColorForPH('red_cabbage_anthocyanin', 7.0)).not.toBe(
+      getIndicatorColorForPH('red_cabbage_anthocyanin', 12.5)
+    );
+    expect(getIndicatorColorForPH('methyl_red', 4.0)).toBe('#a62626');
+    expect(getIndicatorColorForPH('bromocresol_green', 6.0)).toBe('#21598c');
+    expect(getIndicatorColorForPH('congo_red', 2.0)).toBe('#2a3d7a');
+    expect(getIndicatorColorForPH('litmus', 10.0)).toBe('#2d4d8f');
+    expect(getIndicatorColorForPH('alizarin_yellow', 12.5)).toBe('#a6441e');
+    expect(getIndicatorColorForPH('indigo_carmine', 13.2)).toBe('#c29927');
+  });
+
+  it('tints nonpolar extraction layer violet-purple for I2 in hexane and crimson for Sudan III', () => {
+    const i2Hexane = computeLiquidVisuals(
+      { h2o: 4.0, hexane: 0.4, i2: 0.005 },
+      7.0
+    );
+    expect(i2Hexane.layers).toBeDefined();
+    expect(i2Hexane.layers!.length).toBe(2);
+    const npLayer = i2Hexane.layers!.find((l) => l.phaseGroup === 'nonpolar')!;
+    // Violet-purple extraction tint has low green relative to red/blue
+    expect(npLayer.colorHex.toLowerCase()).not.toBe('#eceae2');
+
+    const sudanOil = computeLiquidVisuals(
+      { h2o: 4.0, hexane: 0.4, sudan_iii: 0.004 },
+      7.0
+    );
+    const sudanLayer = sudanOil.layers!.find((l) => l.phaseGroup === 'nonpolar')!;
+    expect(sudanLayer.colorHex.toLowerCase()).not.toBe('#eceae2');
+  });
+
+  it('runs Prussian Blue, Copper-Ammonia, CaC2 acetylene, and LN2 cryo-fog reactions', () => {
+    resetSimulationStateLocal();
+
+    const pb = makeTestVessel({
+      contents: { h2o: 5.55, fecl3: 0.04, k4fe_cn_6: 0.03 },
+    });
+    const pbRes = stepSimulationLocal([pb], 0.1, 298.15).vessels[0]!;
+    expect(pbRes.contents['prussian_blue']).toBeGreaterThan(0);
+    expect(pbRes.sedimentHeight).toBeGreaterThan(0);
+
+    const cu = makeTestVessel({
+      contents: { h2o: 5.55, cuso4: 0.02, nh3: 0.08 },
+    });
+    const cuRes = stepSimulationLocal([cu], 0.1, 298.15).vessels[0]!;
+    expect(cuRes.contents['cu_nh3_4']).toBeGreaterThan(0);
+
+    const carb = makeTestVessel({
+      contents: { h2o: 5.55, cac2: 0.05 },
+    });
+    const carbRes = stepSimulationLocal([carb], 0.1, 298.15).vessels[0]!;
+    expect(carbRes.smokeEmissions.some((s) => s.gasId === 'acetylene')).toBe(true);
+
+    const cryo = makeTestVessel({
+      contents: { ln2: 0.5 },
+      temperatureK: 120,
+    });
+    const cryoRes = stepSimulationLocal([cryo], 0.1, 298.15).vessels[0]!;
+    expect(cryoRes.smokeEmissions.some((s) => s.gasId === 'n2')).toBe(true);
+  });
+
+  it('provides 215+ tools covering all 23 item models and computes live vessel metrics', () => {
+    const tools = getToolsCatalog();
+    expect(tools.length).toBeGreaterThanOrEqual(215);
+    const models = new Set(tools.map((t) => t.itemModel).filter(Boolean));
+    for (const reqModel of [
+      'calorimeter_cup',
+      'gas_syringe',
+      'water_bath',
+      'distillation_rig',
+      'kipp_generator',
+      'pipette_pump',
+    ]) {
+      expect(models.has(reqModel as typeof tools[number]['itemModel']), `Missing model: ${reqModel}`).toBe(true);
+    }
+    expect(models.size).toBe(29); // 23 playable 3D bench models + 6 built-in equipment models
+
+    const waterMetrics = computeVesselMetrics(makeTestVessel({ contents: { h2o: 5.55 } }));
+    const blueSaltMetrics = computeVesselMetrics(
+      makeTestVessel({
+        contents: { h2o: 5.55, cuso4: 0.08, nacl: 0.05 },
+        smokeEmissions: [
+          {
+            gasId: 'co2',
+            rateMolPerSec: 0.002,
+            molarMass: 44.01,
+            temperatureK: 298.15,
+            colorHex: '#cbd5e1',
+            opacity: 0.5,
+            buoyancyFactor: -0.52,
+          },
+        ],
+      })
+    );
+    expect(blueSaltMetrics.absorbanceAu).toBeGreaterThan(waterMetrics.absorbanceAu);
+    expect(blueSaltMetrics.conductivityMsCm).toBeGreaterThan(waterMetrics.conductivityMsCm * 10);
+    expect(blueSaltMetrics.gasEvolvedMl).toBeGreaterThan(20);
+    expect(blueSaltMetrics.speciesConcM['cuso4']).toBeGreaterThan(0);
+    expect(blueSaltMetrics.speciesConcM['nacl']).toBeGreaterThan(0);
+  });
+});

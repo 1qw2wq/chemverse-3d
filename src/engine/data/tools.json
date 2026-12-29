@@ -1,0 +1,2154 @@
+[
+  {
+    "id": "beaker_50",
+    "name": "Beaker 50 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 50,
+    "description": "Low-form borosilicate 3.3 beaker with spout.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_100",
+    "name": "Beaker 100 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 100,
+    "description": "Standard 100 mL borosilicate beaker.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_250",
+    "name": "Beaker 250 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 250,
+    "description": "General-purpose titration and mixing beaker.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_400",
+    "name": "Beaker 400 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 400,
+    "description": "Medium reaction beaker for precipitation demos.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_600",
+    "name": "Beaker 600 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 600,
+    "description": "Large borosilicate beaker for water baths.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_1000",
+    "name": "Beaker 1000 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 1000,
+    "description": "Heavy-duty 1 L beaker for bulk solutions.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_2000",
+    "name": "Beaker 2000 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 2000,
+    "description": "Jumbo demo beaker for dry ice fog pools.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_tall_250",
+    "name": "Tall-Form Berzelius Beaker 250 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 250,
+    "description": "Tall narrow beaker minimizing splash.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "beaker_tall_500",
+    "name": "Tall-Form Berzelius Beaker 500 mL",
+    "category": "glassware",
+    "vesselKind": "beaker",
+    "capacityMl": 500,
+    "description": "Tall-form 500 mL beaker.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "erlenmeyer_50",
+    "name": "Erlenmeyer Flask 50 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 50,
+    "description": "Micro conical titration flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "erlenmeyer_125",
+    "name": "Erlenmeyer Flask 125 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 125,
+    "description": "Small conical flask for swirling reagents.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "erlenmeyer_250",
+    "name": "Erlenmeyer Flask 250 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 250,
+    "description": "Standard AP/IB acid-base titration flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "erlenmeyer_500",
+    "name": "Erlenmeyer Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 500,
+    "description": "Large conical flask for Elephant Toothpaste.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "erlenmeyer_1000",
+    "name": "Erlenmeyer Flask 1000 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 1000,
+    "description": "High-capacity conical flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "erlenmeyer_narrow_250",
+    "name": "Narrow-Neck Erlenmeyer 250 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 250,
+    "description": "Reduces evaporation during heating.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "erlenmeyer_baffled_500",
+    "name": "Baffled Culture Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 500,
+    "description": "Enhances vortex aeration for bio-assays.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "rbf_100",
+    "name": "Round-Bottom Flask 100 mL",
+    "category": "glassware",
+    "vesselKind": "round_bottom",
+    "capacityMl": 100,
+    "description": "Uniform heating distillation flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "rbf_250",
+    "name": "Round-Bottom Flask 250 mL",
+    "category": "glassware",
+    "vesselKind": "round_bottom",
+    "capacityMl": 250,
+    "description": "Standard 24/40 ground-joint RBF.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "rbf_500",
+    "name": "Round-Bottom Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "round_bottom",
+    "capacityMl": 500,
+    "description": "Chemiluminescence & reflux showcase flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "rbf_1000",
+    "name": "Round-Bottom Flask 1000 mL",
+    "category": "glassware",
+    "vesselKind": "round_bottom",
+    "capacityMl": 1000,
+    "description": "Large synthesis boiling flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "rbf_3neck_500",
+    "name": "3-Neck Round-Bottom Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "round_bottom",
+    "capacityMl": 500,
+    "description": "Allows thermometer, addition funnel, and condenser.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "florence_flask_500",
+    "name": "Florence Flat-Bottom Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "round_bottom",
+    "capacityMl": 500,
+    "description": "Self-standing boiling flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "grad_cyl_10",
+    "name": "Graduated Cylinder 10 mL",
+    "category": "glassware",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 10,
+    "description": "High-precision 0.1 mL graduations.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "grad_cyl_25",
+    "name": "Graduated Cylinder 25 mL",
+    "category": "glassware",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 25,
+    "description": "Precision 0.5 mL graduated cylinder.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "grad_cyl_50",
+    "name": "Graduated Cylinder 50 mL",
+    "category": "glassware",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 50,
+    "description": "Class A borosilicate measuring cylinder.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "grad_cyl_100",
+    "name": "Graduated Cylinder 100 mL",
+    "category": "glassware",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 100,
+    "description": "Standard density & biphasic layering cylinder.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "grad_cyl_250",
+    "name": "Graduated Cylinder 250 mL",
+    "category": "glassware",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 250,
+    "description": "Large graduated cylinder for Elephant Toothpaste.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "grad_cyl_500",
+    "name": "Graduated Cylinder 500 mL",
+    "category": "glassware",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 500,
+    "description": "Tall cylinder for dramatic foam columns.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "grad_cyl_1000",
+    "name": "Graduated Cylinder 1000 mL",
+    "category": "glassware",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 1000,
+    "description": "Bulk liquid measurement cylinder.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "vol_flask_50",
+    "name": "Volumetric Flask 50 mL",
+    "category": "glassware",
+    "vesselKind": "volumetric_flask",
+    "capacityMl": 50,
+    "description": "Class A standard solution flask (±0.05 mL).",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "vol_flask_100",
+    "name": "Volumetric Flask 100 mL",
+    "category": "glassware",
+    "vesselKind": "volumetric_flask",
+    "capacityMl": 100,
+    "description": "Precision calibration mark flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "vol_flask_250",
+    "name": "Volumetric Flask 250 mL",
+    "category": "glassware",
+    "vesselKind": "volumetric_flask",
+    "capacityMl": 250,
+    "description": "A-Level primary standard solution flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "vol_flask_500",
+    "name": "Volumetric Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "volumetric_flask",
+    "capacityMl": 500,
+    "description": "Standard analytical reagent dilution flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "vol_flask_1000",
+    "name": "Volumetric Flask 1000 mL",
+    "category": "glassware",
+    "vesselKind": "volumetric_flask",
+    "capacityMl": 1000,
+    "description": "1 L Class A molarity preparation flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "sep_funnel_125",
+    "name": "Separatory Funnel 125 mL",
+    "category": "glassware",
+    "vesselKind": "separatory_funnel",
+    "capacityMl": 125,
+    "description": "Liquid-liquid extraction funnel with PTFE stopcock.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "sep_funnel_250",
+    "name": "Separatory Funnel 250 mL",
+    "category": "glassware",
+    "vesselKind": "separatory_funnel",
+    "capacityMl": 250,
+    "description": "Standard organic phase separation funnel.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "sep_funnel_500",
+    "name": "Separatory Funnel 500 mL",
+    "category": "glassware",
+    "vesselKind": "separatory_funnel",
+    "capacityMl": 500,
+    "description": "Large immiscible phase extractor.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "test_tube_10",
+    "name": "Test Tube 10 mL",
+    "category": "glassware",
+    "vesselKind": "test_tube",
+    "capacityMl": 10,
+    "description": "Small qualitative analysis tube.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "test_tube_20",
+    "name": "Test Tube 20 mL",
+    "category": "glassware",
+    "vesselKind": "test_tube",
+    "capacityMl": 20,
+    "description": "Standard reagent assay tube.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "test_tube_50",
+    "name": "Boiling Tube 50 mL",
+    "category": "glassware",
+    "vesselKind": "test_tube",
+    "capacityMl": 50,
+    "description": "Thick-walled heat-resistant boiling tube.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "burette_25",
+    "name": "Burette 25 mL (0.05 mL)",
+    "category": "glassware",
+    "vesselKind": "burette",
+    "capacityMl": 25,
+    "description": "Micro-titration Class A glass burette.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "burette_50",
+    "name": "Burette 50 mL (0.1 mL)",
+    "category": "glassware",
+    "vesselKind": "burette",
+    "capacityMl": 50,
+    "description": "Standard titration burette with stopcock.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "pressure_flask_250",
+    "name": "Heavy-Wall Pressure Flask 250 mL",
+    "category": "glassware",
+    "vesselKind": "pressure_flask",
+    "capacityMl": 250,
+    "description": "Sealed borosilicate vessel rated up to 8 atm.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "pressure_flask_500",
+    "name": "Heavy-Wall Pressure Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "pressure_flask",
+    "capacityMl": 500,
+    "description": "Pressurized gas kinetics reaction flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "smoke_chamber_1000",
+    "name": "Acrylic Smoke Chamber 1 L",
+    "category": "glassware",
+    "vesselKind": "smoke_chamber",
+    "capacityMl": 1000,
+    "description": "Enclosed Tyndall scattering & NH3+HCl smoke box.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "smoke_chamber_3000",
+    "name": "Glass Gas Diffusion Chamber 3 L",
+    "category": "glassware",
+    "vesselKind": "smoke_chamber",
+    "capacityMl": 3000,
+    "description": "Wide demonstration chamber for heavy fog cascades.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "buchner_funnel",
+    "name": "Büchner Filtration Funnel",
+    "category": "glassware",
+    "description": "Ceramic vacuum filtration funnel.",
+    "spawnType": "bench_item",
+    "itemModel": "buchner_funnel",
+    "colorHex": "#dcd9d0",
+    "actionHint": "Click to filter precipitate"
+  },
+  {
+    "id": "filter_flask_500",
+    "name": "Side-Arm Filter Flask 500 mL",
+    "category": "glassware",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 500,
+    "description": "Thick-walled vacuum filtration flask.",
+    "spawnType": "vessel"
+  },
+  {
+    "id": "watch_glass_100",
+    "name": "Watch Glass 100 mm",
+    "category": "glassware",
+    "description": "Evaporating cover and weighing dish.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "petri_dish_90",
+    "name": "Petri Dish 90 mm",
+    "category": "glassware",
+    "description": "Crystal growth and agar plate dish.",
+    "spawnType": "bench_item",
+    "itemModel": "petri_dish",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to inspect crystal dish"
+  },
+  {
+    "id": "evaporating_dish",
+    "name": "Porcelain Evaporating Dish",
+    "category": "glassware",
+    "description": "High-temperature salt crystallization dish.",
+    "spawnType": "bench_item",
+    "itemModel": "evaporating_dish",
+    "colorHex": "#dedbd2",
+    "actionHint": "Click to evaporate solvent"
+  },
+  {
+    "id": "crucible_lid",
+    "name": "Porcelain Crucible w/ Lid",
+    "category": "glassware",
+    "description": "Calcination and MgO ash weighing vessel.",
+    "spawnType": "bench_item",
+    "itemModel": "crucible",
+    "colorHex": "#dedbd2",
+    "actionHint": "Click to heat/ash solid sample"
+  },
+  {
+    "id": "condenser_liebig",
+    "name": "Liebig Water Condenser",
+    "category": "glassware",
+    "description": "Straight vapor-cooling jacketed condenser.",
+    "spawnType": "bench_item",
+    "itemModel": "condenser",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to condense vapor"
+  },
+  {
+    "id": "condenser_allihn",
+    "name": "Allihn Bulb Condenser",
+    "category": "glassware",
+    "description": "Reflux condenser with high surface area bulbs.",
+    "spawnType": "bench_item",
+    "itemModel": "condenser",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to reflux vapor"
+  },
+  {
+    "id": "distillation_adapter",
+    "name": "Still Head Distillation Adapter",
+    "category": "glassware",
+    "description": "3-way 24/40 ground-glass joint.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "gas_syringe_100",
+    "name": "Gas Syringe 100 mL",
+    "category": "glassware",
+    "description": "Low-friction calibrated gas collection syringe.",
+    "spawnType": "bench_item",
+    "itemModel": "gas_syringe",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to collect & read evolved gas (mL)"
+  },
+  {
+    "id": "eudiometer_50",
+    "name": "Eudiometer Tube 50 mL",
+    "category": "glassware",
+    "description": "Inverted water-displacement H2 molar volume tube.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "cuvette_quartz",
+    "name": "Quartz Cuvette (1 cm path)",
+    "category": "glassware",
+    "description": "UV-Vis Beer-Lambert optical sample cell.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "cuvette_ps",
+    "name": "Polystyrene Cuvette (1 cm)",
+    "category": "glassware",
+    "description": "Visible-range colorimetry cell.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "desiccator_glass",
+    "name": "Vacuum Desiccator Jar",
+    "category": "glassware",
+    "description": "Moisture-free drying chamber with silica gel.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "bunsen_burner",
+    "name": "Bunsen Burner",
+    "category": "heating",
+    "description": "Adjustable air-collar yellow safety / roaring blue flame.",
+    "spawnType": "bench_item",
+    "itemModel": "burner",
+    "colorHex": "#4a5568",
+    "actionHint": "Click to toggle Bunsen burner"
+  },
+  {
+    "id": "meker_burner",
+    "name": "Meker-Fisher High-Temp Burner",
+    "category": "heating",
+    "description": "Grid-top burner producing uniform hot flames.",
+    "spawnType": "bench_item",
+    "itemModel": "burner",
+    "colorHex": "#4a5568",
+    "actionHint": "Click to toggle high-temp burner"
+  },
+  {
+    "id": "alcohol_lamp",
+    "name": "Spirit Alcohol Lamp",
+    "category": "heating",
+    "description": "Portable wick flame source.",
+    "spawnType": "bench_item",
+    "itemModel": "burner",
+    "colorHex": "#64748b",
+    "actionHint": "Click to toggle lamp"
+  },
+  {
+    "id": "magnetic_hotplate",
+    "name": "Digital Magnetic Hotplate Stirrer",
+    "category": "heating",
+    "description": "Combined PID heater (to 350 °C) and magnetic stirrer (0–1200 RPM).",
+    "spawnType": "bench_item",
+    "itemModel": "hotplate",
+    "colorHex": "#e2e6ea",
+    "actionHint": "Click to toggle hotplate/stirrer"
+  },
+  {
+    "id": "heating_mantle",
+    "name": "Heating Mantle (500 mL)",
+    "category": "heating",
+    "description": "Curved electric mantle for round-bottom flasks.",
+    "spawnType": "bench_item",
+    "itemModel": "hotplate",
+    "colorHex": "#475569",
+    "actionHint": "Click to toggle heating mantle"
+  },
+  {
+    "id": "water_bath",
+    "name": "Thermostatic Water Bath",
+    "category": "heating",
+    "description": "Gentle uniform heating for enzyme & Benedict's assays.",
+    "spawnType": "bench_item",
+    "itemModel": "water_bath",
+    "colorHex": "#94a0ad",
+    "actionHint": "Click to warm selected vessel to 60 °C"
+  },
+  {
+    "id": "ice_bath",
+    "name": "Ice-Salt Cooling Bath",
+    "category": "heating",
+    "description": "Sub-zero bath for crystallization and exothermic control.",
+    "spawnType": "bench_item",
+    "itemModel": "ice_bath",
+    "colorHex": "#cbd5e1",
+    "actionHint": "Click to chill vessel by 15 K"
+  },
+  {
+    "id": "tripod_gauze",
+    "name": "Tripod Stand & Wire Gauze",
+    "category": "apparatus",
+    "description": "Ceramic-center gauze support over Bunsen burner.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "retort_stand",
+    "name": "Retort Ring Stand",
+    "category": "apparatus",
+    "description": "Heavy cast-iron base with vertical steel rod.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "burette_clamp",
+    "name": "Double Burette Clamp",
+    "category": "apparatus",
+    "description": "Spring-loaded rubber-jaw titration clamp.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "bosshead_clamp",
+    "name": "3-Prong Clamp & Bosshead",
+    "category": "apparatus",
+    "description": "Universal flask mounting clamp.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "test_tube_rack",
+    "name": "12-Slot Test Tube Rack",
+    "category": "apparatus",
+    "description": "Hardwood/stainless tube holder.",
+    "spawnType": "bench_item",
+    "itemModel": "test_tube_rack",
+    "colorHex": "#8f6b47",
+    "actionHint": "Click to inspect tube array"
+  },
+  {
+    "id": "wooden_tongs",
+    "name": "Test Tube Holder Tongs",
+    "category": "apparatus",
+    "description": "Spring clip tongs for heating tubes.",
+    "spawnType": "bench_item",
+    "itemModel": "crucible_tongs",
+    "colorHex": "#967452",
+    "actionHint": "Click to hold boiling tube"
+  },
+  {
+    "id": "crucible_tongs",
+    "name": "Crucible Tongs (Stainless)",
+    "category": "apparatus",
+    "description": "Long-reach tongs for Mg ribbon & hot crucibles.",
+    "spawnType": "bench_item",
+    "itemModel": "crucible_tongs",
+    "colorHex": "#7f8a96",
+    "actionHint": "Click to hold hot crucible"
+  },
+  {
+    "id": "magnetic_stir_bar",
+    "name": "PTFE Magnetic Stir Bar",
+    "category": "apparatus",
+    "description": "Inert coated spinning capsule bar.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "spatula_stainless",
+    "name": "Stainless Steel Spatula",
+    "category": "apparatus",
+    "description": "Scoop and flat blade for solid reagents.",
+    "spawnType": "bench_item",
+    "itemModel": "spatula",
+    "colorHex": "#94a3b8",
+    "actionHint": "Click to stir/scoop solid"
+  },
+  {
+    "id": "scoopula",
+    "name": "Scoopula",
+    "category": "apparatus",
+    "description": "Curved trough scoop for crystalline powders.",
+    "spawnType": "bench_item",
+    "itemModel": "spatula",
+    "colorHex": "#94a3b8",
+    "actionHint": "Click to scoop reagent powder"
+  },
+  {
+    "id": "pipette_pasteur",
+    "name": "Pasteur Glass Pipette",
+    "category": "transfer",
+    "description": "Dropwise liquid transfer pipette.",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to add dropwise"
+  },
+  {
+    "id": "pipette_vol_10",
+    "name": "Volumetric Pipette 10 mL",
+    "category": "transfer",
+    "description": "Single-mark Class A transfer pipette.",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to dispense 10 mL"
+  },
+  {
+    "id": "pipette_vol_25",
+    "name": "Volumetric Pipette 25 mL",
+    "category": "transfer",
+    "description": "High-accuracy aliquot pipette.",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to dispense 25 mL"
+  },
+  {
+    "id": "micropipette_10",
+    "name": "Micropipette (0.5–10 µL)",
+    "category": "transfer",
+    "description": "Precision gel electrophoresis DNA loader.",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#334155",
+    "actionHint": "Click to load micro-volume"
+  },
+  {
+    "id": "micropipette_200",
+    "name": "Micropipette (20–200 µL)",
+    "category": "transfer",
+    "description": "Biochemistry enzyme assay pipettor.",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#334155",
+    "actionHint": "Click to dose enzyme"
+  },
+  {
+    "id": "micropipette_1000",
+    "name": "Micropipette (100–1000 µL)",
+    "category": "transfer",
+    "description": "Adjustable 1 mL digital pipettor.",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#334155",
+    "actionHint": "Click to dose 1 mL"
+  },
+  {
+    "id": "wash_bottle_di",
+    "name": "DI Water Wash Bottle",
+    "category": "transfer",
+    "description": "LDPE squeeze bottle for rinsing precipitates.",
+    "spawnType": "bench_item",
+    "itemModel": "wash_bottle",
+    "colorHex": "#d4d8dd",
+    "actionHint": "Click to add 15 mL H2O"
+  },
+  {
+    "id": "dropper_bottle",
+    "name": "Indicator Dropper Bottle",
+    "category": "transfer",
+    "description": "Amber glass bottle with dropper cap.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to dispense indicator drop"
+  },
+  {
+    "id": "rubber_stopper",
+    "name": "Solid Rubber Stopper",
+    "category": "apparatus",
+    "description": "Pressure-sealing flask stopper.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "glass_rod",
+    "name": "Glass Stirring Rod",
+    "category": "apparatus",
+    "description": "Manual stirring and decanting rod.",
+    "spawnType": "bench_item",
+    "itemModel": "stir_rod",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to stir selected vessel"
+  },
+  {
+    "id": "analytical_balance",
+    "name": "Analytical Balance (0.0001 g)",
+    "category": "instrument",
+    "description": "Draft-shielded precision digital lab balance.",
+    "spawnType": "bench_item",
+    "itemModel": "balance",
+    "colorHex": "#d8dce0",
+    "actionHint": "Click to toggle balance tare"
+  },
+  {
+    "id": "top_pan_balance",
+    "name": "Top-Pan Digital Balance (0.01 g)",
+    "category": "instrument",
+    "description": "Fast routine mass measurement balance.",
+    "spawnType": "bench_item",
+    "itemModel": "balance",
+    "colorHex": "#cbd5e1",
+    "actionHint": "Click to weigh vessel"
+  },
+  {
+    "id": "thermometer_digital",
+    "name": "Digital Temperature Probe",
+    "category": "probe",
+    "description": "Fast-response stainless probe (-50 to +300 °C).",
+    "spawnType": "bench_item",
+    "itemModel": "probe",
+    "colorHex": "#475569",
+    "actionHint": "Click to toggle thermometer"
+  },
+  {
+    "id": "thermometer_alcohol",
+    "name": "Red-Spirit Glass Thermometer",
+    "category": "probe",
+    "description": "Analog -10 to +110 °C laboratory thermometer.",
+    "spawnType": "bench_item",
+    "itemModel": "probe",
+    "colorHex": "#9e2b25",
+    "actionHint": "Click to toggle thermometer"
+  },
+  {
+    "id": "ph_probe",
+    "name": "Glass Membrane pH Electrode",
+    "category": "probe",
+    "description": "Real-time potentiometric pH sensor (0.00–14.00).",
+    "spawnType": "bench_item",
+    "itemModel": "probe",
+    "colorHex": "#2c7da0",
+    "actionHint": "Click to toggle pH probe"
+  },
+  {
+    "id": "pressure_gauge",
+    "name": "Bourdon Headspace Pressure Gauge",
+    "category": "probe",
+    "description": "Reads internal flask pressure in kPa / atm.",
+    "spawnType": "bench_item",
+    "itemModel": "probe",
+    "colorHex": "#64748b",
+    "actionHint": "Click to toggle pressure gauge"
+  },
+  {
+    "id": "conductivity_probe",
+    "name": "Electrical Conductivity Probe",
+    "category": "probe",
+    "description": "Measures ionic strength in mS/cm.",
+    "spawnType": "bench_item",
+    "itemModel": "probe",
+    "colorHex": "#334155",
+    "actionHint": "Click to toggle conductivity probe"
+  },
+  {
+    "id": "spectrophotometer",
+    "name": "UV-Vis Spectrophotometer",
+    "category": "instrument",
+    "description": "Beer-Lambert absorbance analyzer (200–900 nm).",
+    "spawnType": "bench_item",
+    "itemModel": "uv_vis_spec",
+    "colorHex": "#d6dbe0",
+    "actionHint": "Click to read Beer-Lambert absorbance"
+  },
+  {
+    "id": "calorimeter_cup",
+    "name": "Insulated Coffee-Cup Calorimeter",
+    "category": "apparatus",
+    "description": "Constant-pressure enthalpy measurement chamber.",
+    "spawnType": "bench_item",
+    "itemModel": "calorimeter_cup",
+    "colorHex": "#d8dad6",
+    "actionHint": "Click to insulate vessel & read ΔH"
+  },
+  {
+    "id": "bomb_calorimeter",
+    "name": "Bomb Calorimeter",
+    "category": "instrument",
+    "description": "Constant-volume combustion enthalpy analyzer.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "smoke_generator",
+    "name": "Controlled Smoke/Fog Generator",
+    "category": "instrument",
+    "description": "Emits tunable aerosol plumes for airflow & Tyndall demos.",
+    "spawnType": "bench_item",
+    "itemModel": "smoke_gen",
+    "colorHex": "#475569",
+    "actionHint": "Click to toggle smoke generator"
+  },
+  {
+    "id": "laser_pointer_green",
+    "name": "532 nm Green Laser Pointer",
+    "category": "instrument",
+    "description": "Reveals Tyndall beam scattering through smoke & colloids.",
+    "spawnType": "bench_item",
+    "itemModel": "laser",
+    "colorHex": "#2f855a",
+    "actionHint": "Click to toggle 532 nm laser"
+  },
+  {
+    "id": "uv_lamp_365",
+    "name": "365 nm UV Inspection Lamp",
+    "category": "instrument",
+    "description": "Excites fluorescein, DNA dye, and chemiluminescence.",
+    "spawnType": "bench_item",
+    "itemModel": "laser",
+    "colorHex": "#5c2d82",
+    "actionHint": "Click to toggle UV lamp"
+  },
+  {
+    "id": "galvanic_cell_kit",
+    "name": "Galvanic Half-Cell Pair + Salt Bridge",
+    "category": "electrochem",
+    "description": "Interchangeable Zn/Cu/Ag/Fe/Mg electrodes & KCl bridge.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "electrolytic_cell_kit",
+    "name": "Electrolytic Cell & Pt Electrodes",
+    "category": "electrochem",
+    "description": "Driven gas-evolving water/brine electrolysis apparatus.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "dc_power_supply",
+    "name": "Benchtop DC Power Supply (0–30 V)",
+    "category": "electronics",
+    "description": "Adjustable voltage/current limited DC lab supply.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "breadboard_kit",
+    "name": "Solderless Breadboard Electronics Kit",
+    "category": "electronics",
+    "description": "Resistors, potentiometers, switches, and HDR LEDs.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "digital_multimeter",
+    "name": "Digital Multimeter (V / mA / Ω)",
+    "category": "electronics",
+    "description": "Live nodal voltage, current, and resistance meter.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "gel_electrophoresis",
+    "name": "Agarose Gel Electrophoresis Tank",
+    "category": "biochem",
+    "description": "Separates fluorescent DNA bands by log10(bp).",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "centrifuge_mini",
+    "name": "Benchtop Microcentrifuge",
+    "category": "biochem",
+    "description": "Spins down precipitate and biological samples.",
+    "spawnType": "bench_item",
+    "itemModel": "centrifuge",
+    "colorHex": "#d8dce0",
+    "actionHint": "Click to spin & settle sediment"
+  },
+  {
+    "id": "spill_tray",
+    "name": "Polypropylene Spill Containment Tray",
+    "category": "safety",
+    "description": "Catches overflowing Elephant Toothpaste foam and drips.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "safety_goggles",
+    "name": "Chemical Splash Safety Goggles",
+    "category": "safety",
+    "description": "ANSI Z87.1 indirect-vent eye protection.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "fume_hood_sash",
+    "name": "Fume Hood Extraction Sash",
+    "category": "safety",
+    "description": "Contains toxic gases (Cl2, Br2, NO2, NH3, HCl).",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "fire_extinguisher",
+    "name": "CO2 Class B/C Extinguisher",
+    "category": "safety",
+    "description": "Laboratory solvent and electrical fire suppression.",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to interact on benchtop"
+  },
+  {
+    "id": "beaker_25",
+    "name": "Micro Beaker 25 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "beaker",
+    "capacityMl": 25,
+    "description": "Tiny microscale synthesis beaker."
+  },
+  {
+    "id": "beaker_150",
+    "name": "Beaker 150 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "beaker",
+    "capacityMl": 150,
+    "description": "Compact 150 mL borosilicate beaker."
+  },
+  {
+    "id": "beaker_300",
+    "name": "Beaker 300 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "beaker",
+    "capacityMl": 300,
+    "description": "Mid-size 300 mL reaction beaker."
+  },
+  {
+    "id": "beaker_800",
+    "name": "Beaker 800 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "beaker",
+    "capacityMl": 800,
+    "description": "Wide 800 mL heating beaker."
+  },
+  {
+    "id": "beaker_3000",
+    "name": "Beaker 3 L",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "beaker",
+    "capacityMl": 3000,
+    "description": "Extra-large lecture demonstration beaker."
+  },
+  {
+    "id": "erlenmeyer_25",
+    "name": "Erlenmeyer Flask 25 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 25,
+    "description": "Micro-scale conical flask."
+  },
+  {
+    "id": "erlenmeyer_2000",
+    "name": "Erlenmeyer Flask 2 L",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "erlenmeyer",
+    "capacityMl": 2000,
+    "description": "Jumbo conical flask for foam eruptions."
+  },
+  {
+    "id": "rbf_50",
+    "name": "Round-Bottom Flask 50 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "round_bottom",
+    "capacityMl": 50,
+    "description": "Small 50 mL distillation flask."
+  },
+  {
+    "id": "rbf_2000",
+    "name": "Round-Bottom Flask 2 L",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "round_bottom",
+    "capacityMl": 2000,
+    "description": "Large synthesis boiling flask."
+  },
+  {
+    "id": "grad_cyl_5",
+    "name": "Graduated Cylinder 5 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "graduated_cylinder",
+    "capacityMl": 5,
+    "description": "Precision 5 mL micro cylinder."
+  },
+  {
+    "id": "vol_flask_25",
+    "name": "Volumetric Flask 25 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "volumetric_flask",
+    "capacityMl": 25,
+    "description": "Class A 25 mL dilution flask."
+  },
+  {
+    "id": "vol_flask_2000",
+    "name": "Volumetric Flask 2 L",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "volumetric_flask",
+    "capacityMl": 2000,
+    "description": "Class A 2 L bulk standard flask."
+  },
+  {
+    "id": "sep_funnel_60",
+    "name": "Separatory Funnel 60 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "separatory_funnel",
+    "capacityMl": 60,
+    "description": "Compact liquid-liquid extraction funnel."
+  },
+  {
+    "id": "sep_funnel_1000",
+    "name": "Separatory Funnel 1 L",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "separatory_funnel",
+    "capacityMl": 1000,
+    "description": "Large 1 L extraction funnel."
+  },
+  {
+    "id": "test_tube_5",
+    "name": "Micro Test Tube 5 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "test_tube",
+    "capacityMl": 5,
+    "description": "Spot-test qualitative micro tube."
+  },
+  {
+    "id": "test_tube_100",
+    "name": "Giant Boiling Tube 100 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "test_tube",
+    "capacityMl": 100,
+    "description": "Demonstration-size glass tube."
+  },
+  {
+    "id": "burette_10",
+    "name": "Micro Burette 10 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "burette",
+    "capacityMl": 10,
+    "description": "High-precision 0.02 mL burette."
+  },
+  {
+    "id": "burette_100",
+    "name": "Macro Burette 100 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "burette",
+    "capacityMl": 100,
+    "description": "Bulk analytical titration burette."
+  },
+  {
+    "id": "pressure_flask_100",
+    "name": "Pressure Vessel 100 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "pressure_flask",
+    "capacityMl": 100,
+    "description": "Compact sealed pressure vessel."
+  },
+  {
+    "id": "pressure_flask_1000",
+    "name": "Pressure Vessel 1 L",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "pressure_flask",
+    "capacityMl": 1000,
+    "description": "Heavy-wall 1 L autoclave flask."
+  },
+  {
+    "id": "smoke_chamber_500",
+    "name": "Compact Smoke Box 500 mL",
+    "category": "glassware",
+    "spawnType": "vessel",
+    "vesselKind": "smoke_chamber",
+    "capacityMl": 500,
+    "description": "Benchtop gas-diffusion viewing box."
+  },
+  {
+    "id": "mortar_pestle_porcelain",
+    "name": "Porcelain Mortar & Pestle",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "mortar_pestle",
+    "colorHex": "#dcd9d0",
+    "actionHint": "Click to grind solids & accelerate reaction rate",
+    "description": "Glazed exterior / matte interior grinding set."
+  },
+  {
+    "id": "mortar_pestle_agate",
+    "name": "Agate Mortar & Pestle",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "mortar_pestle",
+    "colorHex": "#8c8a84",
+    "actionHint": "Click to grind fine crystals",
+    "description": "Hard non-porous agate grinding mortar."
+  },
+  {
+    "id": "crucible_porcelain_30",
+    "name": "Porcelain Crucible 30 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "crucible",
+    "colorHex": "#dedbd2",
+    "actionHint": "Click to calcine / heat solid",
+    "description": "High-temperature matte porcelain crucible."
+  },
+  {
+    "id": "crucible_alumina_50",
+    "name": "Alumina Crucible 50 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "crucible",
+    "colorHex": "#d5d2c9",
+    "actionHint": "Click to inspect high-temp vessel",
+    "description": "Refractory 1600 °C alumina crucible."
+  },
+  {
+    "id": "evap_dish_75",
+    "name": "Evaporating Dish 75 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "evaporating_dish",
+    "colorHex": "#dedbd2",
+    "actionHint": "Click to evaporate solvent",
+    "description": "Shallow spouted porcelain dish."
+  },
+  {
+    "id": "evap_dish_120",
+    "name": "Evaporating Dish 120 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "evaporating_dish",
+    "colorHex": "#d9d6cd",
+    "actionHint": "Click to crystallize salt",
+    "description": "Wide crystallization dish."
+  },
+  {
+    "id": "petri_dish_60",
+    "name": "Petri Dish 60 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "petri_dish",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to inspect agar/crystal plate",
+    "description": "Clear borosilicate petri dish."
+  },
+  {
+    "id": "petri_dish_150",
+    "name": "Petri Dish 150 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "petri_dish",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to grow large dendrites",
+    "description": "Oversized crystal viewing dish."
+  },
+  {
+    "id": "buchner_funnel_70",
+    "name": "Büchner Funnel 70 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "buchner_funnel",
+    "colorHex": "#dcd9d0",
+    "actionHint": "Click to vacuum-filter precipitate",
+    "description": "Perforated porcelain vacuum filter funnel."
+  },
+  {
+    "id": "buchner_funnel_110",
+    "name": "Büchner Funnel 110 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "buchner_funnel",
+    "colorHex": "#d6d3ca",
+    "actionHint": "Click to filter bulk slurry",
+    "description": "Large analytical vacuum funnel."
+  },
+  {
+    "id": "ph_strip_pack_0_14",
+    "name": "Universal pH Strip Pack (0–14)",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "ph_strip_pack",
+    "colorHex": "#c8a415",
+    "actionHint": "Click to dip strip & sample vessel pH",
+    "description": "Colorimetric indicator paper dynamically tinted to vessel pH."
+  },
+  {
+    "id": "ph_strip_litmus_red",
+    "name": "Red Litmus Paper Pack",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "ph_strip_pack",
+    "colorHex": "#9e2b36",
+    "actionHint": "Click to test alkaline solutions",
+    "description": "Turns muted blue above pH 8.3."
+  },
+  {
+    "id": "ph_strip_litmus_blue",
+    "name": "Blue Litmus Paper Pack",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "ph_strip_pack",
+    "colorHex": "#2d4d8f",
+    "actionHint": "Click to test acidic solutions",
+    "description": "Turns muted red below pH 4.5."
+  },
+  {
+    "id": "reagent_bottle_amber_250",
+    "name": "Amber Reagent Bottle 250 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to inspect light-sensitive bottle",
+    "description": "UV-blocking amber borosilicate bottle."
+  },
+  {
+    "id": "reagent_bottle_cobalt_250",
+    "name": "Cobalt Reagent Bottle 250 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#1f4275",
+    "actionHint": "Click to dispense stored reagent",
+    "description": "Deep cobalt storage bottle."
+  },
+  {
+    "id": "reagent_bottle_clear_500",
+    "name": "Clear Media Bottle 500 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to dispense DI water/buffer",
+    "description": "Graduated screw-cap GL45 bottle."
+  },
+  {
+    "id": "wash_bottle_ethanol",
+    "name": "Ethanol Wash Bottle 250 mL",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "wash_bottle",
+    "colorHex": "#cfd6dc",
+    "actionHint": "Click to rinse with ethanol",
+    "description": "Squeeze bottle with curved nozzle."
+  },
+  {
+    "id": "wash_bottle_acetone",
+    "name": "Acetone Rinse Bottle 250 mL",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "wash_bottle",
+    "colorHex": "#d9d3c7",
+    "actionHint": "Click to rinse glassware",
+    "description": "Solvent-resistant drying rinse bottle."
+  },
+  {
+    "id": "test_tube_rack_steel",
+    "name": "Stainless 6-Tube Rack",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "test_tube_rack",
+    "colorHex": "#7d8691",
+    "actionHint": "Click to inspect assay tubes",
+    "description": "Autoclavable steel rack holding 6 sample tubes."
+  },
+  {
+    "id": "test_tube_rack_oak",
+    "name": "Hardwood 6-Tube Rack",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "test_tube_rack",
+    "colorHex": "#8a6846",
+    "actionHint": "Click to inspect indicator rainbow",
+    "description": "Classic varnished oak test tube stand."
+  },
+  {
+    "id": "ice_bath_cryo",
+    "name": "Cryogenic Dry-Ice Bath",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "ice_bath",
+    "colorHex": "#bcc6d1",
+    "actionHint": "Click to chill selected vessel by 15 K",
+    "description": "Insulated bath holding frosty cubes."
+  },
+  {
+    "id": "ice_bath_salt",
+    "name": "Ice-Brine Cooling Trough",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "ice_bath",
+    "colorHex": "#c4cdd6",
+    "actionHint": "Click to cool vessel below freezing",
+    "description": "Sub-zero cooling trough."
+  },
+  {
+    "id": "centrifuge_clinical",
+    "name": "Clinical Centrifuge (4000 RPM)",
+    "category": "biochem",
+    "spawnType": "bench_item",
+    "itemModel": "centrifuge",
+    "colorHex": "#d4d8dd",
+    "actionHint": "Click to spin & settle precipitate",
+    "description": "Sediments suspended clouds quickly."
+  },
+  {
+    "id": "centrifuge_high_speed",
+    "name": "High-Speed Microcentrifuge",
+    "category": "biochem",
+    "spawnType": "bench_item",
+    "itemModel": "centrifuge",
+    "colorHex": "#c7cdd4",
+    "actionHint": "Click to pellet DNA/precipitate",
+    "description": "Compact brushless rotor unit."
+  },
+  {
+    "id": "uv_vis_cuvette_reader",
+    "name": "Benchtop Colorimeter / UV-Vis",
+    "category": "instrument",
+    "spawnType": "bench_item",
+    "itemModel": "uv_vis_spec",
+    "colorHex": "#d2d7dc",
+    "actionHint": "Click to measure Beer-Lambert absorbance",
+    "description": "Displays live absorbance & transmittance."
+  },
+  {
+    "id": "condenser_vigreux",
+    "name": "Vigreux Fractionating Column",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "condenser",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to separate boiling fractions",
+    "description": "Indented glass distillation column."
+  },
+  {
+    "id": "condenser_graham",
+    "name": "Graham Coiled Condenser",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "condenser",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to condense volatile solvent",
+    "description": "Internal spiral cooling condenser."
+  },
+  {
+    "id": "spatula_micro",
+    "name": "Micro Spoon Spatula",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "spatula",
+    "colorHex": "#8d96a0",
+    "actionHint": "Click to transfer trace solid",
+    "description": "Fine weighing spatula."
+  },
+  {
+    "id": "spatula_ptfe",
+    "name": "PTFE Coated Spatula",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "spatula",
+    "colorHex": "#cbd2d9",
+    "actionHint": "Click to scoop corrosive salt",
+    "description": "Acid-resistant non-stick spatula."
+  },
+  {
+    "id": "stir_rod_ptfe",
+    "name": "PTFE Stirring Rod",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "stir_rod",
+    "colorHex": "#d8dde2",
+    "actionHint": "Click to stir selected vessel",
+    "description": "Non-scratching mixing rod."
+  },
+  {
+    "id": "stir_rod_quartz",
+    "name": "Quartz Glass Stir Rod",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "stir_rod",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to stir hot reaction",
+    "description": "High-temp thermal shock resistant rod."
+  },
+  {
+    "id": "tongs_beaker_rubber",
+    "name": "Rubber-Jaw Beaker Tongs",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "crucible_tongs",
+    "colorHex": "#5e6670",
+    "actionHint": "Click to lift hot beaker",
+    "description": "Non-slip curved beaker lifting tongs."
+  },
+  {
+    "id": "tongs_flask_utility",
+    "name": "Utility Flask Tongs",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "crucible_tongs",
+    "colorHex": "#737c87",
+    "actionHint": "Click to handle hot flask",
+    "description": "Long steel gripping tongs."
+  },
+  {
+    "id": "dropper_glass_calibrated",
+    "name": "Calibrated Glass Dropper",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#dce4ea",
+    "actionHint": "Click to mix 1 calibrated drop",
+    "description": "Rubber-bulb 0.05 mL dropper."
+  },
+  {
+    "id": "dropper_indicator_amber",
+    "name": "Amber Indicator Dropper",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to add indicator drop",
+    "description": "Protects light-sensitive indicators."
+  },
+  {
+    "id": "bottle_dewar_ln2",
+    "name": "Cryogenic Dewar Flask (LN2)",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#8d96a0",
+    "actionHint": "Click to dispense cryogenic fog",
+    "description": "Vacuum-insulated liquid nitrogen flask."
+  },
+  {
+    "id": "bottle_solvents_hexane",
+    "name": "Winchester Solvent Bottle (Hexane)",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to inspect nonpolar solvent",
+    "description": "Safety-coated amber solvent bottle."
+  },
+  {
+    "id": "bottle_indicator_cabbage",
+    "name": "Red Cabbage Indicator Bottle",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#5c3c7a",
+    "actionHint": "Click to add anthocyanin drop",
+    "description": "Natural pH 1–13 spectral indicator bottle."
+  },
+  {
+    "id": "ph_meter_benchtop",
+    "name": "Benchtop Digital pH Meter",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "uv_vis_spec",
+    "colorHex": "#cbd2d9",
+    "actionHint": "Click to read exact pH",
+    "description": "Two-point calibrated benchtop meter."
+  },
+  {
+    "id": "stirrer_vortex_mixer",
+    "name": "Benchtop Vortex Mixer",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "hotplate",
+    "colorHex": "#64748b",
+    "actionHint": "Click to vortex-mix selected vessel",
+    "description": "Rapid orbital tube & flask mixer."
+  },
+  {
+    "id": "magnetic_retriever",
+    "name": "Magnetic Stir-Bar Retriever",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "stir_rod",
+    "colorHex": "#cfd6dc",
+    "actionHint": "Click to stir/retrieve bar",
+    "description": "PTFE wand with embedded magnet."
+  },
+  {
+    "id": "drying_tube_cacl2",
+    "name": "CaCl2 Drying Tube",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "condenser",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to dry gas stream",
+    "description": "Desiccant-filled moisture guard tube."
+  },
+  {
+    "id": "filter_paper_whatman",
+    "name": "Filter Paper Discs (110 mm)",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "petri_dish",
+    "colorHex": "#e6eaee",
+    "actionHint": "Click to fit into Büchner funnel",
+    "description": "Qualitative cellulose filter discs."
+  },
+  {
+    "id": "weighing_boat_pack",
+    "name": "Polystyrene Weighing Boats",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "evaporating_dish",
+    "colorHex": "#e2e6ea",
+    "actionHint": "Click to tare solid sample",
+    "description": "Anti-static diamond weighing dishes."
+  },
+  {
+    "id": "calorimeter_dual_cup",
+    "name": "Nested Coffee-Cup Calorimeter",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "calorimeter_cup",
+    "colorHex": "#dcded9",
+    "actionHint": "Click to insulate & compute enthalpy q = mcΔT",
+    "description": "Double-walled insulated styrofoam calorimeter with thermometer."
+  },
+  {
+    "id": "calorimeter_metal_jacket",
+    "name": "Aluminum-Jacketed Calorimeter",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "calorimeter_cup",
+    "colorHex": "#9ba3ab",
+    "actionHint": "Click to measure ΔH neutralization",
+    "description": "Matte brushed-aluminum outer jacket with foam liner."
+  },
+  {
+    "id": "calorimeter_solution_250",
+    "name": "Solution Calorimeter 250 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "calorimeter_cup",
+    "colorHex": "#cfd4d8",
+    "actionHint": "Click to read reaction heat flow (J)",
+    "description": "Benchtop enthalpy calorimeter with stirrer rod."
+  },
+  {
+    "id": "calorimeter_ice_Dewar",
+    "name": "Dewar Vacuum Calorimeter",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "calorimeter_cup",
+    "colorHex": "#b4bcc4",
+    "actionHint": "Click to insulate exothermic assay",
+    "description": "Silvered-interior vacuum calorimeter cup."
+  },
+  {
+    "id": "calorimeter_micro_50",
+    "name": "Microscale Calorimeter 50 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "calorimeter_cup",
+    "colorHex": "#d5d8d3",
+    "actionHint": "Click to measure small-volume ΔH",
+    "description": "Low-heat-capacity micro calorimeter."
+  },
+  {
+    "id": "calorimeter_adiabatic",
+    "name": "Teaching Adiabatic Calorimeter",
+    "category": "instrument",
+    "spawnType": "bench_item",
+    "itemModel": "calorimeter_cup",
+    "colorHex": "#8d969f",
+    "actionHint": "Click to log Hess law step ΔH",
+    "description": "Insulated lid-sealed vessel for Hess law practicals."
+  },
+  {
+    "id": "gas_syringe_25",
+    "name": "Gas Syringe 25 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "gas_syringe",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to collect & measure gas evolution",
+    "description": "Low-friction graduated borosilicate gas syringe."
+  },
+  {
+    "id": "gas_syringe_50",
+    "name": "Gas Syringe 50 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "gas_syringe",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to measure H2/CO2 rate curve",
+    "description": "Standard 50 mL ground-glass barrel syringe."
+  },
+  {
+    "id": "gas_syringe_250",
+    "name": "Gas Syringe 250 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "gas_syringe",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to capture bulk evolved gas",
+    "description": "High-volume gas kinetics syringe."
+  },
+  {
+    "id": "gas_syringe_mounted",
+    "name": "Stand-Mounted Gas Syringe 100 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "gas_syringe",
+    "colorHex": "#dce4eb",
+    "actionHint": "Click to track molar volume at STP",
+    "description": "Clamped horizontal syringe for IB/A-Level molar volume."
+  },
+  {
+    "id": "gas_syringe_ptfe",
+    "name": "PTFE-Seal Gas Syringe 100 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "gas_syringe",
+    "colorHex": "#e2e8ed",
+    "actionHint": "Click to sample corrosive gas volume",
+    "description": "Chemically inert plunger syringe."
+  },
+  {
+    "id": "gas_syringe_precision_10",
+    "name": "Micro Gas Syringe 10 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "gas_syringe",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to measure trace gas evolution",
+    "description": "0.2 mL graduated precision barrel."
+  },
+  {
+    "id": "water_bath_digital_2l",
+    "name": "Digital Water Bath 2 L (60 °C)",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "water_bath",
+    "colorHex": "#8f9ba6",
+    "actionHint": "Click to gently warm selected vessel to 60 °C",
+    "description": "Stainless heated water bath with PID readout."
+  },
+  {
+    "id": "water_bath_digital_5l",
+    "name": "Digital Water Bath 5 L",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "water_bath",
+    "colorHex": "#87939e",
+    "actionHint": "Click to warm enzyme/Benedict assay",
+    "description": "Wide stainless basin for multi-flask incubation."
+  },
+  {
+    "id": "water_bath_boiling_100",
+    "name": "Boiling Water Bath (95 °C)",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "water_bath",
+    "colorHex": "#7d8894",
+    "actionHint": "Click to heat reducing-sugar test",
+    "description": "High-temp water bath for Benedict assay."
+  },
+  {
+    "id": "water_bath_enzyme_37",
+    "name": "Enzyme Incubation Bath (37 °C)",
+    "category": "biochem",
+    "spawnType": "bench_item",
+    "itemModel": "water_bath",
+    "colorHex": "#94a0ab",
+    "actionHint": "Click to hold optimal enzyme temperature",
+    "description": "Precision 37 °C biochemical bath."
+  },
+  {
+    "id": "water_bath_oil_150",
+    "name": "Silicone Oil Bath (150 °C)",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "water_bath",
+    "colorHex": "#6c7682",
+    "actionHint": "Click to heat reflux reaction",
+    "description": "High-boiling organic synthesis bath."
+  },
+  {
+    "id": "water_bath_shaking",
+    "name": "Shaking Water Bath",
+    "category": "biochem",
+    "spawnType": "bench_item",
+    "itemModel": "water_bath",
+    "colorHex": "#909aa3",
+    "actionHint": "Click to gently warm & agitate vessel",
+    "description": "Orbital-agitation stainless bath."
+  },
+  {
+    "id": "distillation_rig_simple",
+    "name": "Simple Distillation Rig",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "distillation_rig",
+    "colorHex": "#dce4eb",
+    "actionHint": "Click to condense & collect volatile solvent",
+    "description": "Still head, Liebig condenser, and receiving flask."
+  },
+  {
+    "id": "distillation_rig_fractional",
+    "name": "Fractional Distillation Rig",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "distillation_rig",
+    "colorHex": "#dce4eb",
+    "actionHint": "Click to separate ethanol/water mixture",
+    "description": "Vigreux column with slanted condenser on stand."
+  },
+  {
+    "id": "distillation_rig_reflux",
+    "name": "Esterification Reflux Rig",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "distillation_rig",
+    "colorHex": "#d8e2ea",
+    "actionHint": "Click to reflux & synthesize ester",
+    "description": "Vertical condenser rig for Fischer esterification."
+  },
+  {
+    "id": "distillation_rig_steam",
+    "name": "Steam Distillation Apparatus",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "distillation_rig",
+    "colorHex": "#dce4eb",
+    "actionHint": "Click to extract volatile organics",
+    "description": "Gentle vapor distillation assembly."
+  },
+  {
+    "id": "distillation_rig_vacuum",
+    "name": "Reduced-Pressure Distillation Rig",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "distillation_rig",
+    "colorHex": "#ced6de",
+    "actionHint": "Click to distill heat-sensitive solvent",
+    "description": "Side-arm vacuum receiver distillation rig."
+  },
+  {
+    "id": "distillation_rig_microscale",
+    "name": "Microscale Distillation Kit",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "distillation_rig",
+    "colorHex": "#e2e9ef",
+    "actionHint": "Click to separate small solvent sample",
+    "description": "Compact 14/20 joint glass distillation set."
+  },
+  {
+    "id": "kipp_generator_co2",
+    "name": "Kipp Generator (CO2 — CaCO3/HCl)",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "kipp_generator",
+    "colorHex": "#d6dfe6",
+    "actionHint": "Click to bubble CO2 gas into vessel",
+    "description": "Classic 3-bulb borosilicate CO2 gas generator."
+  },
+  {
+    "id": "kipp_generator_h2",
+    "name": "Kipp Generator (H2 — Zn/HCl)",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "kipp_generator",
+    "colorHex": "#d6dfe6",
+    "actionHint": "Click to evolve H2 gas stream",
+    "description": "3-bulb glass generator for hydrogen gas."
+  },
+  {
+    "id": "kipp_generator_h2s",
+    "name": "Kipp Generator (H2S — FeS/HCl)",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "kipp_generator",
+    "colorHex": "#cfd7de",
+    "actionHint": "Click to supply H2S inside fume hood",
+    "description": "Hood-rated stopcock gas generator."
+  },
+  {
+    "id": "kipp_generator_500",
+    "name": "Kipp Gas Generator 500 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "kipp_generator",
+    "colorHex": "#dce4eb",
+    "actionHint": "Click to dispense controlled gas",
+    "description": "Medium benchtop Kipp apparatus."
+  },
+  {
+    "id": "kipp_generator_1000",
+    "name": "Kipp Gas Generator 1 L",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "kipp_generator",
+    "colorHex": "#dce4eb",
+    "actionHint": "Click to generate sustained gas stream",
+    "description": "Lecture-scale 3-bulb glass generator."
+  },
+  {
+    "id": "pipette_pump_green_10",
+    "name": "Pipette Pump 10 mL (Green)",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "pipette_pump",
+    "colorHex": "#3f7a5a",
+    "actionHint": "Click to dispense 5 mL aliquot",
+    "description": "Thumbwheel gear pump with volumetric pipette."
+  },
+  {
+    "id": "pipette_pump_blue_2",
+    "name": "Pipette Pump 2 mL (Blue)",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "pipette_pump",
+    "colorHex": "#2c5d87",
+    "actionHint": "Click to transfer precise aliquot",
+    "description": "Fine-control 2 mL wheel pipette filler."
+  },
+  {
+    "id": "pipette_pump_red_25",
+    "name": "Pipette Pump 25 mL (Red)",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "pipette_pump",
+    "colorHex": "#943535",
+    "actionHint": "Click to dispense 5 mL standard",
+    "description": "Macro 25 mL volumetric pipette pump."
+  },
+  {
+    "id": "pipette_pump_motorized",
+    "name": "Electronic Pipette Controller",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "pipette_pump",
+    "colorHex": "#525e6b",
+    "actionHint": "Click to accurately aliquot 5 mL",
+    "description": "Rechargeable serological pipette dispenser."
+  },
+  {
+    "id": "pipette_pump_serological_50",
+    "name": "Serological Pipette Pump 50 mL",
+    "category": "transfer",
+    "spawnType": "bench_item",
+    "itemModel": "pipette_pump",
+    "colorHex": "#4f5d6b",
+    "actionHint": "Click to transfer bulk solvent",
+    "description": "Heavy-capacity thumbwheel dispenser."
+  },
+  {
+    "id": "titration_tile_white",
+    "name": "White Porcelain Titration Tile",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "petri_dish",
+    "colorHex": "#e6e8e6",
+    "actionHint": "Click to inspect endpoint contrast",
+    "description": "Matte white base tile for spotting faint pink endpoints."
+  },
+  {
+    "id": "color_wheel_indicator",
+    "name": "Universal pH Reference Card",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "ph_strip_pack",
+    "colorHex": "#2f855a",
+    "actionHint": "Click to match vessel pH color",
+    "description": "Printed spectrophotometric pH 1–14 chart."
+  },
+  {
+    "id": "cuvette_rack_6",
+    "name": "6-Slot Cuvette Holder",
+    "category": "instrument",
+    "spawnType": "bench_item",
+    "itemModel": "test_tube_rack",
+    "colorHex": "#6c7682",
+    "actionHint": "Click to load Beer-Lambert standards",
+    "description": "Holds serial dilution cuvettes for calibration curve."
+  },
+  {
+    "id": "desiccator_portable",
+    "name": "Benchtop Silica Desiccator",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "crucible",
+    "colorHex": "#d4d9de",
+    "actionHint": "Click to store dry sample",
+    "description": "Moisture-free solid cooling chamber."
+  },
+  {
+    "id": "vacuum_pump_diaphragm",
+    "name": "Mini Vacuum Filtration Pump",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "centrifuge",
+    "colorHex": "#7d8690",
+    "actionHint": "Click to pull filtrate through funnel",
+    "description": "Oil-free pump for Büchner funnel filtration."
+  },
+  {
+    "id": "reagent_bottle_green_250",
+    "name": "Safety Reagent Bottle (Acid)",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#3f6e54",
+    "actionHint": "Click to inspect acid bottle",
+    "description": "Vented screw-cap mineral acid bottle."
+  },
+  {
+    "id": "reagent_bottle_brown_500",
+    "name": "Amber Storage Bottle 500 mL",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "reagent_bottle",
+    "colorHex": "#6c492c",
+    "actionHint": "Click to dispense reagent",
+    "description": "Light-shielded silver nitrate / peroxide bottle."
+  },
+  {
+    "id": "spectrometer_portable",
+    "name": "Portable Vis Colorimeter",
+    "category": "instrument",
+    "spawnType": "bench_item",
+    "itemModel": "uv_vis_spec",
+    "colorHex": "#b8c0c8",
+    "actionHint": "Click to read absorbance AU",
+    "description": "470/525/635 nm Beer-Lambert absorbance meter."
+  },
+  {
+    "id": "melt_point_capillary",
+    "name": "Melting Point Capillary Pack",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "dropper_pipette",
+    "colorHex": "#e6eff5",
+    "actionHint": "Click to sample crystalline solid",
+    "description": "Thin borosilicate tubes for purity determination."
+  },
+  {
+    "id": "mortar_pestle_ceramic_lg",
+    "name": "Large Ceramic Mortar 150 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "mortar_pestle",
+    "colorHex": "#d8d5cc",
+    "actionHint": "Click to crush marble chips/salts",
+    "description": "Increases solid surface area & reaction rate."
+  },
+  {
+    "id": "buchner_ceramic_90",
+    "name": "Porcelain Büchner Funnel 90 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "buchner_funnel",
+    "colorHex": "#dcd9d0",
+    "actionHint": "Click to vacuum filter crystals",
+    "description": "Standard recrystallization vacuum funnel."
+  },
+  {
+    "id": "evap_dish_porcelain_100",
+    "name": "Porcelain Evaporating Dish 100 mm",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "evaporating_dish",
+    "colorHex": "#dedbd2",
+    "actionHint": "Click to evaporate aqueous solution",
+    "description": "Glazed rim dish for salt recovery."
+  }
+]
