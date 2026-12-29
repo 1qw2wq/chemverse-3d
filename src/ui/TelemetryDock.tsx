@@ -195,6 +195,8 @@ export function TelemetryDock() {
   const addPlot = useTelemetryStore((s) => s.addPlot);
   const removePlot = useTelemetryStore((s) => s.removePlot);
   const togglePlotMinimized = useTelemetryStore((s) => s.togglePlotMinimized);
+  const flushPoints = useTelemetryStore((s) => s.flushPoints);
+  const setUiSubscribed = useTelemetryStore((s) => s.setUiSubscribed);
   const getAvailableSpeciesKeys = useTelemetryStore((s) => s.getAvailableSpeciesKeys);
 
   const replayTime = useReplayStore((s) => s.currentTime);
@@ -213,6 +215,15 @@ export function TelemetryDock() {
     () => findTitrationEquivalence(points),
     [points]
   );
+
+  // Subscribe to throttled ~1.5 Hz telemetry publishes ONLY while visible & expanded
+  useEffect(() => {
+    const active = open && !minimized;
+    setUiSubscribed(active);
+    return () => {
+      setUiSubscribed(false);
+    };
+  }, [open, minimized, setUiSubscribed]);
 
   // Auto-switch to My Plots when curriculum plots are loaded
   useEffect(() => {
@@ -350,6 +361,7 @@ export function TelemetryDock() {
   };
 
   const handleCreatePlot = () => {
+    flushPoints();
     const title = newTitle.trim() || `${channelLabel(newYKeys[0] ?? 'temperatureC')} vs ${channelLabel(newXKey)}`;
     addPlot({
       title,

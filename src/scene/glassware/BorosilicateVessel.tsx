@@ -531,11 +531,10 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           {/* Subtle glass interior back sheen */}
           <mesh geometry={spec.glassGeo} material={glassInnerMat} renderOrder={3} />
 
-          {/* Outer borosilicate glass shell (IOR 1.47) */}
+          {/* Outer borosilicate glass shell (IOR 1.47; no castShadow for fast shadow passes) */}
           <mesh
             geometry={spec.glassGeo}
             material={glassOuterMat}
-            castShadow
             renderOrder={4}
           />
 
@@ -657,15 +656,41 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         </mesh>
       )}
 
-      {/* Floating glass badge when selected */}
+      {/* Floating glass badge with inline 1-click Delete (✕) button when selected */}
       {isSelected && (
-        <Html position={[0, spec.height + 0.055, 0]} center style={{ pointerEvents: 'none' }}>
-          <div className="whitespace-nowrap rounded-md border border-cyan-400/40 bg-slate-950/80 px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-200 shadow-lg backdrop-blur-md">
-            {vesselMeta.shattered ? 'SHATTERED · ' : ''}
-            {vesselMeta.label} · {(vesselMeta.temperatureK - 273.15).toFixed(1)}°C
-            {vesselMeta.pressurePa > 140000
-              ? ` · ${(vesselMeta.pressurePa / 101325).toFixed(1)} atm`
-              : ''}
+        <Html position={[0, spec.height + 0.055, 0]} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
+          <div className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-400/40 bg-slate-950/85 px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-200 shadow-lg backdrop-blur-md">
+            <span>
+              {vesselMeta.shattered ? 'SHATTERED · ' : ''}
+              {vesselMeta.label} · {(vesselMeta.temperatureK - 273.15).toFixed(1)}°C
+              {vesselMeta.pressurePa > 140000
+                ? ` · ${(vesselMeta.pressurePa / 101325).toFixed(1)} atm`
+                : ''}
+            </span>
+            <button
+              type="button"
+              title="Delete vessel (Del)"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                const s = useLabStore.getState() as unknown as {
+                  removeVessel?: (id: string) => void;
+                };
+                if (typeof s.removeVessel === 'function') {
+                  s.removeVessel(vesselMeta.id);
+                } else {
+                  useLabStore.setState((prev) => ({
+                    vessels: prev.vessels.filter((v) => v.id !== vesselMeta.id),
+                    selectedVesselId:
+                      prev.selectedVesselId === vesselMeta.id ? null : prev.selectedVesselId,
+                  }));
+                }
+              }}
+              className="ml-0.5 rounded px-1 text-[10px] font-bold leading-none text-rose-300 transition-colors hover:bg-rose-500/30 hover:text-rose-100"
+            >
+              ✕
+            </button>
           </div>
         </Html>
       )}

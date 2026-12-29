@@ -50,7 +50,7 @@ function createTileTexture(dark: boolean): THREE.CanvasTexture {
 }
 
 export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: LabEnvironmentProps) {
-  const shadowSize = mobileMode ? 512 : 2048;
+  const shadowSize = mobileMode ? 512 : 1024;
   const isDay = lightingMode === 'daylight';
   const isUv = lightingMode === 'uv_darkroom';
 
@@ -254,8 +254,8 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
             { x: 0.28, color: '#7c2d12', h: 0.14, cap: '#0f172a' },
           ].map((b, i) => (
             <group key={i} position={[b.x, 0.372, 0]}>
-              <mesh position={[0, b.h * 0.42, 0]} castShadow>
-                <cylinderGeometry args={[0.036, 0.036, b.h * 0.84, 20]} />
+              <mesh position={[0, b.h * 0.42, 0]}>
+                <cylinderGeometry args={[0.036, 0.036, b.h * 0.84, 14]} />
                 <meshPhysicalMaterial
                   color={b.color}
                   roughness={0.14}
@@ -386,7 +386,7 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
         </group>
       </group>
 
-      {/* Soft grounding contact shadows on bench (skipped on mobile for GPU perf) */}
+      {/* Baked grounding contact shadows on bench (renders ONCE instead of every frame!) */}
       {!mobileMode && (
         <ContactShadows
           position={[0, BENCH_TOP_Y + 0.001, 0.05]}
@@ -394,6 +394,8 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
           scale={2.8}
           blur={1.8}
           far={0.75}
+          frames={1}
+          resolution={256}
         />
       )}
     </group>

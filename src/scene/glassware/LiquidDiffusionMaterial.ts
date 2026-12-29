@@ -115,11 +115,11 @@ const FRAGMENT_SHADER = /* glsl */ `
 
   float fbm(vec3 p) {
     float val = 0.0;
-    float amp = 0.52;
-    for (int i = 0; i < 4; i++) {
+    float amp = 0.56;
+    for (int i = 0; i < 3; i++) {
       val += amp * noise3(p);
-      p = p * 2.04 + vec3(1.7, 9.2, 4.3);
-      amp *= 0.5;
+      p = p * 2.08 + vec3(1.7, 9.2, 4.3);
+      amp *= 0.48;
     }
     return val;
   }
@@ -197,8 +197,8 @@ const FRAGMENT_SHADER = /* glsl */ `
         col = mix(col, pColor, clamp(w * 0.86, 0.0, 0.92));
         alpha = max(alpha, clamp(alpha + w * 0.32, 0.0, 0.9));
       } else if (kind < 1.5) {
-        // Precipitate cloudburst: completely matte, turbid powdery suspension drifting down
-        float cloudNoise = fbm(pNorm * 5.4 + vec3(0.0, uTime * 0.24, 0.0));
+        // Precipitate cloudburst: completely matte, turbid powdery suspension drifting down (reuses turbB!)
+        float cloudNoise = mix(turbA, turbB, 0.62);
         float cloud = (1.0 - smoothstep(radius * 0.08, radius * 1.18, dist)) * smoothstep(0.24, 0.76, cloudNoise);
         w = cloud * intensity * 1.25;
         float blendW = clamp(w, 0.0, 0.96);
@@ -295,7 +295,7 @@ export function createLiquidDiffusionMaterial(): THREE.ShaderMaterial {
     fragmentShader: FRAGMENT_SHADER,
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     uniforms: {
       uTime: { value: 0 },
       uBaseColor: { value: new THREE.Color('#cfe9f7') },

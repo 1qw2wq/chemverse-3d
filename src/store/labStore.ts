@@ -265,6 +265,7 @@ export interface LaserPointerControlState {
 }
 
 export interface BalanceControlState {
+  enabled: boolean;
   taredOffsetG: number;
   position: [number, number, number];
   vesselId: string | null;
@@ -627,6 +628,7 @@ export interface LabStoreState {
   cameraPreset: CameraPresetId;
   cameraTransitionNonce: number;
   selectedVesselId: string | null;
+  selectedBenchItemId: string | null;
   showGrid: boolean;
   vessels: VesselState[];
   fpsEstimate: number;
@@ -666,6 +668,7 @@ export interface LabStoreState {
   setLightingMode: (mode: LabLightingMode) => void;
   setCameraPreset: (preset: CameraPresetId) => void;
   selectVessel: (id: string | null) => void;
+  selectBenchItem: (id: string | null) => void;
   toggleGrid: () => void;
   setFpsEstimate: (fps: number) => void;
   updateVesselParam: (
@@ -692,6 +695,8 @@ export interface LabStoreState {
   clearPlumes: (vesselId: string) => void;
   advancePlumes: (dt: number) => void;
   resetBench: () => void;
+  loadShowcaseBench: () => void;
+  loadCourseSetup: (labId: string) => void;
 
   // Extended vessel / equipment / simulation actions
   setSimulationRunning: (running: boolean) => void;
@@ -717,6 +722,8 @@ export interface LabStoreState {
   spawnBenchItem: (tool: BenchItemSpawnInput) => string;
   moveBenchItem: (id: string, position: [number, number, number]) => void;
   removeBenchItem: (id: string) => void;
+  clearBenchItems: () => void;
+  deleteSelected: () => void;
   interactBenchItem: (id: string) => void;
   setBurner: (patch: Partial<BurnerControlState>) => void;
   setHotplate: (patch: Partial<HotplateControlState>) => void;
@@ -770,9 +777,10 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   lightingMode: 'daylight',
   cameraPreset: 'overview',
   cameraTransitionNonce: 0,
-  selectedVesselId: 'vessel-erlenmeyer-1',
+  selectedVesselId: null,
+  selectedBenchItemId: null,
   showGrid: true,
-  vessels: createInitialVessels(),
+  vessels: [],
   fpsEstimate: 60,
 
   simulationTime: 0,
@@ -789,11 +797,11 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     flameSaltId: null,
   },
   hotplate: {
-    enabled: true,
+    enabled: false,
     targetTempK: 338.15,
-    stirRpm: 420,
+    stirRpm: 0,
     position: [-0.36, BENCH_TOP_Y, 0.14],
-    vesselId: 'vessel-erlenmeyer-1',
+    vesselId: null,
   },
   burette: {
     stopcockOpen: 0,
@@ -801,9 +809,9 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     capacityMl: 50,
     reagentId: 'naoh',
     position: [-0.36, BENCH_TOP_Y, 0.14],
-    targetVesselId: 'vessel-erlenmeyer-1',
+    targetVesselId: null,
     dropping: false,
-    colorHex: '#e0f2fe',
+    colorHex: '#e6eff5',
   },
   smokeGenerator: {
     enabled: false,
@@ -820,16 +828,17 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     target: [0.42, BENCH_TOP_Y + 0.11, 0.06],
   },
   balance: {
+    enabled: false,
     taredOffsetG: 0,
     position: [-1.14, BENCH_TOP_Y, -0.08],
     vesselId: null,
   },
   probes: {
-    thermometer: true,
-    ph: true,
+    thermometer: false,
+    ph: false,
     pressure: false,
     conductivity: false,
-    vesselId: 'vessel-erlenmeyer-1',
+    vesselId: null,
   },
   activePour: null,
   benchItems: [],
@@ -855,7 +864,10 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       cameraPreset,
       cameraTransitionNonce: s.cameraTransitionNonce + 1,
     })),
-  selectVessel: (selectedVesselId) => set({ selectedVesselId }),
+  selectVessel: (selectedVesselId) =>
+    set({ selectedVesselId, selectedBenchItemId: null }),
+  selectBenchItem: (selectedBenchItemId) =>
+    set({ selectedBenchItemId }),
   toggleGrid: () => set((s) => ({ showGrid: !s.showGrid })),
   setFpsEstimate: (fpsEstimate) => set({ fpsEstimate }),
 
@@ -993,13 +1005,302 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   },
 
   resetBench: () =>
-    set({
-      vessels: createInitialVessels(),
-      selectedVesselId: 'vessel-erlenmeyer-1',
+    set((s) => ({
+      vessels: [],
+      benchItems: [],
+      selectedVesselId: null,
+      selectedBenchItemId: null,
+      showElectroSandbox: false,
+      sandbox: { ...s.sandbox, activeTab: 'none' },
+      burner: { ...s.burner, enabled: false, attachedVesselId: null },
+      hotplate: { ...s.hotplate, enabled: false, stirRpm: 0, vesselId: null },
+      burette: { ...s.burette, stopcockOpen: 0, dropping: false, targetVesselId: null },
+      smokeGenerator: { ...s.smokeGenerator, enabled: false },
+      laserPointer: { ...s.laserPointer, enabled: false },
+      balance: { ...s.balance, enabled: false, vesselId: null },
+      probes: { thermometer: false, ph: false, pressure: false, conductivity: false, vesselId: null },
       simulationTime: 0,
       lastEvents: [],
       activePour: null,
-    }),
+    })),
+
+  loadShowcaseBench: () =>
+    set((s) => ({
+      vessels: createInitialVessels(),
+      benchItems: [],
+      selectedVesselId: 'vessel-erlenmeyer-1',
+      selectedBenchItemId: null,
+      showElectroSandbox: false,
+      sandbox: { ...s.sandbox, activeTab: 'none' },
+      hotplate: { ...s.hotplate, enabled: true, stirRpm: 420, vesselId: 'vessel-erlenmeyer-1' },
+      burette: { ...s.burette, targetVesselId: 'vessel-erlenmeyer-1', dropping: false, stopcockOpen: 0 },
+      probes: { thermometer: true, ph: true, pressure: false, conductivity: false, vesselId: 'vessel-erlenmeyer-1' },
+      simulationTime: 0,
+      lastEvents: [],
+      activePour: null,
+    })),
+
+  loadCourseSetup: (labId) => {
+    const state = get();
+    state.resetBench();
+
+    const makeItem = (
+      itemModel: BenchItemModel,
+      name: string,
+      position: [number, number, number],
+      colorHex: string,
+      actionHint: string
+    ): SpawnedBenchItem => ({
+      id: makeId(`course-${itemModel}`),
+      toolId: `course-${itemModel}`,
+      name,
+      category: 'course',
+      itemModel,
+      position,
+      rotation: [0, 0, 0],
+      colorHex,
+      active: false,
+      statusText: actionHint,
+      sampledColorHex: itemModel === 'ph_strip_pack' ? '#d4c98c' : undefined,
+      numericValue: itemModel === 'uv_vis_spec' || itemModel === 'gas_syringe' ? 0 : undefined,
+      actionHint,
+      lastUsedAt: Date.now(),
+    });
+
+    const makeVessel = (
+      id: string,
+      label: string,
+      kind: VesselKind,
+      capacityMl: number,
+      volumeMl: number,
+      position: [number, number, number],
+      contents: Record<string, number>,
+      pH: number,
+      baseColorHex: string,
+      baseOpacity: number,
+      opts?: Partial<VesselState>
+    ): VesselState => ({
+      id,
+      label,
+      kind,
+      capacityMl,
+      volumeMl,
+      position,
+      rotation: [0, 0, 0],
+      sealed: false,
+      inFumeHood: opts?.inFumeHood ?? false,
+      hasStirBar: kind === 'beaker' || kind === 'erlenmeyer' || kind === 'round_bottom',
+      temperatureK: 295.15,
+      pressurePa: 101325,
+      stirRpm: opts?.stirRpm ?? 0,
+      heatPower: opts?.heatPower ?? 0,
+      contents,
+      pH,
+      baseColorHex,
+      baseOpacity,
+      emissiveIntensity: 0,
+      plumes: opts?.plumes ?? [],
+      smokeEmissions: [],
+      sedimentHeight: 0,
+      sedimentColorHex: '#e6ecf2',
+      crystalProgress: 0,
+      foamExpansion: 0,
+      activeReactionRates: {},
+      ...opts,
+    });
+
+    if (labId === 'ap-titration' || labId === 'al-standard-titration') {
+      const v = makeVessel(
+        'vessel-erlenmeyer-1',
+        '250 mL Erlenmeyer',
+        'erlenmeyer',
+        250,
+        150,
+        [-0.36, BENCH_TOP_Y, 0.14],
+        { h2o: 8.3, hcl: 0.012, phenolphthalein: 0.0002 },
+        1.9,
+        '#e6eff5',
+        0.24,
+        { stirRpm: 280 }
+      );
+      set((s) => ({
+        vessels: [v],
+        selectedVesselId: v.id,
+        cameraPreset: 'bench_focus',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+        burette: { ...s.burette, targetVesselId: v.id, stopcockOpen: 0, dropping: false },
+        hotplate: { ...s.hotplate, enabled: true, stirRpm: 280, vesselId: v.id },
+        probes: { thermometer: false, ph: true, pressure: false, conductivity: false, vesselId: v.id },
+      }));
+      return;
+    }
+
+    if (labId === 'ap-beer-lambert') {
+      const v = makeVessel(
+        'vessel-cylinder-biphasic',
+        '100 mL Graduated Cylinder',
+        'graduated_cylinder',
+        100,
+        65,
+        [-0.22, BENCH_TOP_Y, 0.12],
+        { h2o: 3.5, cuso4: 0.008 },
+        5.8,
+        '#1c7ca6',
+        0.44
+      );
+      const spec = makeItem('uv_vis_spec', 'UV-Vis Spectrophotometer', [0.16, BENCH_TOP_Y, 0.14], '#cbd5e1', 'Click to measure A');
+      set((s) => ({
+        vessels: [v],
+        benchItems: [spec],
+        selectedVesselId: v.id,
+        cameraPreset: 'bench_focus',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+      }));
+      return;
+    }
+
+    if (labId === 'ap-calorimetry-hess' || labId === 'ib-sl-neutralization') {
+      const v = makeVessel(
+        'vessel-erlenmeyer-1',
+        '250 mL Erlenmeyer',
+        'erlenmeyer',
+        250,
+        150,
+        [-0.22, BENCH_TOP_Y, 0.14],
+        { h2o: 8.3, hcl: 0.02 },
+        1.7,
+        '#e6eff5',
+        0.24,
+        { stirRpm: 240 }
+      );
+      const cup = makeItem('calorimeter_cup', 'Insulated Calorimeter Cup', [0.14, BENCH_TOP_Y, 0.14], '#e2e8f0', 'Click to measure q');
+      set((s) => ({
+        vessels: [v],
+        benchItems: [cup],
+        selectedVesselId: v.id,
+        cameraPreset: 'bench_focus',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, vesselId: v.id },
+      }));
+      return;
+    }
+
+    if (labId === 'ap-iodine-clock') {
+      const v = makeVessel(
+        'vessel-hood-clock',
+        '250 mL Hood Beaker (Clock)',
+        'beaker',
+        250,
+        160,
+        [0.85, FUME_HOOD_FLOOR_Y, -0.18],
+        { h2o: 8.9, kio3: 0.012, starch: 0.002 },
+        5.2,
+        '#e4ebf0',
+        0.22,
+        { inFumeHood: true, stirRpm: 220 }
+      );
+      set((s) => ({
+        vessels: [v],
+        selectedVesselId: v.id,
+        cameraPreset: 'fume_hood',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+      }));
+      return;
+    }
+
+    if (
+      labId === 'ap-galvanic-nernst' ||
+      labId === 'ib-hl-voltaic-electrolytic' ||
+      labId === 'al-electrode-potentials'
+    ) {
+      const mode = labId === 'ib-hl-voltaic-electrolytic' ? 'electrolytic' : 'galvanic';
+      set((s) => ({
+        vessels: [],
+        benchItems: [],
+        selectedVesselId: null,
+        showElectroSandbox: true,
+        sandbox: { ...s.sandbox, activeTab: 'electro', cellMode: mode },
+        cameraPreset: 'bench_focus',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+      }));
+      return;
+    }
+
+    if (labId === 'ib-sl-molar-volume-h2' || labId === 'al-gas-evolution-rate') {
+      const id = labId === 'ib-sl-molar-volume-h2' ? 'vessel-beaker-precip' : 'vessel-rbf-luminol';
+      const label = labId === 'ib-sl-molar-volume-h2' ? '400 mL Beaker (Mg+HCl)' : '500 mL Round-Bottom (H₂O₂)';
+      const kind: VesselKind = labId === 'ib-sl-molar-volume-h2' ? 'beaker' : 'round_bottom';
+      const contents: Record<string, number> =
+        labId === 'ib-sl-molar-volume-h2'
+          ? { h2o: 10, hcl: 0.04 }
+          : { h2o: 12, h2o2: 0.08 };
+      const v = makeVessel(id, label, kind, labId === 'ib-sl-molar-volume-h2' ? 400 : 500, 180, [-0.24, BENCH_TOP_Y, 0.14], contents, 2.2, '#e6eff5', 0.24);
+      const syringe = makeItem('gas_syringe', 'Gas Syringe (100 mL)', [0.16, BENCH_TOP_Y, 0.14], '#cbd5e1', 'Click to collect gas');
+      set((s) => ({
+        vessels: [v],
+        benchItems: [syringe],
+        selectedVesselId: v.id,
+        cameraPreset: 'bench_focus',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+      }));
+      return;
+    }
+
+    if (labId === 'ib-hl-esterification') {
+      const v = makeVessel(
+        'vessel-rbf-luminol',
+        '500 mL Round-Bottom (Ester)',
+        'round_bottom',
+        500,
+        220,
+        [-0.36, BENCH_TOP_Y, 0.14],
+        { h2o: 4, ethanol: 0.12, acetic_acid: 0.12 },
+        3.2,
+        '#eceae2',
+        0.26,
+        { stirRpm: 240, heatPower: 0.4 }
+      );
+      const rig = makeItem('distillation_rig', 'Reflux Distillation Rig', [0.16, BENCH_TOP_Y, 0.14], '#cbd5e1', 'Click to reflux');
+      set((s) => ({
+        vessels: [v],
+        benchItems: [rig],
+        selectedVesselId: v.id,
+        hotplate: { ...s.hotplate, enabled: true, targetTempK: 338.15, stirRpm: 240, vesselId: v.id },
+        cameraPreset: 'bench_focus',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+      }));
+      return;
+    }
+
+    if (labId === 'al-displacement-enthalpy') {
+      const v = makeVessel(
+        'vessel-beaker-precip',
+        '400 mL Beaker (CuSO₄)',
+        'beaker',
+        400,
+        200,
+        [-0.22, BENCH_TOP_Y, 0.14],
+        { h2o: 11, cuso4: 0.04 },
+        5.5,
+        '#1c7ca6',
+        0.48,
+        { stirRpm: 180 }
+      );
+      const cup = makeItem('calorimeter_cup', 'Insulated Calorimeter Cup', [0.16, BENCH_TOP_Y, 0.14], '#e2e8f0', 'Click to measure q');
+      set((s) => ({
+        vessels: [v],
+        benchItems: [cup],
+        selectedVesselId: v.id,
+        cameraPreset: 'bench_focus',
+        cameraTransitionNonce: s.cameraTransitionNonce + 1,
+        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, vesselId: v.id },
+      }));
+      return;
+    }
+
+    const v = makeVessel('vessel-erlenmeyer-1', '250 mL Erlenmeyer', 'erlenmeyer', 250, 120, [-0.2, BENCH_TOP_Y, 0.14], { h2o: 6.7 }, 7.0, '#e6eff5', 0.24);
+    set({ vessels: [v], selectedVesselId: v.id });
+  },
 
   setSimulationRunning: (simulationRunning) => set({ simulationRunning }),
   setBackendId: (backendId) => set({ backendId }),
@@ -1235,11 +1536,17 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   },
 
   removeVessel: (vesselId) =>
-    set((s) => ({
-      vessels: s.vessels.filter((v) => v.id !== vesselId),
-      selectedVesselId:
-        s.selectedVesselId === vesselId ? null : s.selectedVesselId,
-    })),
+    set((s) => {
+      const nextVessels = s.vessels.filter((v) => v.id !== vesselId);
+      const nextSelected =
+        s.selectedVesselId === vesselId
+          ? (nextVessels[0]?.id ?? null)
+          : s.selectedVesselId;
+      return {
+        vessels: nextVessels,
+        selectedVesselId: nextSelected,
+      };
+    }),
 
   spawnBenchItem: (tool) => {
     const rawModel = (tool.itemModel ?? '').toLowerCase();
@@ -1333,7 +1640,24 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   removeBenchItem: (id) =>
     set((s) => ({
       benchItems: s.benchItems.filter((it) => it.id !== id),
+      selectedBenchItemId:
+        s.selectedBenchItemId === id ? null : s.selectedBenchItemId,
     })),
+
+  clearBenchItems: () =>
+    set({
+      benchItems: [],
+      selectedBenchItemId: null,
+    }),
+
+  deleteSelected: () => {
+    const s = get();
+    if (s.selectedBenchItemId) {
+      s.removeBenchItem(s.selectedBenchItemId);
+    } else if (s.selectedVesselId) {
+      s.removeVessel(s.selectedVesselId);
+    }
+  },
 
   interactBenchItem: (id) => {
     const state = get();
@@ -1517,6 +1841,38 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         lastEvents: [...s.lastEvents.slice(-24), { t: s.simulationTime, vesselId, tag, severity }],
       }));
     };
+
+    // Ensure target vessel exists on the bench even when starting from an empty table
+    const ensureVessel = (id: string) => {
+      const current = get().vessels;
+      if (current.some((v) => v.id === id)) return;
+      const seed = createInitialVessels().find((v) => v.id === id);
+      if (seed) {
+        set((s) => ({ vessels: [...s.vessels, seed] }));
+      }
+    };
+
+    const DEMO_TARGET: Record<PresetDemoId, string> = {
+      titration_swirl: 'vessel-erlenmeyer-1',
+      pbi2_precipitate: 'vessel-beaker-precip',
+      dry_ice_fog: 'vessel-hood-clock',
+      nh3_hcl_smoke: 'vessel-hood-clock',
+      luminol_glow: 'vessel-rbf-luminol',
+      elephant_toothpaste: 'vessel-rbf-luminol',
+      iodine_clock: 'vessel-hood-clock',
+      hot_ice: 'vessel-beaker-precip',
+      over_pressure_shatter: 'vessel-rbf-luminol',
+      prussian_blue: 'vessel-beaker-precip',
+      blood_red_complex: 'vessel-erlenmeyer-1',
+      chromate_dichromate: 'vessel-erlenmeyer-1',
+      blue_bottle: 'vessel-erlenmeyer-1',
+      chemical_chameleon: 'vessel-beaker-precip',
+      copper_ammonia: 'vessel-cylinder-biphasic',
+      liquid_nitrogen_fog: 'vessel-hood-clock',
+      calcium_carbide_gas: 'vessel-beaker-precip',
+      red_cabbage_rainbow: 'vessel-erlenmeyer-1',
+    };
+    ensureVessel(DEMO_TARGET[presetId]);
 
     switch (presetId) {
       case 'titration_swirl': {

@@ -83,6 +83,9 @@ interface BenchItemMeshProps {
 function BenchItemMesh({ item }: BenchItemMeshProps) {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const isSelected = useLabStore(
+    (s) => (s as unknown as { selectedBenchItemId?: string | null }).selectedBenchItemId === item.id
+  );
   const rootRef = useRef<THREE.Group>(null);
   const rotorRef = useRef<THREE.Group>(null);
   const pestleRef = useRef<THREE.Mesh>(null);
@@ -323,6 +326,10 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    const s = useLabStore.getState() as unknown as {
+      selectBenchItem?: (id: string | null) => void;
+    };
+    s.selectBenchItem?.(item.id);
     dragStartRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
     movedRef.current = false;
     DRAG_PLANE.constant = -item.position[1];
@@ -372,8 +379,8 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       case 'petri_dish':
         return (
           <group>
-            <mesh position={[0, 0.006, 0]} material={mats.glass} castShadow>
-              <cylinderGeometry args={[0.048, 0.047, 0.012, 28]} />
+            <mesh position={[0, 0.006, 0]} material={mats.glass}>
+              <cylinderGeometry args={[0.048, 0.047, 0.012, 24]} />
             </mesh>
             <mesh position={[0, 0.004, 0]}>
               <cylinderGeometry args={[0.044, 0.044, 0.005, 28]} />
@@ -395,8 +402,8 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
         return (
           <group>
             {/* Filter flask lower base */}
-            <mesh position={[0, 0.045, 0]} material={mats.glass} castShadow>
-              <cylinderGeometry args={[0.032, 0.054, 0.09, 24]} />
+            <mesh position={[0, 0.045, 0]} material={mats.glass}>
+              <cylinderGeometry args={[0.032, 0.054, 0.09, 20]} />
             </mesh>
             <mesh position={[0.038, 0.068, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.glass}>
               <cylinderGeometry args={[0.0045, 0.0045, 0.024, 10]} />
@@ -451,8 +458,8 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       case 'reagent_bottle':
         return (
           <group>
-            <mesh position={[0, 0.058, 0]} material={mats.glass} castShadow receiveShadow>
-              <cylinderGeometry args={[0.038, 0.038, 0.116, 24]} />
+            <mesh position={[0, 0.058, 0]} material={mats.glass} receiveShadow>
+              <cylinderGeometry args={[0.038, 0.038, 0.116, 20]} />
             </mesh>
             {/* Colored interior solution */}
             <mesh position={[0, 0.046, 0]}>
@@ -529,8 +536,8 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
                       roughness={0.38}
                     />
                   </mesh>
-                  <mesh position={[0, 0.068, 0]} material={mats.glass} castShadow>
-                    <cylinderGeometry args={[0.0095, 0.0095, 0.128, 16]} />
+                  <mesh position={[0, 0.068, 0]} material={mats.glass}>
+                    <cylinderGeometry args={[0.0095, 0.0095, 0.128, 12]} />
                   </mesh>
                   <mesh position={[0, 0.132, 0]} rotation={[Math.PI / 2, 0, 0]} material={mats.glass}>
                     <torusGeometry args={[0.01, 0.0014, 6, 16]} />
@@ -553,8 +560,8 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
             </mesh>
             {/* Outer Liebig water jacket (tilted) */}
             <group position={[0.018, 0.15, 0]} rotation={[0, 0, 0.52]}>
-              <mesh material={mats.glass} castShadow>
-                <cylinderGeometry args={[0.018, 0.018, 0.19, 18]} />
+              <mesh material={mats.glass}>
+                <cylinderGeometry args={[0.018, 0.018, 0.19, 14]} />
               </mesh>
               {/* Inner vapor tube */}
               <mesh material={mats.glass}>
@@ -869,33 +876,33 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
               <cylinderGeometry args={[0.006, 0.006, 0.31, 12]} />
             </mesh>
             {/* Boiling flask */}
-            <mesh position={[-0.06, 0.056, 0.01]} material={mats.glass} castShadow>
-              <sphereGeometry args={[0.04, 20, 16]} />
+            <mesh position={[-0.06, 0.056, 0.01]} material={mats.glass}>
+              <sphereGeometry args={[0.04, 16, 12]} />
             </mesh>
             <mesh position={[-0.06, 0.044, 0.01]}>
-              <sphereGeometry args={[0.032, 16, 12]} />
+              <sphereGeometry args={[0.032, 14, 10]} />
               <meshStandardMaterial color={item.colorHex || '#c9a66b'} transparent opacity={0.62} roughness={0.38} />
             </mesh>
             {/* Vertical Vigreux column */}
-            <mesh position={[-0.06, 0.165, 0.01]} material={mats.glass} castShadow>
-              <cylinderGeometry args={[0.012, 0.012, 0.15, 16]} />
+            <mesh position={[-0.06, 0.165, 0.01]} material={mats.glass}>
+              <cylinderGeometry args={[0.012, 0.012, 0.15, 14]} />
             </mesh>
             {/* Distillation head bend */}
             <mesh position={[-0.04, 0.24, 0.01]} rotation={[0, 0, -0.65]} material={mats.glass}>
-              <cylinderGeometry args={[0.008, 0.008, 0.05, 12]} />
+              <cylinderGeometry args={[0.008, 0.008, 0.05, 10]} />
             </mesh>
             {/* Slanted Liebig condenser */}
             <group position={[0.02, 0.185, 0.01]} rotation={[0, 0, 0.85]}>
-              <mesh material={mats.glass} castShadow>
-                <cylinderGeometry args={[0.015, 0.015, 0.15, 16]} />
+              <mesh material={mats.glass}>
+                <cylinderGeometry args={[0.015, 0.015, 0.15, 14]} />
               </mesh>
               <mesh material={mats.glass}>
-                <cylinderGeometry args={[0.0055, 0.0055, 0.19, 12]} />
+                <cylinderGeometry args={[0.0055, 0.0055, 0.19, 10]} />
               </mesh>
             </group>
             {/* Receiving flask */}
-            <mesh position={[0.088, 0.052, 0.01]} material={mats.glass} castShadow>
-              <cylinderGeometry args={[0.014, 0.036, 0.072, 20]} />
+            <mesh position={[0.088, 0.052, 0.01]} material={mats.glass}>
+              <cylinderGeometry args={[0.014, 0.036, 0.072, 16]} />
             </mesh>
           </group>
         );
@@ -904,20 +911,20 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
         return (
           <group>
             {/* Wide stabilizing base bulb */}
-            <mesh position={[0, 0.034, 0]} material={mats.glass} castShadow receiveShadow>
-              <cylinderGeometry args={[0.046, 0.058, 0.068, 24]} />
+            <mesh position={[0, 0.034, 0]} material={mats.glass} receiveShadow>
+              <cylinderGeometry args={[0.046, 0.058, 0.068, 20]} />
             </mesh>
             {/* Acid inside base */}
             <mesh position={[0, 0.026, 0]}>
-              <cylinderGeometry args={[0.042, 0.052, 0.042, 22]} />
+              <cylinderGeometry args={[0.042, 0.052, 0.042, 18]} />
               <meshStandardMaterial color="#b4cbd8" transparent opacity={0.48} roughness={0.35} />
             </mesh>
             {/* Middle reaction globe with Zn/marble pellets */}
-            <mesh position={[0, 0.112, 0]} material={mats.glass} castShadow>
-              <sphereGeometry args={[0.05, 22, 18]} />
+            <mesh position={[0, 0.112, 0]} material={mats.glass}>
+              <sphereGeometry args={[0.05, 18, 14]} />
             </mesh>
             <mesh position={[0, 0.098, 0]} material={mats.ceramicDark}>
-              <sphereGeometry args={[0.028, 12, 10]} />
+              <sphereGeometry args={[0.028, 10, 8]} />
             </mesh>
             {/* Side glass gas outlet stopcock */}
             <mesh position={[0.064, 0.112, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.glass}>
@@ -927,8 +934,8 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
               <boxGeometry args={[0.008, 0.028, 0.008]} />
             </mesh>
             {/* Upper thistle reservoir globe */}
-            <mesh position={[0, 0.205, 0]} material={mats.glass} castShadow>
-              <sphereGeometry args={[0.044, 22, 18]} />
+            <mesh position={[0, 0.205, 0]} material={mats.glass}>
+              <sphereGeometry args={[0.044, 18, 14]} />
             </mesh>
             <mesh position={[0, 0.256, 0]} material={mats.rubber}>
               <cylinderGeometry args={[0.015, 0.013, 0.018, 16]} />
@@ -974,6 +981,11 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       position={item.position}
       rotation={item.rotation}
       onPointerDown={handlePointerDown}
+      onContextMenu={(e) => {
+        e.stopPropagation();
+        e.nativeEvent.preventDefault();
+        useLabStore.getState().removeBenchItem(item.id);
+      }}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
@@ -981,10 +993,37 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       onPointerOut={() => setHovered(false)}
     >
       {renderModel()}
-      {hovered && (
+      {(hovered || isSelected) && (
         <Html position={[0, 0.175, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="whitespace-nowrap rounded border border-slate-600/40 bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-medium text-slate-200 backdrop-blur-sm">
-            {item.name}
+          <div className="flex items-center gap-1 whitespace-nowrap rounded border border-slate-500/50 bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium text-slate-200 shadow-md backdrop-blur-sm">
+            <span>{item.name}</span>
+            <button
+              type="button"
+              title="Use / Interact"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                pulseRef.current = 1.0;
+                useLabStore.getState().interactBenchItem(item.id);
+              }}
+              className="ml-0.5 rounded bg-cyan-500/25 px-1 text-[9px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/45"
+            >
+              Use
+            </button>
+            <button
+              type="button"
+              title="Delete item (Del / Right-click)"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                useLabStore.getState().removeBenchItem(item.id);
+              }}
+              className="rounded px-1 text-[9px] font-bold leading-none text-rose-300 transition-colors hover:bg-rose-500/35 hover:text-rose-100"
+            >
+              ✕
+            </button>
           </div>
         </Html>
       )}

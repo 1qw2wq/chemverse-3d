@@ -72,6 +72,13 @@ export function extractChannelValue(p: TelemetryPoint, key: string): number {
 
 const MAX_POINTS = 1200; // 120 seconds at 10 Hz
 const MIN_INTERVAL_SEC = 0.1; // 10 Hz throttle
+const UI_PUBLISH_INTERVAL_MS = 650; // ~1.5 Hz UI publish when TelemetryDock is open
+
+// Non-reactive internal ring buffer (zero React re-renders while TelemetryDock is closed/minimized)
+let rawPoints: TelemetryPoint[] = [];
+let rawLastSampleTime = -1;
+let lastUiPublishMs = 0;
+let uiSubscribed = false;
 
 export interface TelemetryStoreState {
   points: TelemetryPoint[];
@@ -85,6 +92,9 @@ export interface TelemetryStoreState {
     circuit?: { voltageV: number; currentMa: number; powerMw: number },
     extra?: ExtraVesselMetrics
   ) => void;
+  flushPoints: () => void;
+  getPoints: () => TelemetryPoint[];
+  setUiSubscribed: (subscribed: boolean) => void;
   setLogging: (logging: boolean) => void;
   clearTelemetry: () => void;
   exportCsv: () => string;
@@ -175,8 +185,8 @@ export const useTelemetryStore = create<TelemetryStoreState>((set, get) => ({
     const state = get();
     if (!state.isLogging || !vessel) return;
     if (
-      state.lastSampleTime >= 0 &&
-      simTime - state.lastSampleTime < MIN_INTERVAL_SEC
+      rawLastSampleTime >= 0 &&
+      simTime - rawLastSampleTime < MIN_INTERVAL_SEC
     ) {
       return;
     }
@@ -208,24 +218,51 @@ export const useTelemetryStore = create<TelemetryStoreState>((set, get) => ({
       speciesConcM: metrics.speciesConcM,
     };
 
-    set((s) => {
-      const next =
-        s.points.length >= MAX_POINTS
-          ? [...s.points.slice(s.points.length - MAX_POINTS + 1), point]
-          : [...s.points, point];
-      return {
-        points: next,
+    rawPoints.push(point);
+    if (rawPoints.length > MAX_POINTS) {
+      rawPoints = rawPoints.slice(rawPoints.length - MAX_POINTS);
+    }
+    rawLastSampleTime = simTime;
+
+    // Publish to React only for initial few samples (tests/bootstrap) or <=1.5 Hz while TelemetryDock is open
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (rawPoints.length <= 5 || (uiSubscribed && now - lastUiPublishMs >= UI_PUBLISH_INTERVAL_MS)) {
+      lastUiPublishMs = now;
+      set({
+        points: rawPoints.slice(),
         lastSampleTime: simTime,
-      };
+      });
+    }
+  },
+
+  flushPoints: () => {
+    lastUiPublishMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    set({
+      points: rawPoints.slice(),
+      lastSampleTime: rawLastSampleTime,
     });
+  },
+
+  getPoints: () => rawPoints.slice(),
+
+  setUiSubscribed: (subscribed) => {
+    uiSubscribed = subscribed;
+    if (subscribed) {
+      get().flushPoints();
+    }
   },
 
   setLogging: (isLogging) => set({ isLogging }),
 
-  clearTelemetry: () => set({ points: [], lastSampleTime: -1 }),
+  clearTelemetry: () => {
+    rawPoints = [];
+    rawLastSampleTime = -1;
+    lastUiPublishMs = 0;
+    set({ points: [], lastSampleTime: -1 });
+  },
 
   exportCsv: () => {
-    const pts = get().points;
+    const pts = rawPoints;
     const header =
       'time_s,vessel_id,temp_C,pressure_kPa,pH,volume_mL,rate_mol_L_s,base_mL,absorbance_AU,gas_mL,conductivity_mS_cm,voltage_V,current_mA,power_mW';
     const rows = pts.map((p) =>
@@ -302,7 +339,7 @@ export const useTelemetryStore = create<TelemetryStoreState>((set, get) => ({
 
   getAvailableSpeciesKeys: () => {
     const setKeys = new Set<string>();
-    const pts = get().points;
+    const pts = rawPoints;
     for (let i = Math.max(0, pts.length - 40); i < pts.length; i++) {
       const p = pts[i];
       if (!p) continue;

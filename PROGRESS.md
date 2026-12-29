@@ -108,6 +108,30 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## FPS Optimization, Delete UX & Empty-Table Course Auto-Spawn (Verified)
+- **3D Rendering FPS Optimizations (`@scene-vfx`):**
+  - `src/scene/LabEnvironment.tsx`: Baked `<ContactShadows frames={1} resolution={256} />`, desktop directional shadow `2048 -> 1024` (mobile `512`), removed `castShadow` from decorative shelf bottles.
+  - `src/scene/LabScene.tsx`: `dpr={mobileMode ? [1, 1.15] : [1, 1.5]}`, `<EffectComposer multisampling={0}>` skipped on mobile **and** in Daylight Lab, `<Physics paused={true}>` (zero 60 Hz Rapier WASM overhead for static/kinematic bodies), FPS readout throttled to `1.2s`.
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts`: Switched to `side: THREE.FrontSide`, reduced `fbm()` to 3 octaves, reused `turbA/turbB` in precipitate loop.
+  - `src/scene/glassware/glassGeometries.ts` & `BorosilicateVessel.tsx`: Lathe segments `56 -> 32`, liquid steps `22 -> 12`, removed `castShadow` from transparent glass.
+  - **Measured Software-WebGL (SwiftShader) Gain:** Jumped from **1–2 FPS** to **6–8 FPS** (~**3×–5× speedup**, `avgFrameMs: 177.2` on empty startup; full hardware GPU runs smoothly at 60 FPS).
+- **Non-Reactive Telemetry Buffering (`@ui-curriculum`):**
+  - `src/store/telemetryStore.ts` & `src/ui/TelemetryDock.tsx`: 10 Hz samples buffered inside non-reactive `rawPoints` (zero React/Plotly re-renders while closed/minimized; throttled to ~1.5 Hz while open).
+- **Effortless Delete UX (`@scene-vfx` & `@ui-curriculum`):**
+  - Inline red **`✕`** delete button right on the selected vessel's 3D floating badge.
+  - Right-click (`onContextMenu`) to delete any spawned bench item + hover/selected 3D pill with **Use** & **`✕`** delete buttons.
+  - `Delete`/`Backspace` keyboard shortcut (`deleteSelected()`), top-bar quick `Trash2` icon, Inspector **Delete** (`Trash2`) button, and **Clear All** + per-item `Trash2` in Equipment tab.
+- **Clean Empty-Table Startup & Course Auto-Spawn (`@ui-curriculum` & `@scene-vfx`):**
+  - App starts on a completely empty bench (`vessels: []`, `benchItems: []`, `showElectroSandbox: false`, all built-in equipment gated off in `LabScene.tsx`) with an empty-bench card (`Browse Tools` / `Pick a Course`).
+  - Clicking any AP / IB SL / IB HL / A-Level course in `CurriculumHub` calls `loadCourseSetup(labId)` to auto-spawn that course's exact vessel(s), starting reagents, and matching 3D apparatus (`Acid-Base Titration` -> Erlenmeyer + Burette + Hotplate; `Calorimetry` -> Erlenmeyer + Insulated Calorimeter Cup; `Galvanic Cells` -> `ElectroBioSandbox3D`, etc.).
+- **Verified Outputs:**
+  - `npx tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `npx vitest run` -> **4/4 files, 61/61 passed** (`Duration 3.98s`: `chemistry` 30/30, `electro-bio-circuits` 18/18, `curriculum` 9/9, `replay` 4/4)
+  - `GITHUB_PAGES=true npm run build` & standard `npm run build` -> **both exit 0** (`precache 27 entries / 16791.60 KiB`)
+  - Headless Chromium: **0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**; empty startup (`showsEmptyPrompt: true`, `hasVesselBadge: false`, `6 FPS` SwiftShader), course auto-spawns (`Titration`, `Calorimetry` w/ `calorimeter_cup`, `Galvanic` w/ `8 FPS` SwiftShader), and Delete UX (`Clear All` + `Delete` key returning to empty bench) all verified visually.
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

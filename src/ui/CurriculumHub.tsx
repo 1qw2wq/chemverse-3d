@@ -50,6 +50,7 @@ export function CurriculumHub() {
   const studentNotes = useCurriculumStore((s) => s.studentNotes);
   const setSelectedBoard = useCurriculumStore((s) => s.setSelectedBoard);
   const setActiveLabId = useCurriculumStore((s) => s.setActiveLabId);
+  const loadCourseSetup = useLabStore((s) => s.loadCourseSetup);
   const evaluateActiveLab = useCurriculumStore((s) => s.evaluateActiveLab);
   const setObservedValue = useCurriculumStore((s) => s.setObservedValue);
   const setStudentNote = useCurriculumStore((s) => s.setStudentNote);
@@ -178,7 +179,10 @@ export function CurriculumHub() {
         {boardLabs.map((lab) => (
           <button
             key={lab.id}
-            onClick={() => setActiveLabId(lab.id)}
+            onClick={() => {
+              setActiveLabId(lab.id);
+              loadCourseSetup(lab.id);
+            }}
             className={cn(
               'flex items-center justify-between rounded-lg px-2.5 py-1 text-left text-[11px] cursor-pointer',
               activeLabId === lab.id
@@ -210,18 +214,28 @@ export function CurriculumHub() {
           {/* Interactive Micro-Animation + Balanced Equation + Key Equations + Exam Pitfalls */}
           <CurriculumMicroAnimation lab={activeLab} />
 
-          {/* 1-Click Plot Exam Graphs */}
-          {activeLab.recommendedPlots && activeLab.recommendedPlots.length > 0 && (
+          {/* 1-Click Load Course Setup on Bench + Plot Exam Graphs */}
+          <div className="flex gap-1.5">
             <Button
               size="sm"
-              variant="outline"
-              className="w-full text-[11px] border-cyan-400/50 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/25"
-              onClick={handlePlotExamGraphs}
+              variant="default"
+              className="flex-1 text-[10px]"
+              onClick={() => loadCourseSetup(activeLab.id)}
             >
-              <LineChart className="h-3.5 w-3.5" />
-              Plot Exam Graphs ({activeLab.recommendedPlots.length})
+              Load on Bench
             </Button>
-          )}
+            {activeLab.recommendedPlots && activeLab.recommendedPlots.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-1 text-[10px] border-cyan-400/50 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/25"
+                onClick={handlePlotExamGraphs}
+              >
+                <LineChart className="h-3.5 w-3.5" />
+                Exam Plots ({activeLab.recommendedPlots.length})
+              </Button>
+            )}
+          </div>
 
           {/* Checklist */}
           <div className="space-y-1.5">

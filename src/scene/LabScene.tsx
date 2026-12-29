@@ -149,7 +149,7 @@ function SimulationTicker() {
 
     frameAccum.current += 1;
     timeAccum.current += delta;
-    if (timeAccum.current >= 0.75) {
+    if (timeAccum.current >= 1.2) {
       const fps = Math.round(frameAccum.current / timeAccum.current);
       store.setFpsEstimate(fps);
       frameAccum.current = 0;
@@ -188,14 +188,68 @@ function VesselGroup() {
 }
 
 function EquipmentGroup() {
+  const showHotplate = useLabStore((s) => {
+    const ext = s as unknown as {
+      hotplate?: { enabled?: boolean; position?: [number, number, number] };
+      equipment?: { hotplateOn?: boolean };
+    };
+    if (ext.hotplate?.enabled || ext.equipment?.hotplateOn) return true;
+    const hpX = ext.hotplate?.position?.[0] ?? -0.36;
+    const hpZ = ext.hotplate?.position?.[2] ?? 0.14;
+    return s.vessels.some(
+      (v) =>
+        (v.heatPower > 0.05 || v.stirRpm > 0) &&
+        Math.hypot(v.position[0] - hpX, v.position[2] - hpZ) < 0.16
+    );
+  });
+  const showBurette = useLabStore((s) => {
+    const ext = s as unknown as {
+      burette?: { dropping?: boolean; stopcockOpen?: number; targetVesselId?: string | null };
+      equipment?: { buretteOpen?: boolean };
+    };
+    return Boolean(
+      ext.burette?.dropping ||
+        (ext.burette?.stopcockOpen ?? 0) > 0 ||
+        (ext.burette?.targetVesselId ?? null) !== null ||
+        ext.equipment?.buretteOpen
+    );
+  });
+  const showBurner = useLabStore((s) => {
+    const ext = s as unknown as {
+      burner?: { enabled?: boolean };
+      equipment?: { burnerOn?: boolean };
+    };
+    return Boolean(ext.burner?.enabled || ext.equipment?.burnerOn);
+  });
+  const showSmokeGen = useLabStore((s) => {
+    const ext = s as unknown as {
+      smokeGenerator?: { enabled?: boolean };
+      equipment?: { smokeGeneratorOn?: boolean };
+    };
+    return Boolean(ext.smokeGenerator?.enabled || ext.equipment?.smokeGeneratorOn);
+  });
+  const showLaser = useLabStore((s) => {
+    const ext = s as unknown as {
+      laserPointer?: { enabled?: boolean };
+      equipment?: { laserOn?: boolean };
+    };
+    return Boolean(ext.laserPointer?.enabled || ext.equipment?.laserOn);
+  });
+  const showBalance = useLabStore((s) => {
+    const ext = s as unknown as {
+      balance?: { enabled?: boolean };
+    };
+    return Boolean(ext.balance?.enabled);
+  });
+
   return (
     <group>
-      <MagneticHotplate3D />
-      <BuretteStand3D />
-      <BunsenBurner3D />
-      <SmokeGenerator3D />
-      <LaserPointer3D />
-      <AnalyticalBalance3D />
+      {showHotplate && <MagneticHotplate3D />}
+      {showBurette && <BuretteStand3D />}
+      {showBurner && <BunsenBurner3D />}
+      {showSmokeGen && <SmokeGenerator3D />}
+      {showLaser && <LaserPointer3D />}
+      {showBalance && <AnalyticalBalance3D />}
       <AttachableProbes3D />
       <SpawnableItems3D />
     </group>
@@ -362,7 +416,7 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
       <div className="relative h-full w-full">
         <Canvas
           shadows={!mobileMode ? true : 'percentage'}
-          dpr={mobileMode ? [1, 1.25] : [1, 2]}
+          dpr={mobileMode ? [1, 1.15] : [1, 1.5]}
           camera={{
             position: CAMERA_PRESETS.overview.position,
             fov: 38,
@@ -389,7 +443,7 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
         >
           <Suspense fallback={null}>
             <LabEnvironment lightingMode={lightingMode} showGrid={showGrid} mobileMode={mobileMode} />
-            <Physics gravity={[0, -9.81, 0]} paused={false}>
+            <Physics gravity={[0, -9.81, 0]} paused={true}>
               <LabBenchColliders />
               {!showSandbox && <VesselGroup />}
               {!showSandbox && <EquipmentGroup />}
@@ -398,8 +452,8 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
             {!showSandbox && <VfxGroup />}
             <SimulationTicker />
             <CameraRig mobileMode={mobileMode} />
-            {!mobileMode && (
-              <EffectComposer multisampling={4}>
+            {!mobileMode && lightingMode !== 'daylight' && (
+              <EffectComposer multisampling={0}>
                 <Bloom
                   mipmapBlur
                   luminanceThreshold={bloomThreshold}
@@ -409,7 +463,7 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
                 <Vignette
                   eskil={false}
                   offset={0.28}
-                  darkness={lightingMode === 'daylight' ? 0.16 : 0.42}
+                  darkness={0.42}
                 />
               </EffectComposer>
             )}

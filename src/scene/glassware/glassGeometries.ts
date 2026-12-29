@@ -27,7 +27,7 @@ export interface VesselGeometrySpec {
 function buildHollowLathe(
   outerPoints: Array<[number, number]>,
   wall: number,
-  segments = 56
+  segments = 32
 ): THREE.LatheGeometry {
   const pts: THREE.Vector2[] = [];
   pts.push(new THREE.Vector2(0.0005, 0));
@@ -57,11 +57,11 @@ function buildHollowLathe(
 export function buildLiquidGeometry(
   spec: VesselGeometrySpec,
   fillFraction: number,
-  segments = 56
+  segments = 32
 ): THREE.LatheGeometry {
   const f = THREE.MathUtils.clamp(fillFraction, 0.04, 0.98);
   const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, f);
-  const steps = 22;
+  const steps = 12;
   const pts: THREE.Vector2[] = [];
 
   pts.push(new THREE.Vector2(0.0005, spec.liquidBaseY));

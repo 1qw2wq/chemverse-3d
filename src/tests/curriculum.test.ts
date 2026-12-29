@@ -15,9 +15,29 @@ import {
 
 describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
   beforeEach(() => {
-    useLabStore.getState().resetBench();
+    useLabStore.getState().loadShowcaseBench();
     useReplayStore.getState().clearReplay();
     useTelemetryStore.getState().clearTelemetry();
+  });
+
+  it('starts empty on resetBench and auto-spawns exact setup on loadCourseSetup', () => {
+    useLabStore.getState().resetBench();
+    expect(useLabStore.getState().vessels.length).toBe(0);
+    expect(useLabStore.getState().benchItems.length).toBe(0);
+    expect(useLabStore.getState().selectedVesselId).toBeNull();
+    expect(useLabStore.getState().hotplate.enabled).toBe(false);
+    expect(useLabStore.getState().burner.enabled).toBe(false);
+    expect(useLabStore.getState().burette.targetVesselId).toBeNull();
+
+    useLabStore.getState().loadCourseSetup('ap-titration');
+    expect(useLabStore.getState().vessels.some((v) => v.id === 'vessel-erlenmeyer-1')).toBe(true);
+    expect(useLabStore.getState().burette.targetVesselId).toBe('vessel-erlenmeyer-1');
+    expect(useLabStore.getState().hotplate.enabled).toBe(true);
+
+    useLabStore.getState().loadCourseSetup('ap-galvanic-nernst');
+    expect(useLabStore.getState().vessels.length).toBe(0);
+    expect(useLabStore.getState().showElectroSandbox).toBe(true);
+    expect(useLabStore.getState().sandbox.activeTab).toBe('electro');
   });
 
   it('contains all 13 guided practicals across AP (5), IB SL/HL (4), and A-Level (4)', () => {

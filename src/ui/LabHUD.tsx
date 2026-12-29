@@ -25,6 +25,7 @@ import {
   Sun,
   Thermometer,
   Timer,
+  Trash2,
   Video,
   Waves,
   Zap,
@@ -78,6 +79,7 @@ export function LabHUD() {
   const showGrid = useLabStore((s) => s.showGrid);
   const fpsEstimate = useLabStore((s) => s.fpsEstimate);
   const selectedVesselId = useLabStore((s) => s.selectedVesselId);
+  const selectedBenchItemId = useLabStore((s) => s.selectedBenchItemId);
   const vessels = useLabStore((s) => s.vessels);
   const inventoryOpen = useLabStore((s) => s.inventoryOpen);
   const telemetryOpen = useLabStore((s) => s.telemetryOpen);
@@ -114,6 +116,9 @@ export function LabHUD() {
   const dispenseBuretteDrop = useLabStore((s) => s.dispenseBuretteDrop);
   const interactBenchItem = useLabStore((s) => s.interactBenchItem);
   const removeBenchItem = useLabStore((s) => s.removeBenchItem);
+  const clearBenchItems = useLabStore((s) => s.clearBenchItems);
+  const removeVessel = useLabStore((s) => s.removeVessel);
+  const deleteSelected = useLabStore((s) => s.deleteSelected);
   const setMobileMode = useLabStore((s) => s.setMobileMode);
   const setZenMinimized = useLabStore((s) => s.setZenMinimized);
 
@@ -121,13 +126,16 @@ export function LabHUD() {
   const [inspectorTab, setInspectorTab] = useState<'vessel' | 'equipment' | 'sandbox'>('vessel');
   const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
 
-  // 'H' keyboard shortcut toggles Minimize All / Zen Mode
+  // 'H' toggles Minimize All / Zen Mode; 'Delete'/'Backspace' deletes selected item or vessel
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'h' || e.key === 'H') {
         setZenMinimized(!useLabStore.getState().zenMinimized);
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        useLabStore.getState().deleteSelected();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -287,10 +295,38 @@ export function LabHUD() {
                   Luminol
                 </Button>
               </div>
-              <Button size="sm" variant="ghost" className="w-full text-[10px] text-slate-400" onClick={() => clearPlumes(selectedVessel.id)}>
-                Clear Plumes
-              </Button>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="ghost" className="flex-1 text-[10px] text-slate-400" onClick={() => clearPlumes(selectedVessel.id)}>
+                  Clear Plumes
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="text-[10px] px-2.5"
+                  title="Delete Vessel (Del)"
+                  aria-label="Delete Vessel"
+                  onClick={() => removeVessel(selectedVessel.id)}
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Delete
+                </Button>
+              </div>
             </>
+          ) : vessels.length === 0 && benchItems.length === 0 && !showElectroSandbox ? (
+            <div className="rounded-xl border border-dashed border-slate-700/80 bg-slate-950/60 p-3 text-center space-y-2.5">
+              <p className="text-[11px] font-semibold text-slate-200">Bench is empty</p>
+              <p className="text-[10px] leading-relaxed text-slate-400">
+                Spawn glassware from Tools, try a Demo, or click a Course in AP / IB / A-Level to auto-setup the bench.
+              </p>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="outline" className="flex-1 text-[10px]" onClick={() => setInventoryOpen(true)}>
+                  Browse Tools
+                </Button>
+                <Button size="sm" variant="uv" className="flex-1 text-[10px]" onClick={() => setCurriculumOpen(true)}>
+                  Pick a Course
+                </Button>
+              </div>
+            </div>
           ) : (
             <p className="text-center text-[11px] text-slate-400">Select a vessel on the bench.</p>
           )}
@@ -344,16 +380,42 @@ export function LabHUD() {
 
           {benchItems.length > 0 && (
             <div className="space-y-1.5 border-t border-slate-700/45 pt-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Spawned Bench Items ({benchItems.length})
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Spawned Bench Items ({benchItems.length})
+                </span>
+                <button
+                  onClick={clearBenchItems}
+                  className="rounded px-1.5 py-0.5 text-[9px] font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                  title="Clear all spawned bench items"
+                >
+                  Clear All
+                </button>
               </div>
               {benchItems.map((it) => (
-                <div key={it.id} className="rounded-lg border border-slate-700/50 bg-slate-900/70 p-2">
+                <div
+                  key={it.id}
+                  className={cn(
+                    'rounded-lg border p-2',
+                    selectedBenchItemId === it.id
+                      ? 'border-cyan-400/60 bg-cyan-500/10'
+                      : 'border-slate-700/50 bg-slate-900/70'
+                  )}
+                >
                   <div className="flex items-center justify-between gap-1">
                     <span className="truncate font-semibold text-white text-[10px]">{it.name}</span>
                     <div className="flex shrink-0 items-center gap-1">
                       <Button size="sm" variant="outline" className="h-5 px-1.5 text-[9px]" onClick={() => interactBenchItem(it.id)}>Use</Button>
-                      <button className="rounded px-1 text-[9px] text-rose-300 hover:bg-rose-500/20 cursor-pointer" title="Remove item" onClick={() => removeBenchItem(it.id)}>✕</button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-5 w-5 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200"
+                        title={`Delete ${it.name}`}
+                        aria-label={`Delete ${it.name}`}
+                        onClick={() => removeBenchItem(it.id)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
                     </div>
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[9px] text-slate-400">
@@ -616,6 +678,17 @@ export function LabHUD() {
             <Activity className="h-3.5 w-3.5" />
             <span>{fpsEstimate} FPS</span>
           </div>
+          {(selectedVesselId || selectedBenchItemId) && (
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Delete selected item/vessel (Del)"
+              aria-label="Delete selected item or vessel"
+              onClick={deleteSelected}
+            >
+              <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+            </Button>
+          )}
           <Button variant="ghost" size="icon" title="Switch to Mobile Mode" aria-label="Switch to Mobile Mode" onClick={() => setMobileMode(true)}>
             <Smartphone className="h-3.5 w-3.5 text-cyan-300" />
           </Button>
