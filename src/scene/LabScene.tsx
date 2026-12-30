@@ -27,8 +27,10 @@ import { LaserPointer3D } from './equipment/LaserPointer3D';
 import { AnalyticalBalance3D } from './equipment/AnalyticalBalance3D';
 import { AttachableProbes3D } from './equipment/AttachableProbes3D';
 import { SpawnableItems3D } from './equipment/SpawnableItems3D';
+import { ReagentDispenser3D } from './equipment/ReagentDispenser3D';
 import { VolumetricSmokeSystem } from './vfx/VolumetricSmokeSystem';
 import { BubblesSystem } from './vfx/BubblesSystem';
+import { SolidsInSolution3D } from './vfx/SolidsInSolution3D';
 import { CrystalGrowth3D } from './vfx/CrystalGrowth3D';
 import { FoamEruption3D } from './vfx/FoamEruption3D';
 import { SparksAndFlameSpectra } from './vfx/SparksAndFlameSpectra';
@@ -204,13 +206,22 @@ function EquipmentGroup() {
   });
   const showBurette = useLabStore((s) => {
     const ext = s as unknown as {
-      burette?: { dropping?: boolean; stopcockOpen?: number; targetVesselId?: string | null };
+      burette?: {
+        visible?: boolean;
+        dropping?: boolean;
+        stopcockOpen?: number;
+        targetVesselId?: string | null;
+        mountedOnStand?: boolean;
+      };
+      standMountedVesselId?: string | null;
       equipment?: { buretteOpen?: boolean };
     };
     return Boolean(
-      ext.burette?.dropping ||
+      ext.burette?.visible ||
+        ext.burette?.dropping ||
         (ext.burette?.stopcockOpen ?? 0) > 0 ||
         (ext.burette?.targetVesselId ?? null) !== null ||
+        (ext.standMountedVesselId ?? null) !== null ||
         ext.equipment?.buretteOpen
     );
   });
@@ -252,6 +263,7 @@ function EquipmentGroup() {
       {showBalance && <AnalyticalBalance3D />}
       <AttachableProbes3D />
       <SpawnableItems3D />
+      <ReagentDispenser3D />
     </group>
   );
 }
@@ -261,6 +273,7 @@ function VfxGroup() {
     <group>
       <VolumetricSmokeSystem />
       <BubblesSystem />
+      <SolidsInSolution3D />
       <CrystalGrowth3D />
       <FoamEruption3D />
       <SparksAndFlameSpectra />

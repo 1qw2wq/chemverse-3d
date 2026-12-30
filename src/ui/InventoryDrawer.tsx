@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Beaker,
   Droplets,
   FlaskConical,
-  Maximize2,
   Minus,
+  Maximize2,
   Plus,
   Search,
   Sparkles,
-  Wrench,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { GHSHazard, Reagent, VesselKind } from '@/engine/types';
 import { useLabStore, type PresetDemoId } from '@/store/labStore';
+import { ReagentThumbnail, ToolThumbnail } from './CatalogThumbnail';
 import { cn } from '@/lib/utils';
 
 interface ToolCatalogItem {
@@ -116,12 +115,15 @@ export function InventoryDrawer() {
   const selectedVesselId = useLabStore((s) => s.selectedVesselId);
   const vessels = useLabStore((s) => s.vessels);
   const addReagent = useLabStore((s) => s.addReagent);
+  const stageReagentBottle = useLabStore((s) => s.stageReagentBottle);
+  const fillBurette = useLabStore((s) => s.fillBurette);
   const spawnVessel = useLabStore((s) => s.spawnVessel);
   const spawnBenchItem = useLabStore((s) => s.spawnBenchItem);
   const triggerPresetDemo = useLabStore((s) => s.triggerPresetDemo);
   const setMolecularModalOpen = useLabStore((s) => s.setMolecularModalOpen);
 
   const [tab, setTab] = useState<'reagents' | 'tools' | 'demos'>('reagents');
+  const [reagentTarget, setReagentTarget] = useState<'vessel' | 'burette'>('vessel');
   const [reagentCat, setReagentCat] = useState('all');
   const [toolCat, setToolCat] = useState('all');
   const [query, setQuery] = useState('');
@@ -340,14 +342,32 @@ export function InventoryDrawer() {
           </div>
 
           {tab === 'reagents' && (
-            <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
-              <span>
-                Target:{' '}
-                {targetVessel
-                  ? targetVessel.label.replace(/^\d+\s*mL\s*/i, '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0]
-                  : 'none'}
-              </span>
-              <div className="flex items-center gap-1">
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex items-center gap-1 rounded-lg bg-slate-900/90 p-0.5 border border-slate-700/70">
+                <button
+                  onClick={() => setReagentTarget('vessel')}
+                  className={cn(
+                    'flex-1 rounded-md py-1 text-[9.5px] font-medium cursor-pointer',
+                    reagentTarget === 'vessel'
+                      ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/40'
+                      : 'text-slate-400 hover:text-white'
+                  )}
+                >
+                  Vessel: {targetVessel ? targetVessel.label.replace(/^\d+\s*mL\s*/i, '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] : 'None'}
+                </button>
+                <button
+                  onClick={() => setReagentTarget('burette')}
+                  className={cn(
+                    'flex-1 rounded-md py-1 text-[9.5px] font-medium cursor-pointer',
+                    reagentTarget === 'burette'
+                      ? 'bg-violet-500/25 text-violet-100 ring-1 ring-violet-400/40'
+                      : 'text-slate-400 hover:text-white'
+                  )}
+                >
+                  Long Tube (Burette)
+                </button>
+              </div>
+              <div className="flex items-center justify-end gap-1">
                 {DOSE_PRESETS.map((d) => (
                   <button
                     key={d.id}
@@ -376,21 +396,18 @@ export function InventoryDrawer() {
               key={r.id}
               className="rounded-xl border border-slate-700/50 bg-slate-900/60 p-2 transition hover:border-cyan-500/40"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/30"
-                      style={{ backgroundColor: r.colorHex }}
-                    />
-                    <span className="truncate text-[11px] font-semibold text-white">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ReagentThumbnail reagent={r} />
+                  <div className="min-w-0">
+                    <div className="truncate text-[11px] font-semibold text-white">
                       {r.name}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
-                    <span className="font-mono text-cyan-300">{r.formula}</span>
-                    <span>&bull;</span>
-                    <span className="capitalize">{r.category.replace('_', ' ')}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <span className="font-mono text-cyan-300">{r.formula}</span>
+                      <span>&bull;</span>
+                      <span className="capitalize">{r.category.replace('_', ' ')}</span>
+                    </div>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -403,18 +420,46 @@ export function InventoryDrawer() {
                       3D
                     </button>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-6 px-2 text-[10px]"
-                    disabled={!targetVessel}
-                    onClick={() => {
-                      if (targetVessel) addReagent(targetVessel.id, r.id, doseMol);
-                    }}
-                  >
-                    <Droplets className="h-3 w-3" />
-                    Add
-                  </Button>
+                  {reagentTarget === 'burette' ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2 text-[10px]"
+                      onClick={() => {
+                        const addMl = doseMol < 0.01 ? 1 : doseMol < 0.05 ? 10 : 25;
+                        fillBurette(r.id, addMl, r.name, r.colorHex);
+                      }}
+                    >
+                      <Droplets className="h-3 w-3" />
+                      Fill
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-[10px]"
+                        title="Stage physical 3D bottle/jar to Pour, Pipette, or Spoon"
+                        onClick={() => stageReagentBottle(r.id)}
+                      >
+                        <Droplets className="h-3 w-3" />
+                        Bottle
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="secondary"
+                        className="h-6 w-6 text-[10px]"
+                        title="Quick add directly into selected vessel"
+                        aria-label={`Quick add ${r.name}`}
+                        disabled={!targetVessel}
+                        onClick={() => {
+                          if (targetVessel) addReagent(targetVessel.id, r.id, doseMol);
+                        }}
+                      >
+                        <Plus className="h-3 w-3" />
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
               {r.ghsHazards.length > 0 && (
@@ -445,17 +490,13 @@ export function InventoryDrawer() {
                 className="flex items-center justify-between gap-2 rounded-xl border border-slate-700/50 bg-slate-900/60 p-2"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  {isVessel ? (
-                    <Beaker className="h-4 w-4 shrink-0 text-sky-400" />
-                  ) : (
-                    <Wrench className="h-4 w-4 shrink-0 text-slate-300" />
-                  )}
+                  <ToolThumbnail tool={t} />
                   <div className="min-w-0">
                     <div className="truncate text-[11px] font-semibold text-white">
                       {t.name}
                     </div>
                     <div className="truncate text-[10px] capitalize text-slate-400">
-                      {t.category}
+                      {isVessel ? 'vessel' : t.category}
                       {t.capacityMl ? ` • ${t.capacityMl} mL` : ''}
                       {t.actionHint ? ` • ${t.actionHint}` : ''}
                     </div>

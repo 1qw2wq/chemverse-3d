@@ -63,6 +63,7 @@ export function VolumetricSmokeSystem() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const emitAccumRef = useRef(0);
   const cursorRef = useRef(0);
+  const lastClearNonceRef = useRef(0);
 
   const puffTex = useMemo(() => createSmokePuffTexture(128), []);
 
@@ -160,6 +161,17 @@ export function VolumetricSmokeSystem() {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     const store = useLabStore.getState();
+    const clearNonce = (store as unknown as { clearVfxNonce?: number }).clearVfxNonce ?? 0;
+    if (clearNonce !== lastClearNonceRef.current) {
+      lastClearNonceRef.current = clearNonce;
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        particles[i]!.alive = false;
+      }
+      inst.count = 0;
+      inst.instanceMatrix.needsUpdate = true;
+      return;
+    }
+
     const isMobile = Boolean((store as unknown as { mobileMode?: boolean }).mobileMode);
     const maxActive = isMobile ? MOBILE_MAX_PARTICLES : MAX_PARTICLES;
     const emitInterval = isMobile ? 0.14 : 0.055;
@@ -271,9 +283,9 @@ export function VolumetricSmokeSystem() {
       // Buoyant acceleration: positive rises, negative sinks
       p.vel.y += p.buoyancy * 0.22 * dt;
 
-      // Gentle curl turbulence so plumes billow organically
-      p.vel.x += Math.sin(t * 1.4 + p.pos.y * 8.0 + i) * 0.045 * dt;
-      p.vel.z += Math.cos(t * 1.2 + p.pos.x * 7.5 + i * 0.7) * 0.045 * dt;
+      // Gentle layered curl turbulence so plumes billow and cascade smoothly
+      p.vel.x += (Math.sin(t * 1.4 + p.pos.y * 8.0 + i) * 0.048 + Math.cos(t * 0.7 + p.pos.z * 11.0) * 0.02) * dt;
+      p.vel.z += (Math.cos(t * 1.2 + p.pos.x * 7.5 + i * 0.7) * 0.048 + Math.sin(t * 0.65 + p.pos.x * 9.5) * 0.02) * dt;
 
       // Fume hood exhaust suction pulls smoke up & toward rear baffle louvers (x=0.85, y=1.35, z=-0.38)
       if (inHoodRegion) {

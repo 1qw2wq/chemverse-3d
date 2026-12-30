@@ -1,32 +1,40 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { BENCH_TOP_Y } from '@/store/labStore';
 import {
   getEffectiveBurner,
   getExtendedStore,
+  transientSceneState,
   triggerTransientBurst,
 } from '../vfx/sceneBridge';
-import { useLabStore } from '@/store/labStore';
 
 const FLAME_SALT_COLORS: Record<string, string> = {
-  na: '#f59e0b', // golden yellow
-  k: '#c084fc', // lilac violet
-  cu: '#10b981', // emerald green
-  sr: '#ef4444', // crimson red
-  ba: '#84cc16', // apple green
-  ca: '#f97316', // brick orange
-  li: '#f43f5e', // carmine red
-  mg: '#f8fafc', // blinding HDR white
+  na: '#f59e0b',
+  k: '#c084fc',
+  cu: '#10b981',
+  sr: '#ef4444',
+  ba: '#84cc16',
+  ca: '#f97316',
+  li: '#f43f5e',
+  mg: '#f8fafc',
 };
 
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
+
 export function BunsenBurner3D() {
+  const { camera, raycaster, gl } = useThree();
   const groupRef = useRef<THREE.Group>(null);
   const collarRef = useRef<THREE.Mesh>(null);
   const outerFlameRef = useRef<THREE.Mesh>(null);
   const innerFlameRef = useRef<THREE.Mesh>(null);
   const flameLightRef = useRef<THREE.PointLight>(null);
-  const localEnabledRef = useRef<boolean | null>(null);
-  const localCollarRef = useRef<number | null>(null);
+  const draggingRef = useRef(false);
+  const movedRef = useRef(false);
+  const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragOffsetRef = useRef(new THREE.Vector3());
+  const hitPointRef = useRef(new THREE.Vector3());
+  const localPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.98, BENCH_TOP_Y, 0.18));
 
   const flameGeo = useMemo(() => {
     const pts: THREE.Vector2[] = [
@@ -37,7 +45,7 @@ export function BunsenBurner3D() {
       new THREE.Vector2(0.002, 0.115),
       new THREE.Vector2(0.0002, 0.125),
     ];
-    return new THREE.LatheGeometry(pts, 20);
+    return new THREE.LatheGeometry(pts, 18);
   }, []);
 
   const innerGeo = useMemo(() => {
@@ -47,7 +55,7 @@ export function BunsenBurner3D() {
       new THREE.Vector2(0.005, 0.036),
       new THREE.Vector2(0.0002, 0.056),
     ];
-    return new THREE.LatheGeometry(pts, 16);
+    return new THREE.LatheGeometry(pts, 14);
   }, []);
 
   const outerColor = useMemo(() => new THREE.Color('#2563eb'), []);
@@ -59,14 +67,57 @@ export function BunsenBurner3D() {
   useEffect(() => () => flameGeo.dispose(), [flameGeo]);
   useEffect(() => () => innerGeo.dispose(), [innerGeo]);
 
+  // Global drag listeners so users can slide the burner under any stand-mounted flask/tube
+  useEffect(() => {
+    const dom = gl.domElement;
+    const onMove = (ev: PointerEvent) => {
+      if (!draggingRef.current) return;
+      if (Math.hypot(ev.clientX - dragStartRef.current.x, ev.clientY - dragStartRef.current.y) > 4) {
+        movedRef.current = true;
+      }
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.28, 1.24);
+        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
+        localPosRef.current.set(x, BENCH_TOP_Y, z);
+        if (groupRef.current) groupRef.current.position.set(x, BENCH_TOP_Y, z);
+      }
+    };
+    const onUp = () => {
+      if (!draggingRef.current) return;
+      draggingRef.current = false;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+      if (movedRef.current) {
+        const p = localPosRef.current;
+        getExtendedStore().setBurner?.({ position: [p.x, BENCH_TOP_Y, p.z] });
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        transientSceneState.orbitLockedByDrag = false;
+      }
+    };
+  }, [camera, gl, raycaster]);
+
   useFrame((state) => {
     const burner = getEffectiveBurner();
-    const on = localEnabledRef.current ?? burner.enabled;
-    const collar = localCollarRef.current ?? burner.airCollarOpen;
+    const on = burner.enabled;
+    const collar = burner.airCollarOpen;
+    const gas = THREE.MathUtils.clamp(burner.gasFlow, 0.1, 1.0);
     const t = state.clock.elapsedTime;
 
-    if (groupRef.current) {
+    if (groupRef.current && !draggingRef.current) {
       groupRef.current.position.set(...burner.position);
+      localPosRef.current.set(...burner.position);
     }
     if (collarRef.current) {
       collarRef.current.rotation.y = collar * Math.PI * 0.65;
@@ -77,9 +128,10 @@ export function BunsenBurner3D() {
       innerFlameRef.current.visible = on && collar > 0.18;
 
       if (on) {
-        const flicker = 1 + Math.sin(t * 27.0) * 0.06 + Math.cos(t * 19.0) * 0.04;
-        const heightScale = (0.72 + burner.gasFlow * 0.55) * (1.25 - collar * 0.3) * flicker;
-        const widthScale = (0.85 + burner.gasFlow * 0.35) * (1.1 - collar * 0.25);
+        const flicker = 1 + Math.sin(t * 27.0) * 0.05 + Math.cos(t * 19.0) * 0.03;
+        // Clearly visible height scaling with gasFlow (0.1..1.0)
+        const heightScale = (0.38 + gas * 1.15) * (1.2 - collar * 0.25) * flicker;
+        const widthScale = (0.72 + gas * 0.48) * (1.1 - collar * 0.22);
 
         outerFlameRef.current.scale.set(widthScale, heightScale, widthScale);
         innerFlameRef.current.scale.set(widthScale * 0.9, heightScale * 0.72, widthScale * 0.9);
@@ -91,15 +143,15 @@ export function BunsenBurner3D() {
         }
 
         const oMat = outerFlameRef.current.material as THREE.MeshBasicMaterial;
-        oMat.color.copy(outerColor).multiplyScalar(burner.flameSaltId === 'mg' ? 3.4 : 2.1);
-        oMat.opacity = 0.62 + collar * 0.18;
+        oMat.color.copy(outerColor).multiplyScalar(burner.flameSaltId === 'mg' ? 2.4 : 1.55);
+        oMat.opacity = 0.56 + collar * 0.16;
 
         const iMat = innerFlameRef.current.material as THREE.MeshBasicMaterial;
-        iMat.color.copy(innerCyan).multiplyScalar(2.6);
-        iMat.opacity = THREE.MathUtils.clamp((collar - 0.15) * 1.15, 0, 0.92);
+        iMat.color.copy(innerCyan).multiplyScalar(1.9);
+        iMat.opacity = THREE.MathUtils.clamp((collar - 0.15) * 1.1, 0, 0.86);
 
         if (flameLightRef.current) {
-          flameLightRef.current.intensity = (burner.flameSaltId === 'mg' ? 2.8 : 1.15) * flicker;
+          flameLightRef.current.intensity = (0.45 + gas * 0.85) * flicker;
           flameLightRef.current.color.copy(outerColor);
         }
       } else if (flameLightRef.current) {
@@ -108,112 +160,91 @@ export function BunsenBurner3D() {
     }
   });
 
+  const handleBasePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    dragStartRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
+    movedRef.current = false;
+    DRAG_PLANE.constant = -BENCH_TOP_Y;
+    const hit = new THREE.Vector3();
+    if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
+      draggingRef.current = true;
+      transientSceneState.orbitLockedByDrag = true;
+      const cur = groupRef.current?.position ?? localPosRef.current;
+      dragOffsetRef.current.set(cur.x - hit.x, 0, cur.z - hit.z);
+      gl.domElement.style.cursor = 'grabbing';
+    }
+  };
+
   const handleToggle = (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
-    const current = localEnabledRef.current ?? getEffectiveBurner().enabled;
-    const next = !current;
-    localEnabledRef.current = next;
-    const ext = getExtendedStore();
-    if (ext.setBurner) ext.setBurner({ enabled: next });
+    if (movedRef.current) return;
+    const next = !getEffectiveBurner().enabled;
+    getExtendedStore().setBurner?.({ enabled: next });
     if (next) {
       triggerTransientBurst(
         [getEffectiveBurner().position[0], getEffectiveBurner().position[1] + 0.145, getEffectiveBurner().position[2]],
         '#fbbf24',
         'sparks',
-        0.65
+        0.55
       );
     }
-    // Keep store lighting warm flicker hint if needed
-    useLabStore.getState();
   };
 
   const handleCollarClick = (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
-    const curr = localCollarRef.current ?? getEffectiveBurner().airCollarOpen;
+    const curr = getEffectiveBurner().airCollarOpen;
     const next = curr > 0.5 ? 0.08 : 0.92;
-    localCollarRef.current = next;
     getExtendedStore().setBurner?.({ airCollarOpen: next });
   };
 
   return (
-    <group ref={groupRef} position={[-0.98, 0.78, 0.18]}>
-      {/* Weighted cast-iron circular base */}
+    <group ref={groupRef} position={[-0.98, 0.78, 0.18]} onPointerDown={handleBasePointerDown}>
       <mesh position={[0, 0.01, 0]} castShadow receiveShadow onClick={handleToggle}>
-        <cylinderGeometry args={[0.044, 0.052, 0.02, 28]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.55} metalness={0.78} />
+        <cylinderGeometry args={[0.044, 0.052, 0.02, 24]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.55} metalness={0.72} />
       </mesh>
-      {/* Brass gas inlet barb + needle valve */}
       <mesh position={[0.036, 0.018, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.0055, 0.0065, 0.046, 12]} />
-        <meshStandardMaterial color="#d4a017" roughness={0.28} metalness={0.88} />
+        <meshStandardMaterial color="#9c7e3b" roughness={0.44} metalness={0.62} />
       </mesh>
-      {/* Flexible rubber gas hose stub curving toward rear turret */}
       <mesh position={[0.068, 0.012, -0.025]} rotation={[0, 0.72, Math.PI / 2]}>
         <cylinderGeometry args={[0.005, 0.005, 0.072, 10]} />
-        <meshStandardMaterial color="#b45309" roughness={0.82} />
+        <meshStandardMaterial color="#92400e" roughness={0.85} />
       </mesh>
-      {/* Air intake collar (click to switch yellow safety vs roaring blue) */}
-      <mesh
-        ref={collarRef}
-        position={[0, 0.038, 0]}
-        castShadow
-        onClick={handleCollarClick}
-      >
-        <cylinderGeometry args={[0.014, 0.0145, 0.024, 20]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.32} metalness={0.85} />
+      <mesh ref={collarRef} position={[0, 0.038, 0]} castShadow onClick={handleCollarClick}>
+        <cylinderGeometry args={[0.014, 0.0145, 0.024, 18]} />
+        <meshStandardMaterial color="#94a3b8" roughness={0.42} metalness={0.62} />
       </mesh>
-      {/* Air intake hole indicator */}
       <mesh position={[0, 0.038, 0.0142]}>
-        <circleGeometry args={[0.0052, 12]} />
+        <circleGeometry args={[0.0052, 10]} />
         <meshBasicMaterial color="#0f172a" />
       </mesh>
-      {/* Barrel chimney */}
       <mesh position={[0, 0.092, 0]} castShadow onClick={handleToggle}>
-        <cylinderGeometry args={[0.011, 0.012, 0.092, 20]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.25} metalness={0.9} />
+        <cylinderGeometry args={[0.011, 0.012, 0.092, 18]} />
+        <meshStandardMaterial color="#9aa4b0" roughness={0.4} metalness={0.65} />
       </mesh>
-      {/* Outer Flame Cone (HDR emissive bloom) */}
-      <mesh
-        ref={outerFlameRef}
-        geometry={flameGeo}
-        position={[0, 0.138, 0]}
-        visible={false}
-      >
+      <mesh ref={outerFlameRef} geometry={flameGeo} position={[0, 0.138, 0]} visible={false}>
         <meshBasicMaterial
           color="#1d4ed8"
           transparent
-          opacity={0.78}
+          opacity={0.7}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
-          toneMapped={false}
           side={THREE.DoubleSide}
         />
       </mesh>
-      {/* Inner Roaring Blue Cone */}
-      <mesh
-        ref={innerFlameRef}
-        geometry={innerGeo}
-        position={[0, 0.138, 0]}
-        visible={false}
-      >
+      <mesh ref={innerFlameRef} geometry={innerGeo} position={[0, 0.138, 0]} visible={false}>
         <meshBasicMaterial
           color="#38bdf8"
           transparent
-          opacity={0.92}
+          opacity={0.82}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
-          toneMapped={false}
           side={THREE.DoubleSide}
         />
       </mesh>
-      <pointLight
-        ref={flameLightRef}
-        position={[0, 0.19, 0]}
-        intensity={0}
-        distance={1.6}
-        decay={2}
-        color="#60a5fa"
-      />
+      <pointLight ref={flameLightRef} position={[0, 0.19, 0]} intensity={0} distance={1.4} decay={2} color="#60a5fa" />
     </group>
   );
 }

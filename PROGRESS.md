@@ -132,6 +132,42 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Enlarged Animations, Catalog Thumbnails, Grabbable Thermometer, Burette Fill/Stand & Heat/Stir Controls (Verified)
+- **Catalog Visual Thumbnails (`@ui-curriculum`):** `src/ui/CatalogThumbnail.tsx` renders crisp `44×44` realistic non-shiny SVG previews for all 10 `VesselKind`s, all 29 `itemModel`s, and every reagent/solvent/solution/solid/metal/gas/indicator in `InventoryDrawer`.
+- **Larger Detailed AP/IB/A-Level Animations & Study Modal (`@ui-curriculum`):** `src/ui/CurriculumMicroAnimation.tsx` upgraded to `viewBox="0 0 420 220"` (`h-52`) with Stage Controls (`Loop`, `1. Before`, `2. Mech`, `3. After`), Speed (`0.5×/1×/2×`), Play/Pause, and 1-click **Expand** Study Modal (`max-w-4xl`, `h-80` SVG + Balanced Equation + Key Exam Equations + Exam Focus & Pitfalls).
+- **Grabbable Thermometer, Burette Fill/Stand & Tactile Heat/Stir Controls (`@scene-vfx` & `@ui-curriculum`):**
+  - Target selector (`Vessel` vs `Long Tube (Burette)`) fills the burette directly with any colored reagent/solvent (`Copper(II) Sulfate` verified).
+  - Separated Retort Stand from grabbable Long Burette Tube (detaches flat onto benchtop or snaps onto stand; fixed React #185 Zustand 5 object selector in `BuretteStand3D.tsx`).
+  - Independently grabbable 3D thermometer (`moveThermometer`, snaps into vessel liquid within `0.13 m`), vessel **Stand** clamp toggles, clickable 3D hotplate Heat/Stir knobs, draggable Bunsen burner w/ flame height scaling.
+- **Verified Outputs:**
+  - `npx tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `npx vitest run` -> **4/4 files, 61/61 passed** (`Duration 3.62s`)
+  - `GITHUB_PAGES=true npm run build` & local `npm run build` -> **both exit 0** (`precache 27 entries / 16824.52 KiB`)
+  - Headless Chromium: **0 console errors, 0 page exceptions, 0 WebGL/GLSL issues** (`React error #185` caught & resolved).
+
+---
+
+## Live Reaction Monitor, Physical 3D Bottle / Pour / Pipette / Spoon Dispenser, 3D Solids & 1-Click Clear Table (Verified)
+- **Physical 3D Reagent Bottle & Dispensing (`@scene-vfx` & `@ui-curriculum`):**
+  - `src/scene/equipment/ReagentDispenser3D.tsx`: Physical 3D borosilicate/amber reagent bottle or wide-mouth solid jar w/ printed CanvasTexture formula/name label, resting open screw cap, and 3 animated dispensing modes: **Pour** (lifts & tilts bottle w/ curved translucent stream), **Pipette** (glass Pasteur pipette w/ matte rubber bulb releasing droplets), and **Spoon** (stainless lab spoon carrying solid crystal mound tipping falling grains). Uses 8 primitive Zustand selectors (zero React #185 risk).
+  - `src/ui/InventoryDrawer.tsx` & `src/ui/LabHUD.tsx`: Reagent cards feature **Bottle** + quick `+` buttons; floating **Physical Dispenser Bar** (`Pour` hold-to-pour, `Pipette` drop, `Spoon` scoop, live added moles/mL/scoops, `Put Away`).
+- **Simulated 3D Solid Particles & Upgraded VFX (`@scene-vfx` & `@ui-curriculum`):**
+  - `src/scene/vfx/SolidsInSolution3D.tsx`: Matte `InstancedMesh` (`MAX_SOLIDS = 180`, `DodecahedronGeometry`) reading `solidParticles` transiently (gravity fall, liquid drag, magnetic stir swirl, dissolution shrinking, alkali-metal surface skittering).
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts`: Added `uSplash` concentric surface ripple + sharper curl tendrils & heat convection plumes (`FrontSide`, 3-octave FBM).
+  - `src/scene/vfx/BubblesSystem.tsx` & `VolumetricSmokeSystem.tsx`: Effervescent micro-bubble streams directly off reacting solids; instant cleanup on `clearVfxNonce`.
+- **Live Reactions in Beaker (`@ui-curriculum` & `@scene-vfx`):**
+  - `getActiveVesselReactions(vessel)` + throttled `stepSimulationLocal()` (~5 Hz) populate real chemistry when mixing manually.
+  - Inspector displays **Live Reactions in Beaker** (name, balanced equation, exothermic/endothermic ΔH badge, rate, physical explanation) + **Solids & Contents** breakdown (`Zn + HCl Hydrogen Evolution`, `ΔH -154 kJ`, `pH 0.41`, `24 CHUNKS` verified visually).
+- **1-Click Clear Table Fix (`@ui-curriculum` & `@scene-vfx`):**
+  - Prominent top-bar **`Clear Table`** button calls `resetBench()`, wiping vessels, bench items, staged bottle, solid particles, burette/stand (`burette.visible: false`), hotplate, burner, thermometer, legacy flags, smoke/bubbles (`clearVfxNonce++`), and Replay Studio playback cleanly in 1 click.
+- **Verified Outputs:**
+  - `npx tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `npx vitest run` -> **4/4 files, 62/62 passed** (`Duration 4.35s`: `chemistry` 30/30, `electro-bio-circuits` 18/18, `curriculum` 10/10, `replay` 4/4)
+  - `GITHUB_PAGES=true npm run build` & local `npm run build` -> **both exit 0** (`precache 27 entries / 16849.99 KiB`)
+  - Headless Chromium: **0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**; Spoon/Pipette/Pour 3D models, visible falling/sinking Zn granules (`16`/`24 CHUNKS`), Live Reaction Monitor (`Zn + HCl Hydrogen Evolution`, `ΔH -154 kJ`), and 1-click `Clear Table` back to spotless empty bench (`6 FPS` SwiftShader) all verified visually.
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

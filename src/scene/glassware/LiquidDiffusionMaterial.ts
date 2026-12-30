@@ -12,6 +12,7 @@ const VERTEX_SHADER = /* glsl */ `
   uniform float uStirSpeed;
   uniform float uConvection;
   uniform float uBoiling;
+  uniform float uSplash;
   uniform float uLiquidMaxY;
 
   void main() {
@@ -25,6 +26,12 @@ const VERTEX_SHADER = /* glsl */ `
       float vortexDepth = uStirSpeed * 0.018 * exp(-rDist * rDist * 360.0);
       float ripple = sin(rDist * 105.0 - uTime * 9.0) * 0.0008 * uStirSpeed;
       pos.y -= vortexDepth - ripple;
+    }
+
+    // Subtle concentric surface splash ripple when drops/solids enter
+    if (yNorm > 0.87 && uSplash > 0.01) {
+      float splashRing = sin(rDist * 165.0 - uTime * 22.0) * exp(-rDist * 28.0);
+      pos.y += splashRing * 0.0028 * uSplash;
     }
 
     // Gentle thermal shimmer + vigorous boiling surface agitation
@@ -140,10 +147,12 @@ const FRAGMENT_SHADER = /* glsl */ `
     float rInv = 1.0 / max(uVesselRadius, 0.005);
     vec3 pNorm = vec3(vLocalPos.x * rInv, yNorm, vLocalPos.z * rInv);
 
-    vec3 adv = swirlCoord(pNorm, uTime, uStirSpeed, uConvection + uBoiling * 0.85);
-    float turbA = fbm(adv * 2.75 + vec3(0.0, uTime * 0.2, 0.0));
-    float turbB = fbm(adv * 5.1 + vec3(turbA * 1.4, -uTime * 0.26, turbA * 0.9));
-    float tendrilField = mix(turbA, turbB, 0.56);
+    // Sharper wispy titration & solid-dissolution curl tendrils + vertical convection plumes
+    float heatConv = uConvection + uBoiling * 0.85;
+    vec3 adv = swirlCoord(pNorm, uTime, uStirSpeed, heatConv);
+    float turbA = fbm(adv * 2.95 + vec3(0.0, uTime * (0.2 + heatConv * 0.14), 0.0));
+    float turbB = fbm(adv * 5.4 + vec3(turbA * 1.55, -uTime * 0.24, turbA * 0.95));
+    float tendrilField = mix(turbA, turbB, 0.58);
 
     // Beer-Lambert optical depth tinting — never crush dark wet-lab colors below ~0.72
     float depthPath = mix(0.0, 1.0, 1.0 - yNorm);
@@ -305,6 +314,7 @@ export function createLiquidDiffusionMaterial(): THREE.ShaderMaterial {
       uStirSpeed: { value: 0.0 },
       uConvection: { value: 0.0 },
       uBoiling: { value: 0.0 },
+      uSplash: { value: 0.0 },
       uFrost: { value: 0.0 },
       uLiquidMinY: { value: 0.008 },
       uLiquidMaxY: { value: 0.12 },

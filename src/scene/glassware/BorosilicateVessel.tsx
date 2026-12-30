@@ -42,6 +42,15 @@ interface BorosilicateVesselProps {
   vesselId: string;
 }
 
+const STAND_MOUNTABLE_KINDS = new Set([
+  'test_tube',
+  'burette',
+  'separatory_funnel',
+  'round_bottom',
+  'graduated_cylinder',
+]);
+const STAND_POS: [number, number, number] = [-0.36, BENCH_TOP_Y, 0.14];
+
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 const SHARD_LAYOUT = [
   { x: -0.055, z: 0.032, ry: 0.4, rx: 0.12, sx: 0.042, sz: 0.032 },
@@ -200,8 +209,21 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       const ext = getExtendedStore();
       ext.setDraggingVessel?.(false);
       const pos = transientSceneState.dragWorldPos;
-      const inHood = pos.x > 0.42 && pos.z < 0.22;
-      commitVesselPosition(vesselId, [pos.x, inHood ? FUME_HOOD_FLOOR_Y : pos.y, pos.z], inHood);
+      const extStand = getExtendedStore() as unknown as {
+        standMountedVesselId?: string | null;
+        mountVesselOnStand?: (id: string | null) => void;
+      };
+      const distToStand = Math.hypot(pos.x - STAND_POS[0], pos.z - STAND_POS[2]);
+      if (STAND_MOUNTABLE_KINDS.has(kind) && distToStand <= 0.12) {
+        extStand.mountVesselOnStand?.(vesselId);
+        commitVesselPosition(vesselId, [STAND_POS[0], BENCH_TOP_Y + 0.18, STAND_POS[2]], false);
+      } else {
+        if (extStand.standMountedVesselId === vesselId) {
+          extStand.mountVesselOnStand?.(null);
+        }
+        const inHood = pos.x > 0.42 && pos.z < 0.22;
+        commitVesselPosition(vesselId, [pos.x, inHood ? FUME_HOOD_FLOOR_Y : pos.y, pos.z], inHood);
+      }
       transientSceneState.activeSnapTarget = null;
       if (snapGhostRef.current) snapGhostRef.current.visible = false;
       dom.style.cursor = 'auto';
@@ -226,9 +248,14 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     const v: VesselState | undefined = getVesselSnapshotOrLive(vesselId);
     if (!v || !rootRef.current) return;
 
-    // Sync transform smoothly when not dragging (supports replay scrubbing & store updates)
+    // Sync transform smoothly when not dragging (supports stand clamping, replay scrubbing & store updates)
     if (!draggingRef.current) {
-      rootRef.current.position.set(v.position[0], v.position[1], v.position[2]);
+      const extStand = store as unknown as { standMountedVesselId?: string | null };
+      if (extStand.standMountedVesselId === vesselId) {
+        rootRef.current.position.set(STAND_POS[0], BENCH_TOP_Y + 0.18, STAND_POS[2]);
+      } else {
+        rootRef.current.position.set(v.position[0], v.position[1], v.position[2]);
+      }
       rootRef.current.rotation.set(v.rotation[0], v.rotation[1], v.rotation[2]);
     }
 
@@ -287,6 +314,14 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     const frost = THREE.MathUtils.clamp((273.15 - v.temperatureK) / 18, 0, 1.0);
     u.uBoiling!.value = boiling;
     u.uFrost!.value = frost;
+    if (u.uSplash) {
+      let youngestPlume = 99;
+      for (let pi = 0; pi < v.plumes.length; pi++) {
+        const age = v.plumes[pi]!.ageSec;
+        if (age < youngestPlume) youngestPlume = age;
+      }
+      u.uSplash.value = youngestPlume < 1.2 ? THREE.MathUtils.clamp(1 - youngestPlume / 1.2, 0, 1) : 0;
+    }
 
     u.uLiquidMinY!.value = spec.liquidBaseY;
     u.uLiquidMaxY!.value = liquidTopY;
@@ -662,11 +697,32 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           <div className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-400/40 bg-slate-950/85 px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-200 shadow-lg backdrop-blur-md">
             <span>
               {vesselMeta.shattered ? 'SHATTERED · ' : ''}
+              {Object.keys(vesselMeta.activeReactionRates).length > 0 ? '⚗ Reacting · ' : ''}
               {vesselMeta.label} · {(vesselMeta.temperatureK - 273.15).toFixed(1)}°C
               {vesselMeta.pressurePa > 140000
                 ? ` · ${(vesselMeta.pressurePa / 101325).toFixed(1)} atm`
                 : ''}
             </span>
+            {STAND_MOUNTABLE_KINDS.has(vesselMeta.kind) && (
+              <button
+                type="button"
+                title="Clamp on / take off Retort Stand"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const s = useLabStore.getState() as unknown as {
+                    standMountedVesselId?: string | null;
+                    mountVesselOnStand?: (id: string | null) => void;
+                  };
+                  const onStand = s.standMountedVesselId === vesselMeta.id;
+                  s.mountVesselOnStand?.(onStand ? null : vesselMeta.id);
+                }}
+                className="rounded bg-sky-500/25 px-1 text-[9px] font-semibold text-sky-200 transition-colors hover:bg-sky-500/45"
+              >
+                Stand
+              </button>
+            )}
             <button
               type="button"
               title="Delete vessel (Del)"

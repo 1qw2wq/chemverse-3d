@@ -36,6 +36,7 @@ export function BubblesSystem() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const spawnAccumRef = useRef(0);
   const cursorRef = useRef(0);
+  const lastClearNonceRef = useRef(0);
 
   const bubbles = useMemo<BubbleItem[]>(
     () =>
@@ -78,6 +79,17 @@ export function BubblesSystem() {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     const store = useLabStore.getState();
+    const clearNonce = (store as unknown as { clearVfxNonce?: number }).clearVfxNonce ?? 0;
+    if (clearNonce !== lastClearNonceRef.current) {
+      lastClearNonceRef.current = clearNonce;
+      for (let i = 0; i < MAX_BUBBLES; i++) {
+        bubbles[i]!.alive = false;
+      }
+      inst.count = 0;
+      inst.instanceMatrix.needsUpdate = true;
+      return;
+    }
+
     const isMobile = Boolean((store as unknown as { mobileMode?: boolean }).mobileMode);
     const maxActive = isMobile ? MOBILE_MAX_BUBBLES : MAX_BUBBLES;
     const vessels = store.vessels;
@@ -85,6 +97,42 @@ export function BubblesSystem() {
     spawnAccumRef.current += dt;
     if (spawnAccumRef.current > 0.035) {
       spawnAccumRef.current = 0;
+
+      // Dense effervescent micro-bubble streams rising directly from submerged reacting solidParticles
+      const solids = (store as unknown as {
+        solidParticles?: Array<{
+          vesselId: string;
+          localPos: [number, number, number];
+          remainingFrac: number;
+          effervescent: boolean;
+        }>;
+      }).solidParticles;
+      if (solids && solids.length > 0) {
+        for (let si = 0; si < solids.length; si++) {
+          const sp = solids[si]!;
+          if (!sp.effervescent || sp.remainingFrac <= 0.04) continue;
+          const sv = getVesselSnapshotOrLive(sp.vesselId);
+          if (!sv || sv.shattered || sv.volumeMl < 2) continue;
+          const sb = getBounds(sv.kind);
+          const svScale = getVesselScale(sv.capacityMl);
+          const fillF = THREE.MathUtils.clamp(sv.volumeMl / Math.max(sv.capacityMl, 1), 0.04, 0.96);
+          const sTopY = THREE.MathUtils.lerp(sb.baseY, sb.maxY, fillF);
+          const sSpanY = Math.max(0.02, sTopY - sb.baseY);
+          const b = bubbles[cursorRef.current % MAX_BUBBLES]!;
+          cursorRef.current = (cursorRef.current + 1) % MAX_BUBBLES;
+          b.alive = true;
+          b.vesselId = sv.id;
+          b.localOffset.set(
+            (sp.localPos[0] + (Math.random() - 0.5) * 0.08) * sb.radius * svScale,
+            (sb.baseY + Math.max(0.02, sp.localPos[1]) * sSpanY) * svScale,
+            (sp.localPos[2] + (Math.random() - 0.5) * 0.08) * sb.radius * svScale
+          );
+          b.speed = 0.14 + Math.random() * 0.16;
+          b.radius = 0.0014 + Math.random() * 0.0018;
+          b.phase = Math.random() * 6.28;
+        }
+      }
+
       for (let i = 0; i < vessels.length; i++) {
         const v = getVesselSnapshotOrLive(vessels[i]!.id) ?? vessels[i]!;
         if (v.shattered || v.volumeMl < 2) continue;

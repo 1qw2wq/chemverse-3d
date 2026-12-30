@@ -1,7 +1,13 @@
-import { useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useRef, useState } from 'react';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { getEffectiveProbes, getVesselSnapshotOrLive } from '../vfx/sceneBridge';
+import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
+import {
+  getEffectiveProbes,
+  getVesselSnapshotOrLive,
+  transientSceneState,
+} from '../vfx/sceneBridge';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 
 const SPEC_HEIGHT_CACHE: Record<string, number> = {};
@@ -13,46 +19,175 @@ function getVesselHeight(kind: string): number {
   return SPEC_HEIGHT_CACHE[kind]!;
 }
 
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
+
+interface ExtendedProbeState {
+  probes?: {
+    thermometer?: boolean;
+    ph?: boolean;
+    pressure?: boolean;
+    conductivity?: boolean;
+    thermometerPos?: [number, number, number];
+    thermometerVesselId?: string | null;
+  };
+  moveThermometer?: (pos: [number, number, number], attachedVesselId: string | null) => void;
+}
+
 export function AttachableProbes3D() {
-  const rootRef = useRef<THREE.Group>(null);
-  const thermGroupRef = useRef<THREE.Group>(null);
-  const thermColumnRef = useRef<THREE.Mesh>(null);
+  const { camera, raycaster, gl } = useThree();
+  const [thermHovered, setThermHovered] = useState(false);
+
+  const attachedRootRef = useRef<THREE.Group>(null);
   const phGroupRef = useRef<THREE.Group>(null);
   const pressGroupRef = useRef<THREE.Group>(null);
   const pressNeedleRef = useRef<THREE.Mesh>(null);
   const condGroupRef = useRef<THREE.Group>(null);
 
-  useFrame(() => {
+  // Independently grabbable 3D thermometer
+  const thermRootRef = useRef<THREE.Group>(null);
+  const thermColumnRef = useRef<THREE.Mesh>(null);
+  const draggingRef = useRef(false);
+  const dragOffsetRef = useRef(new THREE.Vector3());
+  const hitPointRef = useRef(new THREE.Vector3());
+  const localPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.12, BENCH_TOP_Y, 0.34));
+  const localVesselIdRef = useRef<string | null>(null);
+  const liveTempCRef = useRef(22.0);
+  const [badgeTempC, setBadgeTempC] = useState(22.0);
+  const [badgeAttached, setBadgeAttached] = useState(false);
+  const lastBadgeUpdateRef = useRef(0);
+
+  const thermVisible = useLabStore((s) => {
+    const ext = s as unknown as ExtendedProbeState;
+    return Boolean(ext.probes?.thermometer);
+  });
+
+  // Global drag listeners for the grabbable thermometer
+  useEffect(() => {
+    const dom = gl.domElement;
+    const onMove = (ev: PointerEvent) => {
+      if (!draggingRef.current) return;
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.28, 1.24);
+        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
+        localPosRef.current.set(x, BENCH_TOP_Y, z);
+        if (thermRootRef.current) {
+          thermRootRef.current.position.set(x, BENCH_TOP_Y + 0.08, z);
+          thermRootRef.current.rotation.set(0, 0, 0);
+        }
+      }
+    };
+    const onUp = () => {
+      if (!draggingRef.current) return;
+      draggingRef.current = false;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+
+      const store = useLabStore.getState();
+      const p = localPosRef.current;
+      // Snap into any vessel within 0.13 m horizontally
+      let nearestId: string | null = null;
+      let nearestDist = 0.13;
+      let snapPos: [number, number, number] = [p.x, BENCH_TOP_Y, p.z];
+      for (let i = 0; i < store.vessels.length; i++) {
+        const v = store.vessels[i]!;
+        if (v.shattered) continue;
+        const d = Math.hypot(v.position[0] - p.x, v.position[2] - p.z);
+        if (d <= nearestDist) {
+          nearestDist = d;
+          nearestId = v.id;
+          snapPos = [v.position[0], v.position[1], v.position[2]];
+        }
+      }
+      localVesselIdRef.current = nearestId;
+      localPosRef.current.set(...snapPos);
+      const ext = store as unknown as ExtendedProbeState;
+      if (typeof ext.moveThermometer === 'function') {
+        ext.moveThermometer(snapPos, nearestId);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        transientSceneState.orbitLockedByDrag = false;
+      }
+    };
+  }, [camera, gl, raycaster]);
+
+  useFrame((state) => {
+    const store = useLabStore.getState();
+    const ext = store as unknown as ExtendedProbeState;
     const probes = getEffectiveProbes();
-    const vesselId = probes.vesselId;
-    const v = vesselId ? getVesselSnapshotOrLive(vesselId) : undefined;
-    if (!rootRef.current || !v || v.shattered) {
-      if (rootRef.current) rootRef.current.visible = false;
-      return;
-    }
 
-    rootRef.current.visible = true;
-    const h = getVesselHeight(v.kind) * getVesselScale(v.capacityMl);
-    rootRef.current.position.set(v.position[0], v.position[1], v.position[2]);
+    // --- 1. Independently Grabbable 3D Thermometer ---
+    if (thermRootRef.current) {
+      thermRootRef.current.visible = Boolean(ext.probes?.thermometer);
+      if (thermRootRef.current.visible) {
+        const attachedId = draggingRef.current
+          ? null
+          : ext.probes?.thermometerVesselId ?? localVesselIdRef.current;
+        const attachedVessel = attachedId ? getVesselSnapshotOrLive(attachedId) : undefined;
 
-    // Thermometer probe
-    if (thermGroupRef.current) {
-      thermGroupRef.current.visible = probes.thermometer;
-      thermGroupRef.current.position.set(-0.012, h - 0.04, 0.008);
-      if (thermColumnRef.current) {
-        const tempNorm = THREE.MathUtils.clamp((v.temperatureK - 260) / 140, 0.08, 1.0);
-        thermColumnRef.current.scale.y = tempNorm;
-        thermColumnRef.current.position.y = -0.02 + tempNorm * 0.068;
+        if (!draggingRef.current) {
+          if (attachedVessel && !attachedVessel.shattered) {
+            const h = getVesselHeight(attachedVessel.kind) * getVesselScale(attachedVessel.capacityMl);
+            thermRootRef.current.position.set(
+              attachedVessel.position[0] - 0.012,
+              attachedVessel.position[1] + h - 0.032,
+              attachedVessel.position[2] + 0.008
+            );
+            thermRootRef.current.rotation.set(0, 0, 0.14);
+            liveTempCRef.current = attachedVessel.temperatureK - 273.15;
+          } else {
+            const bp = ext.probes?.thermometerPos ?? [localPosRef.current.x, localPosRef.current.y, localPosRef.current.z];
+            localPosRef.current.set(bp[0], bp[1], bp[2]);
+            // Rest cleanly flat on the benchtop when detached
+            thermRootRef.current.position.set(bp[0], bp[1] + 0.012, bp[2]);
+            thermRootRef.current.rotation.set(0, 0.25, Math.PI / 2);
+            liveTempCRef.current = 22.0;
+          }
+        }
+
+        if (thermColumnRef.current) {
+          const tempNorm = THREE.MathUtils.clamp((liveTempCRef.current + 13) / 140, 0.08, 1.0);
+          thermColumnRef.current.scale.y = tempNorm;
+          thermColumnRef.current.position.y = -0.02 + tempNorm * 0.068;
+        }
+
+        const t = state.clock.elapsedTime;
+        if (t - lastBadgeUpdateRef.current > 0.35) {
+          lastBadgeUpdateRef.current = t;
+          setBadgeTempC(liveTempCRef.current);
+          setBadgeAttached(Boolean(attachedVessel && !attachedVessel.shattered));
+        }
       }
     }
 
-    // pH glass electrode probe
+    // --- 2. Vessel-attached secondary probes (pH, Pressure, Conductivity) ---
+    const vesselId = probes.vesselId;
+    const v = vesselId ? getVesselSnapshotOrLive(vesselId) : undefined;
+    if (!attachedRootRef.current || !v || v.shattered) {
+      if (attachedRootRef.current) attachedRootRef.current.visible = false;
+      return;
+    }
+
+    attachedRootRef.current.visible = true;
+    const h = getVesselHeight(v.kind) * getVesselScale(v.capacityMl);
+    attachedRootRef.current.position.set(v.position[0], v.position[1], v.position[2]);
+
     if (phGroupRef.current) {
       phGroupRef.current.visible = probes.ph;
       phGroupRef.current.position.set(0.014, h - 0.035, -0.008);
     }
 
-    // Bourdon dial pressure gauge
     if (pressGroupRef.current) {
       pressGroupRef.current.visible = probes.pressure || v.pressurePa > 130000;
       pressGroupRef.current.position.set(0.0, h + 0.036, 0.0);
@@ -63,79 +198,118 @@ export function AttachableProbes3D() {
       }
     }
 
-    // Dual-platinum conductivity probe
     if (condGroupRef.current) {
       condGroupRef.current.visible = probes.conductivity;
       condGroupRef.current.position.set(0.0, h - 0.03, 0.016);
     }
   });
 
+  const handleThermPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const hit = new THREE.Vector3();
+    DRAG_PLANE.constant = -BENCH_TOP_Y;
+    if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
+      draggingRef.current = true;
+      transientSceneState.orbitLockedByDrag = true;
+      const curX = thermRootRef.current?.position.x ?? localPosRef.current.x;
+      const curZ = thermRootRef.current?.position.z ?? localPosRef.current.z;
+      dragOffsetRef.current.set(curX - hit.x, 0, curZ - hit.z);
+      gl.domElement.style.cursor = 'grabbing';
+    }
+  };
+
   return (
-    <group ref={rootRef} visible={false}>
-      {/* Glass Alcohol Thermometer */}
-      <group ref={thermGroupRef}>
+    <group>
+      {/* Independently Grabbable Glass Alcohol Thermometer */}
+      <group
+        ref={thermRootRef}
+        visible={thermVisible}
+        position={[-0.12, BENCH_TOP_Y + 0.012, 0.34]}
+        onPointerDown={handleThermPointerDown}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setThermHovered(true);
+        }}
+        onPointerOut={() => setThermHovered(false)}
+      >
         <mesh position={[0, 0.045, 0]}>
-          <cylinderGeometry args={[0.0032, 0.0032, 0.165, 10]} />
-          <meshPhysicalMaterial color="#e0f2fe" transparent opacity={0.42} roughness={0.08} />
+          <cylinderGeometry args={[0.0042, 0.0042, 0.165, 10]} />
+          <meshPhysicalMaterial color="#eef2f6" transparent opacity={0.34} roughness={0.14} />
         </mesh>
         {/* Red bulb */}
         <mesh position={[0, -0.038, 0]}>
-          <sphereGeometry args={[0.0052, 10, 10]} />
-          <meshStandardMaterial color="#dc2626" roughness={0.2} />
+          <sphereGeometry args={[0.0064, 10, 10]} />
+          <meshStandardMaterial color="#b91c1c" roughness={0.32} />
         </mesh>
-        {/* Rising red alcohol column */}
+        {/* Rising alcohol column */}
         <mesh ref={thermColumnRef} position={[0, 0.02, 0]}>
-          <cylinderGeometry args={[0.0014, 0.0014, 0.13, 8]} />
-          <meshBasicMaterial color="#ef4444" toneMapped={false} />
-        </mesh>
-      </group>
-
-      {/* pH Glass Electrode */}
-      <group ref={phGroupRef}>
-        <mesh position={[0, 0.045, 0]}>
-          <cylinderGeometry args={[0.0046, 0.0046, 0.16, 12]} />
-          <meshStandardMaterial color="#1e40af" roughness={0.35} metalness={0.35} />
-        </mesh>
-        <mesh position={[0, 0.128, 0]}>
-          <cylinderGeometry args={[0.006, 0.0052, 0.024, 12]} />
-          <meshStandardMaterial color="#38bdf8" roughness={0.3} />
-        </mesh>
-        <mesh position={[0, -0.038, 0]}>
-          <sphereGeometry args={[0.0048, 10, 10]} />
-          <meshPhysicalMaterial color="#93c5fd" transparent opacity={0.65} roughness={0.06} />
-        </mesh>
-      </group>
-
-      {/* Bourdon Dial Pressure Gauge */}
-      <group ref={pressGroupRef} visible={false}>
-        <mesh position={[0, -0.022, 0]}>
-          <cylinderGeometry args={[0.004, 0.004, 0.045, 10]} />
-          <meshStandardMaterial color="#d4a017" roughness={0.28} metalness={0.85} />
-        </mesh>
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.024, 0.024, 0.012, 24]} />
-          <meshStandardMaterial color="#cbd5e1" roughness={0.25} metalness={0.85} />
-        </mesh>
-        <mesh position={[0, 0, 0.0065]}>
-          <circleGeometry args={[0.02, 24]} />
-          <meshBasicMaterial color="#f8fafc" />
-        </mesh>
-        <mesh ref={pressNeedleRef} position={[0, 0, 0.0072]}>
-          <boxGeometry args={[0.0022, 0.016, 0.001]} />
+          <cylinderGeometry args={[0.0018, 0.0018, 0.13, 8]} />
           <meshBasicMaterial color="#dc2626" />
         </mesh>
+        {/* Top eyelet cap */}
+        <mesh position={[0, 0.129, 0]}>
+          <cylinderGeometry args={[0.0048, 0.0044, 0.008, 10]} />
+          <meshStandardMaterial color="#dc2626" roughness={0.5} />
+        </mesh>
+        {(thermHovered || badgeAttached) && (
+          <Html position={[0, 0.145, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+            <div className="whitespace-nowrap rounded border border-rose-400/40 bg-slate-950/85 px-1.5 py-0.5 text-[9px] font-medium text-rose-100 shadow backdrop-blur-sm">
+              {badgeAttached ? 'In Liquid' : 'Thermometer'} · {badgeTempC.toFixed(1)}°C
+            </div>
+          </Html>
+        )}
       </group>
 
-      {/* Conductivity Probe */}
-      <group ref={condGroupRef} visible={false}>
-        <mesh position={[0, 0.04, 0]}>
-          <cylinderGeometry args={[0.0042, 0.0042, 0.145, 10]} />
-          <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.5} />
-        </mesh>
-        <mesh position={[0, 0.114, 0]}>
-          <cylinderGeometry args={[0.0056, 0.0056, 0.018, 10]} />
-          <meshStandardMaterial color="#10b981" roughness={0.3} />
-        </mesh>
+      {/* Vessel-attached secondary probes */}
+      <group ref={attachedRootRef} visible={false}>
+        {/* pH Glass Electrode */}
+        <group ref={phGroupRef}>
+          <mesh position={[0, 0.045, 0]}>
+            <cylinderGeometry args={[0.0046, 0.0046, 0.16, 12]} />
+            <meshStandardMaterial color="#1e40af" roughness={0.45} metalness={0.28} />
+          </mesh>
+          <mesh position={[0, 0.128, 0]}>
+            <cylinderGeometry args={[0.006, 0.0052, 0.024, 12]} />
+            <meshStandardMaterial color="#38bdf8" roughness={0.4} />
+          </mesh>
+          <mesh position={[0, -0.038, 0]}>
+            <sphereGeometry args={[0.0048, 10, 10]} />
+            <meshPhysicalMaterial color="#93c5fd" transparent opacity={0.55} roughness={0.14} />
+          </mesh>
+        </group>
+
+        {/* Bourdon Dial Pressure Gauge */}
+        <group ref={pressGroupRef} visible={false}>
+          <mesh position={[0, -0.022, 0]}>
+            <cylinderGeometry args={[0.004, 0.004, 0.045, 10]} />
+            <meshStandardMaterial color="#9c7e3b" roughness={0.44} metalness={0.6} />
+          </mesh>
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.024, 0.024, 0.012, 20]} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.42} metalness={0.6} />
+          </mesh>
+          <mesh position={[0, 0, 0.0065]}>
+            <circleGeometry args={[0.02, 20]} />
+            <meshBasicMaterial color="#e8edf2" />
+          </mesh>
+          <mesh ref={pressNeedleRef} position={[0, 0, 0.0072]}>
+            <boxGeometry args={[0.0022, 0.016, 0.001]} />
+            <meshBasicMaterial color="#b91c1c" />
+          </mesh>
+        </group>
+
+        {/* Conductivity Probe */}
+        <group ref={condGroupRef} visible={false}>
+          <mesh position={[0, 0.04, 0]}>
+            <cylinderGeometry args={[0.0042, 0.0042, 0.145, 10]} />
+            <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.45} />
+          </mesh>
+          <mesh position={[0, 0.114, 0]}>
+            <cylinderGeometry args={[0.0056, 0.0056, 0.018, 10]} />
+            <meshStandardMaterial color="#10b981" roughness={0.4} />
+          </mesh>
+        </group>
       </group>
     </group>
   );

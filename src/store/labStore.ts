@@ -5,9 +5,17 @@ import type {
   FluidPlume,
   FluidPlumeKind,
   LabLightingMode,
+  Phase,
+  ReactionRule,
+  Reagent,
   VesselKind,
   VesselState,
 } from '@/engine/types';
+import {
+  getReactionRules,
+  getReagentById,
+  stepSimulationLocal,
+} from '@/engine/workerClient';
 import { useTelemetryStore, type ExtraVesselMetrics } from './telemetryStore';
 
 let cachedComputeVesselMetrics: ((v: VesselState) => ExtraVesselMetrics) | null = null;
@@ -20,6 +28,232 @@ if (typeof window !== 'undefined') {
     .catch(() => {
       // Fallback estimator in telemetryStore stays active
     });
+}
+
+// Registered by replayStore.ts so resetBench() clears replay playback synchronously without circular imports
+let onResetReplayCallback: (() => void) | null = null;
+export function registerResetReplayCallback(fn: (() => void) | null): void {
+  onResetReplayCallback = fn;
+}
+
+// Throttled chemistry solver clock (runs stepSimulationLocal at ~5 Hz when a vessel has >= 2 reagents)
+let chemSimAccum = 0;
+
+// Solid particles cache (for 3D granules in solution)
+const MAX_SOLID_PARTICLES = 180;
+const ALKALI_METALS = new Set(['na', 'k', 'li', 'rb', 'cs']);
+const EFFERVESCENT_SOLIDS = new Set([
+  'mg',
+  'zn',
+  'fe',
+  'al',
+  'ca',
+  'na',
+  'k',
+  'li',
+  'caco3',
+  'nahco3',
+  'na2co3',
+  'cac2',
+  'co2_solid',
+]);
+const SOLUBLE_SALTS_COLOR: Record<string, string> = {
+  cuso4: '#1c7ca6',
+  cucl2: '#1c8566',
+  kmno4: '#5c116e',
+  k2cro4: '#d4a017',
+  k2cr2o7: '#c45b18',
+  fecl3: '#a65c14',
+  feso4: '#5c8f68',
+  niso4: '#2f855a',
+  cocl2: '#a6365c',
+  k3fecn6: '#b56e14',
+  k4fecn6: '#d4be68',
+  ki: '#e6e2c8',
+  naoh: '#e6eff5',
+  na_acetate: '#e6ecf2',
+  starch: '#0d1024',
+  phenolphthalein: '#c41e68',
+  red_cabbage: '#7d2858',
+  methylene_blue: '#1f4e8c',
+};
+
+export type DispenseToolMode = 'pour' | 'pipette' | 'spoon';
+
+export interface StagedReagentState {
+  reagentId: string;
+  name: string;
+  formula: string;
+  phase: Phase;
+  category: string;
+  colorHex: string;
+  opacity: number;
+  position: [number, number, number];
+  toolMode: DispenseToolMode;
+  isDispensing: boolean;
+  totalAddedMol: number;
+  totalAddedMl: number;
+  scoopCount: number;
+  targetVesselId: string | null;
+}
+
+export interface VesselSolidChunk {
+  id: string;
+  vesselId: string;
+  reagentId: string;
+  colorHex: string;
+  localPos: [number, number, number];
+  velY: number;
+  size: number;
+  remainingFrac: number;
+  reactive: boolean;
+  effervescent: boolean;
+  floating: boolean;
+}
+
+export interface ActiveVesselReactionInfo {
+  ruleId: string;
+  name: string;
+  equation: string;
+  category: string;
+  deltaH: number;
+  rate: number;
+  description: string;
+  visualSummary: string;
+}
+
+function summarizeReactionVisual(rule: ReactionRule): string {
+  const parts: string[] = [];
+  if (rule.producesFoam) parts.push('expanding foam');
+  if (rule.precipitateColorHex) parts.push('precipitate settling');
+  if (rule.glowColorHex) parts.push('chemiluminescence');
+  if (rule.smokeGasId) parts.push(`evolves ${rule.smokeGasId.toUpperCase()} gas/vapor`);
+  if (rule.deltaHrxnKjPerMol < -15) parts.push('exothermic warming');
+  if (rule.deltaHrxnKjPerMol > 15) parts.push('endothermic cooling');
+  if (parts.length === 0) {
+    if (rule.category === 'acid_base') parts.push('neutralization / pH shift');
+    else if (rule.category === 'precipitation') parts.push('insoluble solid forms');
+    else if (rule.category === 'redox') parts.push('electron transfer');
+    else parts.push('solution color / mixing');
+  }
+  return parts.join(' • ');
+}
+
+/**
+ * Returns rich descriptive info for active reactions inside a vessel,
+ * combining solver-reported `activeReactionRates` and matching `reactionRules.json` pairs.
+ */
+export function getActiveVesselReactions(
+  vessel: VesselState
+): ActiveVesselReactionInfo[] {
+  const rules = getReactionRules();
+  const ruleMap = new Map<string, ReactionRule>();
+  for (const r of rules) ruleMap.set(r.id, r);
+
+  const out: ActiveVesselReactionInfo[] = [];
+  const seen = new Set<string>();
+
+  for (const [ruleId, rate] of Object.entries(vessel.activeReactionRates)) {
+    if (!Number.isFinite(rate) || rate <= 1e-7) continue;
+    const rule = ruleMap.get(ruleId);
+    if (rule) {
+      seen.add(rule.id);
+      out.push({
+        ruleId: rule.id,
+        name: rule.name,
+        equation: rule.equation,
+        category: rule.category,
+        deltaH: rule.deltaHrxnKjPerMol,
+        rate,
+        description: rule.description ?? `${rule.category.replace('_', ' ')} reaction active inside vessel.`,
+        visualSummary: summarizeReactionVisual(rule),
+      });
+    } else {
+      seen.add(ruleId);
+      out.push({
+        ruleId,
+        name: ruleId.replaceAll('_', ' ').replace(/\b\w/g, (m) => m.toUpperCase()),
+        equation: 'Active dynamic process',
+        category: 'demo',
+        deltaH: 0,
+        rate,
+        description: 'Observed reaction active inside this vessel.',
+        visualSummary: 'live reaction',
+      });
+    }
+  }
+
+  // Also detect reactive reactant pairs currently present even if rate hasn't been ticked yet
+  for (const rule of rules) {
+    if (seen.has(rule.id)) continue;
+    const reactantEntries = Object.entries(rule.reactants);
+    if (reactantEntries.length === 0) continue;
+    const allPresent = reactantEntries.every(([rid]) => (vessel.contents[rid] ?? 0) > 1e-6);
+    if (allPresent) {
+      seen.add(rule.id);
+      out.push({
+        ruleId: rule.id,
+        name: rule.name,
+        equation: rule.equation,
+        category: rule.category,
+        deltaH: rule.deltaHrxnKjPerMol,
+        rate: vessel.activeReactionRates[rule.id] ?? 0,
+        description: rule.description ?? `Reactants present for ${rule.name}.`,
+        visualSummary: summarizeReactionVisual(rule),
+      });
+      if (out.length >= 6) break;
+    }
+  }
+
+  return out;
+}
+
+function buildSolidChunksForAddition(
+  vesselId: string,
+  reagentId: string,
+  colorHex: string,
+  count: number,
+  vesselContents: Record<string, number>
+): VesselSolidChunk[] {
+  const isFloating = ALKALI_METALS.has(reagentId);
+  const hasAcid =
+    (vesselContents['hcl'] ?? 0) > 0.002 ||
+    (vesselContents['h2so4'] ?? 0) > 0.002 ||
+    (vesselContents['hno3'] ?? 0) > 0.002 ||
+    (vesselContents['acetic_acid'] ?? 0) > 0.005;
+  const hasWater = (vesselContents['h2o'] ?? 0) > 0.01;
+  const isEffervescent =
+    (EFFERVESCENT_SOLIDS.has(reagentId) && (hasAcid || isFloating || reagentId === 'cac2' || reagentId === 'co2_solid'));
+  const isReactive =
+    isEffervescent ||
+    reagentId === 'ki' ||
+    reagentId === 'zn' ||
+    reagentId === 'fe' ||
+    reagentId === 'cuso4';
+
+  const chunks: VesselSolidChunk[] = [];
+  for (let i = 0; i < count; i++) {
+    const r = Math.random() * 0.42;
+    const angle = Math.random() * Math.PI * 2;
+    chunks.push({
+      id: makeId('sol'),
+      vesselId,
+      reagentId,
+      colorHex,
+      localPos: [
+        Math.cos(angle) * r,
+        1.08 + Math.random() * 0.14,
+        Math.sin(angle) * r,
+      ],
+      velY: -0.18 - Math.random() * 0.18,
+      size: 0.72 + Math.random() * 0.65,
+      remainingFrac: 1,
+      reactive: isReactive,
+      effervescent: isEffervescent && (hasWater || hasAcid),
+      floating: isFloating,
+    });
+  }
+  return chunks;
 }
 
 function detectInitialMobileMode(): boolean {
@@ -238,10 +472,13 @@ export interface HotplateControlState {
 }
 
 export interface BuretteControlState {
+  visible: boolean;
   stopcockOpen: number;
   volumeMl: number;
   capacityMl: number;
   reagentId: string;
+  reagentName: string;
+  mountedOnStand: boolean;
   position: [number, number, number];
   targetVesselId: string | null;
   dropping: boolean;
@@ -273,6 +510,8 @@ export interface BalanceControlState {
 
 export interface ProbesControlState {
   thermometer: boolean;
+  thermometerPos: [number, number, number];
+  thermometerVesselId: string | null;
   ph: boolean;
   pressure: boolean;
   conductivity: boolean;
@@ -648,7 +887,18 @@ export interface LabStoreState {
   balance: BalanceControlState;
   probes: ProbesControlState;
   activePour: ActivePourControlState | null;
+  standMountedVesselId: string | null;
   benchItems: SpawnedBenchItem[];
+  stagedReagent: StagedReagentState | null;
+  solidParticles: VesselSolidChunk[];
+  clearVfxNonce: number;
+  equipment: {
+    burnerOn: boolean;
+    hotplateOn: boolean;
+    buretteOpen: boolean;
+    smokeGeneratorOn: boolean;
+    laserOn: boolean;
+  };
   showElectroSandbox: boolean;
   activeModule: string | null;
 
@@ -732,7 +982,17 @@ export interface LabStoreState {
   setLaserPointer: (patch: Partial<LaserPointerControlState>) => void;
   setBalance: (patch: Partial<BalanceControlState>) => void;
   setProbes: (patch: Partial<ProbesControlState>) => void;
-  dispenseBuretteDrop: () => void;
+  dispenseBuretteDrop: (volumeMl?: number) => void;
+  fillBurette: (reagentId: string, volumeMl?: number, reagentName?: string, colorHex?: string) => void;
+  setBuretteMounted: (mounted: boolean, position?: [number, number, number]) => void;
+  mountVesselOnStand: (vesselId: string | null) => void;
+  moveThermometer: (pos: [number, number, number], attachedVesselId: string | null) => void;
+  toggleThermometer: () => void;
+  stageReagentBottle: (reagentId: string, preferredMode?: DispenseToolMode) => void;
+  setStagedToolMode: (mode: DispenseToolMode) => void;
+  setStagedDispensing: (active: boolean) => void;
+  dispenseFromStaged: (amountMol?: number) => void;
+  dismissStagedBottle: () => void;
   setActivePour: (pour: ActivePourControlState | null) => void;
   setShowElectroSandbox: (show: boolean) => void;
   setActiveModule: (moduleId: string | null) => void;
@@ -804,10 +1064,13 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     vesselId: null,
   },
   burette: {
+    visible: false,
     stopcockOpen: 0,
     volumeMl: 48.5,
     capacityMl: 50,
     reagentId: 'naoh',
+    reagentName: 'Sodium Hydroxide (1M)',
+    mountedOnStand: true,
     position: [-0.36, BENCH_TOP_Y, 0.14],
     targetVesselId: null,
     dropping: false,
@@ -835,13 +1098,26 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   },
   probes: {
     thermometer: false,
+    thermometerPos: [-0.12, BENCH_TOP_Y, 0.34],
+    thermometerVesselId: null,
     ph: false,
     pressure: false,
     conductivity: false,
     vesselId: null,
   },
   activePour: null,
+  standMountedVesselId: null,
   benchItems: [],
+  stagedReagent: null,
+  solidParticles: [],
+  clearVfxNonce: 0,
+  equipment: {
+    burnerOn: false,
+    hotplateOn: false,
+    buretteOpen: false,
+    smokeGeneratorOn: false,
+    laserOn: false,
+  },
   showElectroSandbox: false,
   activeModule: null,
 
@@ -984,6 +1260,90 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       }
     }
 
+    // Advance solid particles inside vessels (gravity, drag, swirl, dissolution, effervescence)
+    const solids = state.solidParticles;
+    if (solids.length > 0) {
+      const vesselMap = new Map<string, VesselState>();
+      for (const v of state.vessels) vesselMap.set(v.id, v);
+      for (let i = solids.length - 1; i >= 0; i--) {
+        const chunk = solids[i];
+        if (!chunk) continue;
+        const v = vesselMap.get(chunk.vesselId);
+        if (!v) {
+          solids.splice(i, 1);
+          continue;
+        }
+        const liquidTop = 0.96;
+        if (chunk.floating && chunk.localPos[1] <= liquidTop) {
+          chunk.localPos[1] = liquidTop - 0.02 + Math.sin(nextSimTime * 9 + i) * 0.02;
+          chunk.velY = 0;
+          const ang = nextSimTime * 3.8 + i * 2.1;
+          chunk.localPos[0] = Math.max(-0.55, Math.min(0.55, chunk.localPos[0] + Math.cos(ang) * clampedDt * 0.48));
+          chunk.localPos[2] = Math.max(-0.55, Math.min(0.55, chunk.localPos[2] + Math.sin(ang) * clampedDt * 0.48));
+        } else if (chunk.localPos[1] > 0.05) {
+          const inLiquid = chunk.localPos[1] <= liquidTop;
+          const g = inLiquid ? -0.32 : -2.6;
+          chunk.velY = Math.max(inLiquid ? -0.22 : -1.8, chunk.velY + g * clampedDt);
+          chunk.localPos[1] = Math.max(0.05, chunk.localPos[1] + chunk.velY * clampedDt);
+        } else {
+          chunk.velY = 0;
+        }
+        // Circular swirl from magnetic stir bar
+        if (v.stirRpm > 5 && chunk.localPos[1] <= liquidTop) {
+          const omega = (v.stirRpm / 320) * clampedDt * 1.4;
+          const cx = chunk.localPos[0];
+          const cz = chunk.localPos[2];
+          const cosO = Math.cos(omega);
+          const sinO = Math.sin(omega);
+          chunk.localPos[0] = cx * cosO - cz * sinO;
+          chunk.localPos[2] = cx * sinO + cz * cosO;
+        }
+        // Dissolution / reaction shrink
+        if (chunk.localPos[1] <= liquidTop) {
+          const dissolveRate = chunk.effervescent
+            ? 0.065
+            : chunk.reactive
+              ? 0.022
+              : 0.008;
+          chunk.remainingFrac -= dissolveRate * clampedDt * (1 + v.stirRpm / 500);
+          if (chunk.remainingFrac <= 0.05) {
+            solids.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    // Throttled chemistry step (~5 Hz) for vessels with >= 2 reagents so manual mixing triggers live reactions
+    if (state.simulationRunning) {
+      chemSimAccum += clampedDt;
+      if (chemSimAccum >= 0.2) {
+        const simDt = Math.min(0.25, chemSimAccum);
+        chemSimAccum = 0;
+        const hasMix = state.vessels.some(
+          (v) => Object.keys(v.contents).length >= 2 && !v.shattered
+        );
+        if (hasMix) {
+          try {
+            const res = stepSimulationLocal(state.vessels, simDt, 295.15);
+            for (let i = 0; i < state.vessels.length; i++) {
+              const target = state.vessels[i];
+              const nextV = res.vessels[i];
+              if (!target || !nextV) continue;
+              // Sync activeReactionRates & gentle thermo without destroying seeded showcase visuals on idle frames
+              if (Object.keys(nextV.activeReactionRates).length > 0) {
+                target.activeReactionRates = {
+                  ...target.activeReactionRates,
+                  ...nextV.activeReactionRates,
+                };
+              }
+            }
+          } catch {
+            // keep running cleanly
+          }
+        }
+      }
+    }
+
     // Mutate simulationTime silently for 60Hz consumers without React re-render storm
     (state as { simulationTime: number }).simulationTime = nextSimTime;
 
@@ -1004,37 +1364,76 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     }
   },
 
-  resetBench: () =>
+  resetBench: () => {
+    if (onResetReplayCallback) {
+      try {
+        onResetReplayCallback();
+      } catch {
+        // safe no-op
+      }
+    }
+    chemSimAccum = 0;
     set((s) => ({
       vessels: [],
       benchItems: [],
+      stagedReagent: null,
+      solidParticles: [],
       selectedVesselId: null,
       selectedBenchItemId: null,
       showElectroSandbox: false,
       sandbox: { ...s.sandbox, activeTab: 'none' },
       burner: { ...s.burner, enabled: false, attachedVesselId: null },
       hotplate: { ...s.hotplate, enabled: false, stirRpm: 0, vesselId: null },
-      burette: { ...s.burette, stopcockOpen: 0, dropping: false, targetVesselId: null },
+      burette: {
+        ...s.burette,
+        visible: false,
+        mountedOnStand: true,
+        stopcockOpen: 0,
+        dropping: false,
+        targetVesselId: null,
+      },
       smokeGenerator: { ...s.smokeGenerator, enabled: false },
       laserPointer: { ...s.laserPointer, enabled: false },
       balance: { ...s.balance, enabled: false, vesselId: null },
-      probes: { thermometer: false, ph: false, pressure: false, conductivity: false, vesselId: null },
+      probes: {
+        thermometer: false,
+        ph: false,
+        pressure: false,
+        conductivity: false,
+        thermometerPos: [-0.12, BENCH_TOP_Y, 0.34],
+        thermometerVesselId: null,
+        vesselId: null,
+      },
+      equipment: {
+        burnerOn: false,
+        hotplateOn: false,
+        buretteOpen: false,
+        smokeGeneratorOn: false,
+        laserOn: false,
+      },
+      standMountedVesselId: null,
+      clearVfxNonce: s.clearVfxNonce + 1,
       simulationTime: 0,
       lastEvents: [],
       activePour: null,
-    })),
+    }));
+  },
 
   loadShowcaseBench: () =>
     set((s) => ({
       vessels: createInitialVessels(),
       benchItems: [],
+      stagedReagent: null,
+      solidParticles: [],
       selectedVesselId: 'vessel-erlenmeyer-1',
       selectedBenchItemId: null,
       showElectroSandbox: false,
       sandbox: { ...s.sandbox, activeTab: 'none' },
       hotplate: { ...s.hotplate, enabled: true, stirRpm: 420, vesselId: 'vessel-erlenmeyer-1' },
-      burette: { ...s.burette, targetVesselId: 'vessel-erlenmeyer-1', dropping: false, stopcockOpen: 0 },
-      probes: { thermometer: true, ph: true, pressure: false, conductivity: false, vesselId: 'vessel-erlenmeyer-1' },
+      burette: { ...s.burette, visible: true, targetVesselId: 'vessel-erlenmeyer-1', dropping: false, stopcockOpen: 0 },
+      probes: { thermometer: true, ph: true, pressure: false, conductivity: false, thermometerPos: [-0.36, BENCH_TOP_Y + 0.08, 0.14], thermometerVesselId: 'vessel-erlenmeyer-1', vesselId: 'vessel-erlenmeyer-1' },
+      standMountedVesselId: null,
+      clearVfxNonce: s.clearVfxNonce + 1,
       simulationTime: 0,
       lastEvents: [],
       activePour: null,
@@ -1128,9 +1527,9 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         selectedVesselId: v.id,
         cameraPreset: 'bench_focus',
         cameraTransitionNonce: s.cameraTransitionNonce + 1,
-        burette: { ...s.burette, targetVesselId: v.id, stopcockOpen: 0, dropping: false },
+        burette: { ...s.burette, visible: true, mountedOnStand: true, targetVesselId: v.id, stopcockOpen: 0, dropping: false },
         hotplate: { ...s.hotplate, enabled: true, stirRpm: 280, vesselId: v.id },
-        probes: { thermometer: false, ph: true, pressure: false, conductivity: false, vesselId: v.id },
+        probes: { thermometer: false, ph: true, pressure: false, conductivity: false, thermometerPos: [-0.12, BENCH_TOP_Y, 0.34], thermometerVesselId: null, vesselId: v.id },
       }));
       return;
     }
@@ -1180,7 +1579,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         selectedVesselId: v.id,
         cameraPreset: 'bench_focus',
         cameraTransitionNonce: s.cameraTransitionNonce + 1,
-        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, vesselId: v.id },
+        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, thermometerPos: [v.position[0], BENCH_TOP_Y + 0.08, v.position[2]], thermometerVesselId: v.id, vesselId: v.id },
       }));
       return;
     }
@@ -1293,7 +1692,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         selectedVesselId: v.id,
         cameraPreset: 'bench_focus',
         cameraTransitionNonce: s.cameraTransitionNonce + 1,
-        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, vesselId: v.id },
+        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, thermometerPos: [v.position[0], BENCH_TOP_Y + 0.08, v.position[2]], thermometerVesselId: v.id, vesselId: v.id },
       }));
       return;
     }
@@ -1441,8 +1840,28 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         tag: `Added ${moles} mol ${reagentId}`,
         severity: 'info',
       };
+
+      // Spawn visible 3D solid granules/chunks whenever a solid reagent is added
+      const meta = getReagentById(reagentId);
+      const targetAfter = nextVessels.find((v) => v.id === vesselId);
+      const spawnSolids =
+        meta && meta.phase === 'solid' && targetAfter
+          ? buildSolidChunksForAddition(
+              vesselId,
+              reagentId,
+              SOLUBLE_SALTS_COLOR[reagentId] ?? meta.colorHex ?? '#cbd5e1',
+              Math.min(16, Math.max(8, Math.round(moles * 240))),
+              targetAfter.contents
+            )
+          : [];
+      const nextSolids =
+        spawnSolids.length > 0
+          ? [...s.solidParticles.slice(-(MAX_SOLID_PARTICLES - spawnSolids.length)), ...spawnSolids]
+          : s.solidParticles;
+
       return {
         vessels: nextVessels,
+        solidParticles: nextSolids,
         lastEvents: [...s.lastEvents.slice(-24), evt],
       };
     }),
@@ -1763,9 +2182,46 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     }));
   },
 
-  setBurner: (patch) => set((s) => ({ burner: { ...s.burner, ...patch } })),
+  setBurner: (patch) =>
+    set((s) => {
+      const nextBurner = { ...s.burner, ...patch };
+      const targetId = nextBurner.attachedVesselId ?? s.standMountedVesselId ?? s.selectedVesselId;
+      return {
+        burner: nextBurner,
+        vessels: targetId
+          ? s.vessels.map((v) =>
+              v.id === targetId
+                ? { ...v, heatPower: nextBurner.enabled ? Math.min(1, Math.max(0.1, nextBurner.gasFlow)) : 0 }
+                : v
+            )
+          : s.vessels,
+      };
+    }),
   setHotplate: (patch) =>
-    set((s) => ({ hotplate: { ...s.hotplate, ...patch } })),
+    set((s) => {
+      const nextHp = { ...s.hotplate, ...patch };
+      const targetId = nextHp.vesselId ?? s.selectedVesselId;
+      const heatPower = nextHp.enabled
+        ? Math.min(1, Math.max(0, (nextHp.targetTempK - 298.15) / 325))
+        : 0;
+      return {
+        hotplate: nextHp,
+        vessels: targetId
+          ? s.vessels.map((v) =>
+              v.id === targetId
+                ? {
+                    ...v,
+                    stirRpm: nextHp.enabled ? nextHp.stirRpm : 0,
+                    heatPower,
+                    ...(patch.targetTempK !== undefined && nextHp.enabled
+                      ? { temperatureK: Math.min(nextHp.targetTempK, Math.max(v.temperatureK, 295.15 + heatPower * 80)) }
+                      : {}),
+                  }
+                : v
+            )
+          : s.vessels,
+      };
+    }),
   setBurette: (patch) => set((s) => ({ burette: { ...s.burette, ...patch } })),
   setSmokeGenerator: (patch) =>
     set((s) => ({ smokeGenerator: { ...s.smokeGenerator, ...patch } })),
@@ -1774,18 +2230,219 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   setBalance: (patch) => set((s) => ({ balance: { ...s.balance, ...patch } })),
   setProbes: (patch) => set((s) => ({ probes: { ...s.probes, ...patch } })),
 
-  dispenseBuretteDrop: () => {
-    const state = get();
-    const targetId = state.burette.targetVesselId ?? state.selectedVesselId;
-    if (!targetId || state.burette.volumeMl <= 0) return;
+  fillBurette: (reagentId, volumeMl = 10, reagentName, colorHex) =>
+    set((s) => {
+      const nextVol = Math.min(s.burette.capacityMl, Number((s.burette.volumeMl + volumeMl).toFixed(2)));
+      return {
+        burette: {
+          ...s.burette,
+          visible: true,
+          reagentId,
+          reagentName: reagentName ?? reagentId,
+          colorHex: colorHex ?? s.burette.colorHex,
+          volumeMl: nextVol,
+        },
+        lastEvents: [
+          ...s.lastEvents.slice(-24),
+          { t: s.simulationTime, vesselId: 'burette', tag: `Filled burette +${volumeMl} mL ${reagentName ?? reagentId}`, severity: 'info' },
+        ],
+      };
+    }),
+
+  setBuretteMounted: (mounted, position) =>
     set((s) => ({
       burette: {
         ...s.burette,
-        volumeMl: Math.max(0, Number((s.burette.volumeMl - 0.05).toFixed(2))),
+        visible: true,
+        mountedOnStand: mounted,
+        position: mounted
+          ? [-0.36, BENCH_TOP_Y, 0.14]
+          : (position ?? [0.06, BENCH_TOP_Y, 0.36]),
+      },
+      standMountedVesselId: mounted ? null : s.standMountedVesselId,
+    })),
+
+  mountVesselOnStand: (vesselId) =>
+    set((s) => ({
+      standMountedVesselId: vesselId,
+      burette: vesselId ? { ...s.burette, mountedOnStand: false } : s.burette,
+      vessels: vesselId
+        ? s.vessels.map((v) =>
+            v.id === vesselId
+              ? { ...v, position: [-0.36, BENCH_TOP_Y + 0.18, 0.14] }
+              : v
+          )
+        : s.vessels,
+    })),
+
+  moveThermometer: (pos, attachedVesselId) =>
+    set((s) => ({
+      probes: {
+        ...s.probes,
+        thermometer: true,
+        thermometerPos: pos,
+        thermometerVesselId: attachedVesselId,
+        vesselId: attachedVesselId ?? s.probes.vesselId,
+      },
+    })),
+
+  toggleThermometer: () =>
+    set((s) => ({
+      probes: {
+        ...s.probes,
+        thermometer: !s.probes.thermometer,
+      },
+    })),
+
+  stageReagentBottle: (reagentId, preferredMode) => {
+    const state = get();
+    const meta: Reagent | undefined = getReagentById(reagentId);
+    const phase: Phase = meta?.phase ?? 'aqueous';
+    const category = meta?.category ?? 'salt';
+    const name = meta?.name ?? reagentId;
+    const formula = meta?.formula ?? reagentId;
+    const colorHex = meta?.colorHex ?? '#e6eff5';
+    const opacity = meta?.opacity ?? 0.55;
+
+    // Auto-spawn a clean 250 mL beaker if the table is empty
+    let targetId = state.selectedVesselId ?? state.vessels[0]?.id ?? null;
+    if (!targetId) {
+      targetId = state.spawnVessel('beaker', '250 mL Beaker', 250);
+      set((s) => ({
+        vessels: s.vessels.map((v) =>
+          v.id === targetId
+            ? {
+                ...v,
+                volumeMl: 100,
+                contents: { h2o: 5.55 },
+                baseColorHex: '#e6eff5',
+                baseOpacity: 0.22,
+              }
+            : v
+        ),
+      }));
+    }
+
+    const target = get().vessels.find((v) => v.id === targetId);
+    const bx = target ? Math.min(0.32, target.position[0] + 0.19) : 0.12;
+    const bz = target ? target.position[2] + 0.04 : 0.18;
+
+    const mode: DispenseToolMode =
+      preferredMode ??
+      (phase === 'solid'
+        ? 'spoon'
+        : category === 'indicator' || category === 'fluorophore'
+          ? 'pipette'
+          : 'pour');
+
+    set({
+      stagedReagent: {
+        reagentId,
+        name,
+        formula,
+        phase,
+        category,
+        colorHex,
+        opacity,
+        position: [bx, BENCH_TOP_Y, bz],
+        toolMode: mode,
+        isDispensing: false,
+        totalAddedMol: 0,
+        totalAddedMl: 0,
+        scoopCount: 0,
+        targetVesselId: targetId,
+      },
+    });
+  },
+
+  setStagedToolMode: (toolMode) =>
+    set((s) => ({
+      stagedReagent: s.stagedReagent
+        ? { ...s.stagedReagent, toolMode, isDispensing: false }
+        : null,
+    })),
+
+  setStagedDispensing: (isDispensing) =>
+    set((s) => ({
+      stagedReagent: s.stagedReagent
+        ? { ...s.stagedReagent, isDispensing }
+        : null,
+    })),
+
+  dispenseFromStaged: (amountMol) => {
+    const state = get();
+    const staged = state.stagedReagent;
+    if (!staged) return;
+    const targetId =
+      staged.targetVesselId ??
+      state.selectedVesselId ??
+      state.vessels[0]?.id ??
+      null;
+    if (!targetId) return;
+
+    const mode = staged.toolMode;
+    const mol =
+      amountMol ??
+      (mode === 'pipette' ? 0.002 : mode === 'spoon' ? 0.02 : 0.015);
+    const ml = mode === 'pipette' ? 0.25 : mode === 'spoon' ? 1.0 : 4.0;
+
+    state.addReagent(targetId, staged.reagentId, mol, [
+      (Math.random() - 0.5) * 0.22,
+      0.92,
+      (Math.random() - 0.5) * 0.22,
+    ]);
+
+    // If user explicitly scooped with Spoon on a salt whose catalog entry is 'aqueous', still spawn visible 3D solid crystals
+    if (mode === 'spoon' && staged.phase !== 'solid') {
+      const targetAfter = get().vessels.find((v) => v.id === targetId);
+      if (targetAfter) {
+        const extra = buildSolidChunksForAddition(
+          targetId,
+          staged.reagentId,
+          SOLUBLE_SALTS_COLOR[staged.reagentId] ?? staged.colorHex,
+          10,
+          targetAfter.contents
+        );
+        set((s) => ({
+          solidParticles: [
+            ...s.solidParticles.slice(-(MAX_SOLID_PARTICLES - extra.length)),
+            ...extra,
+          ],
+        }));
+      }
+    }
+
+    set((s) => ({
+      stagedReagent: s.stagedReagent
+        ? {
+            ...s.stagedReagent,
+            totalAddedMol: Number((s.stagedReagent.totalAddedMol + mol).toFixed(4)),
+            totalAddedMl: Number((s.stagedReagent.totalAddedMl + ml).toFixed(2)),
+            scoopCount:
+              mode === 'spoon'
+                ? s.stagedReagent.scoopCount + 1
+                : s.stagedReagent.scoopCount,
+          }
+        : null,
+    }));
+  },
+
+  dismissStagedBottle: () => set({ stagedReagent: null }),
+
+  dispenseBuretteDrop: (volumeMl = 0.05) => {
+    const state = get();
+    const targetId = state.burette.targetVesselId ?? state.selectedVesselId ?? state.vessels[0]?.id ?? null;
+    if (!targetId || state.burette.volumeMl <= 0) return;
+    const actualVol = Math.min(volumeMl, state.burette.volumeMl);
+    const moles = actualVol * 0.05; // ~0.05 mol per mL concentrated demo step scaled cleanly
+    set((s) => ({
+      burette: {
+        ...s.burette,
+        volumeMl: Math.max(0, Number((s.burette.volumeMl - actualVol).toFixed(2))),
         dropping: true,
       },
     }));
-    state.addReagent(targetId, state.burette.reagentId, 0.0025, [0, 0.94, 0]);
+    state.addReagent(targetId, state.burette.reagentId, Math.max(0.0025, moles), [0, 0.94, 0]);
     window.setTimeout(() => {
       set((s) => ({ burette: { ...s.burette, dropping: false } }));
     }, 280);

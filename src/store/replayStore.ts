@@ -5,7 +5,7 @@ import {
   type ReplayEventMarker as RecorderMarker,
 } from '@/engine/replay/ReplayRecorder';
 import { registerReplaySnapshotGetter } from '@/scene/vfx/sceneBridge';
-import { useLabStore } from './labStore';
+import { registerResetReplayCallback, useLabStore } from './labStore';
 
 export type ReplayMode = 'live' | 'recording' | 'playback';
 
@@ -346,4 +346,9 @@ registerReplaySnapshotGetter(() => {
     t: s.currentTime,
     vessels: s.currentSnapshot.vessels,
   };
+});
+
+// Clear replay playback immediately when user clicks Clear Table (resetBench)
+registerResetReplayCallback(() => {
+  useReplayStore.getState().exitPlayback();
 });

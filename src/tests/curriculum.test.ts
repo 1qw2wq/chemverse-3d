@@ -6,7 +6,7 @@ import {
   generateLabReportMarkdown,
   useCurriculumStore,
 } from '@/store/curriculumStore';
-import { useLabStore } from '@/store/labStore';
+import { getActiveVesselReactions, useLabStore } from '@/store/labStore';
 import { useReplayStore } from '@/store/replayStore';
 import {
   findTitrationEquivalence,
@@ -38,6 +38,54 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     expect(useLabStore.getState().vessels.length).toBe(0);
     expect(useLabStore.getState().showElectroSandbox).toBe(true);
     expect(useLabStore.getState().sandbox.activeTab).toBe('electro');
+  });
+
+  it('stages physical bottle/pipette/spoon, spawns solid granules, detects live reactions, and clears completely', () => {
+    const store = useLabStore.getState();
+    store.resetBench();
+    const beforeNonce = useLabStore.getState().clearVfxNonce;
+
+    // Staging solid metal (zn) on empty table auto-spawns beaker & selects spoon mode
+    store.stageReagentBottle('zn');
+    let s = useLabStore.getState();
+    expect(s.vessels.length).toBe(1);
+    expect(s.stagedReagent?.toolMode).toBe('spoon');
+
+    // Scooping spawns visible 3D solid granules inside beaker
+    s.dispenseFromStaged(0.02);
+    s = useLabStore.getState();
+    expect(s.solidParticles.length).toBeGreaterThan(0);
+    expect(s.stagedReagent?.scoopCount).toBe(1);
+
+    // Explicitly switching aqueous salt (cuso4) to Spoon also spawns visible solid crystals
+    const solidsBefore = s.solidParticles.length;
+    s.stageReagentBottle('cuso4', 'spoon');
+    useLabStore.getState().dispenseFromStaged(0.02);
+    expect(useLabStore.getState().solidParticles.length).toBeGreaterThan(solidsBefore);
+
+    // Adding reactive pair populates Live Reactions in Beaker
+    const vid = s.vessels[0]!.id;
+    s.addReagent(vid, 'hcl', 0.02);
+    s.addReagent(vid, 'naoh', 0.02);
+    const updatedVessel = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    const activeRxns = getActiveVesselReactions(updatedVessel);
+    expect(activeRxns.length).toBeGreaterThan(0);
+    expect(activeRxns[0]?.equation).toBeTruthy();
+
+    // Indicator stages in pipette mode
+    s.stageReagentBottle('phenolphthalein');
+    expect(useLabStore.getState().stagedReagent?.toolMode).toBe('pipette');
+
+    // 1-click Clear Table wipes EVERYTHING cleanly and increments clearVfxNonce
+    useLabStore.getState().resetBench();
+    const cleared = useLabStore.getState();
+    expect(cleared.vessels.length).toBe(0);
+    expect(cleared.benchItems.length).toBe(0);
+    expect(cleared.stagedReagent).toBeNull();
+    expect(cleared.solidParticles.length).toBe(0);
+    expect(cleared.burette.visible).toBe(false);
+    expect(cleared.hotplate.enabled).toBe(false);
+    expect(cleared.clearVfxNonce).toBeGreaterThan(beforeNonce);
   });
 
   it('contains all 13 guided practicals across AP (5), IB SL/HL (4), and A-Level (4)', () => {
