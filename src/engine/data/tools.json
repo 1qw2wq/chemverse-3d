@@ -594,13 +594,13 @@
   },
   {
     "id": "heating_mantle",
-    "name": "Heating Mantle (500 mL)",
+    "name": "Reflux Heating Mantle",
     "category": "heating",
-    "description": "Curved electric mantle for round-bottom flasks.",
+    "description": "Hemispherical braided-fiberglass lab heating mantle with temperature dial and power LED.",
     "spawnType": "bench_item",
-    "itemModel": "hotplate",
+    "itemModel": "heating_mantle",
     "colorHex": "#475569",
-    "actionHint": "Click to toggle heating mantle"
+    "actionHint": "Click to toggle 420 W heating mantle beneath flask"
   },
   {
     "id": "water_bath",
@@ -1636,9 +1636,9 @@
     "name": "Benchtop Digital pH Meter",
     "category": "probe",
     "spawnType": "bench_item",
-    "itemModel": "uv_vis_spec",
-    "colorHex": "#cbd2d9",
-    "actionHint": "Click to read exact pH",
+    "itemModel": "ph_meter_console",
+    "colorHex": "#cfd6dc",
+    "actionHint": "Click to read exact pH & electrode mV",
     "description": "Two-point calibrated benchtop meter."
   },
   {
@@ -1646,9 +1646,9 @@
     "name": "Benchtop Vortex Mixer",
     "category": "heating",
     "spawnType": "bench_item",
-    "itemModel": "hotplate",
-    "colorHex": "#64748b",
-    "actionHint": "Click to vortex-mix selected vessel",
+    "itemModel": "vortex_mixer",
+    "colorHex": "#475569",
+    "actionHint": "Click to vortex-mix selected vessel (2800 RPM)",
     "description": "Rapid orbital tube & flask mixer."
   },
   {
@@ -2076,9 +2076,9 @@
     "name": "Mini Vacuum Filtration Pump",
     "category": "apparatus",
     "spawnType": "bench_item",
-    "itemModel": "centrifuge",
-    "colorHex": "#7d8690",
-    "actionHint": "Click to pull filtrate through funnel",
+    "itemModel": "vacuum_pump",
+    "colorHex": "#5c6672",
+    "actionHint": "Click to filter precipitate & pull vacuum",
     "description": "Oil-free pump for Büchner funnel filtration."
   },
   {
@@ -2150,5 +2150,45 @@
     "colorHex": "#dedbd2",
     "actionHint": "Click to evaporate aqueous solution",
     "description": "Glazed rim dish for salt recovery."
+  },
+  {
+    "id": "ph_meter_console",
+    "name": "Digital Benchtop pH Meter",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "ph_meter_console",
+    "colorHex": "#cfd6dc",
+    "actionHint": "Click to read exact pH & mV electrode potential",
+    "description": "High-precision benchtop pH console with backlit LCD and articulated glass probe arm."
+  },
+  {
+    "id": "vortex_mixer",
+    "name": "Laboratory Vortex Mixer",
+    "category": "heating",
+    "spawnType": "bench_item",
+    "itemModel": "vortex_mixer",
+    "colorHex": "#475569",
+    "actionHint": "Click to spin & vortex-mix selected vessel up to 2800 RPM",
+    "description": "Heavy cast-metal orbital vortex mixer with rubber cone cup and RPM dial."
+  },
+  {
+    "id": "conductivity_meter",
+    "name": "Digital Conductivity / TDS Meter",
+    "category": "probe",
+    "spawnType": "bench_item",
+    "itemModel": "conductivity_meter",
+    "colorHex": "#c8d1d9",
+    "actionHint": "Click to measure Kohlrausch conductivity (mS/cm) & electrolyte class",
+    "description": "Dual-platinum benchtop conductivity meter classifying strong, weak, and nonelectrolytes."
+  },
+  {
+    "id": "vacuum_pump",
+    "name": "Buchner Vacuum Filtration Pump",
+    "category": "apparatus",
+    "spawnType": "bench_item",
+    "itemModel": "vacuum_pump",
+    "colorHex": "#5c6672",
+    "actionHint": "Click to filter suspended precipitate flocs & clear filtrate",
+    "description": "Compact diaphragm vacuum pump with kPa pressure gauge and silicone filtration hose."
   }
 ]

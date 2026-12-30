@@ -566,6 +566,11 @@ const BENCH_ITEM_RADIUS: Record<string, number> = {
   distillation_rig: 0.132,
   kipp_generator: 0.068,
   pipette_pump: 0.042,
+  ph_meter_console: 0.095,
+  vortex_mixer: 0.068,
+  conductivity_meter: 0.092,
+  heating_mantle: 0.088,
+  vacuum_pump: 0.104,
 };
 
 export function getBenchItemRadius(model: string): number {

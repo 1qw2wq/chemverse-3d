@@ -270,10 +270,16 @@ export function BubblesSystem() {
         v.position[1] + b.localOffset.y,
         v.position[2] + b.localOffset.z + wobbleZ
       );
-      // Slight oblate spheroid deformation on larger rising bubbles
+      // Slight oblate spheroid deformation on larger rising bubbles (bounds & NaN guarded)
+      if (visible >= maxActive) break;
+      const px = v.position[0] + b.localOffset.x + wobbleX;
+      const py = v.position[1] + b.localOffset.y;
+      const pz = v.position[2] + b.localOffset.z + wobbleZ;
+      if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) continue;
       const isLarge = b.radius > 0.0024;
       const sx = b.radius * popScale * (isLarge ? 1.09 : 1.0);
       const sy = b.radius * popScale * (isLarge ? 0.84 : 1.0);
+      dummy.position.set(px, py, pz);
       dummy.scale.set(sx, sy, sx);
       dummy.updateMatrix();
       inst.setMatrixAt(visible++, dummy.matrix);

@@ -7,6 +7,7 @@ import { getVesselSnapshotOrLive } from './sceneBridge';
 
 const LOBES_PER_VESSEL = 22;
 const MAX_LOBES = 88;
+const MAX_TRAYS = 4;
 
 interface FoamLobeSpec {
   angle: number;
@@ -102,6 +103,7 @@ export function FoamEruption3D() {
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const tmpColor = useMemo(() => new THREE.Color(), []);
+  const foamTint = useMemo(() => new THREE.Color('#e3d6b4'), []);
   const smoothExpRef = useRef<Record<string, number>>({});
 
   useEffect(
@@ -138,15 +140,17 @@ export function FoamEruption3D() {
       const vScale = getVesselScale(v.capacityMl);
       const scaledH = dims.height * vScale;
       const scaledR = dims.outerR * vScale;
-      // Place spill tray under erupting vessel
-      dummy.position.set(v.position[0], v.position[1] + 0.005, v.position[2]);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      trays.setMatrixAt(trayCount++, dummy.matrix);
+      // Place spill tray under erupting vessel (guarded against MAX_TRAYS overflow)
+      if (trayCount < MAX_TRAYS) {
+        dummy.position.set(v.position[0], v.position[1] + 0.005, v.position[2]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        trays.setMatrixAt(trayCount++, dummy.matrix);
+      }
 
       // Natural creamy iodine-ochre porous foam tint for Elephant Toothpaste
-      tmpColor.set(v.baseColorHex).lerp(new THREE.Color('#e3d6b4'), 0.78);
+      tmpColor.set(v.baseColorHex).lerp(foamTint, 0.78);
 
       for (let li = 0; li < LOBES_PER_VESSEL; li++) {
         if (count >= MAX_LOBES) break;
@@ -202,7 +206,7 @@ export function FoamEruption3D() {
     <group>
       <instancedMesh
         ref={trayRef}
-        args={[trayGeo, trayMat, 4]}
+        args={[trayGeo, trayMat, MAX_TRAYS]}
         frustumCulled={false}
         receiveShadow
       />

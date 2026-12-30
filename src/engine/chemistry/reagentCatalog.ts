@@ -50,7 +50,12 @@ export type LabToolItemModel =
   | 'water_bath'
   | 'distillation_rig'
   | 'kipp_generator'
-  | 'pipette_pump';
+  | 'pipette_pump'
+  | 'ph_meter_console'
+  | 'vortex_mixer'
+  | 'conductivity_meter'
+  | 'heating_mantle'
+  | 'vacuum_pump';
 
 export interface LabToolItem {
   id: string;

@@ -22,6 +22,7 @@ import {
   lerpHex,
 } from '@/engine/chemistry/colorMixer';
 import { solveExactPH } from '@/engine/chemistry/phSolver';
+import { computeSolutionConductivityMsCm } from '@/engine/chemistry/metrics';
 import {
   createDefaultElectroCellConfig,
   evaluateElectroCell,
@@ -318,8 +319,15 @@ export function getVesselThermalStatus(
   const inIceBath = state.benchItems.some(
     (item) => item.itemModel === 'ice_bath' && distXZ(vessel.position, item.position) < ICE_BATH_RADIUS
   );
+  const onHeatingMantle = state.benchItems.some(
+    (item) =>
+      item.itemModel === 'heating_mantle' &&
+      item.active &&
+      distXZ(vessel.position, item.position) < 0.14
+  );
 
   const pHotplate = onHotplate ? 5.5 * (plateTempK - vessel.temperatureK) : 0;
+  const pMantle = onHeatingMantle ? 420 : 0;
   const pBurner = overBurner
     ? (320 + 680 * state.burner.gasFlow) * (0.65 + 0.55 * state.burner.airCollarOpen)
     : 0;
@@ -337,10 +345,10 @@ export function getVesselThermalStatus(
   const pAmbient = -(pConv + pRad);
 
   const powerInWatts =
-    Math.max(0, pHotplate) + Math.max(0, pBurner) + Math.max(0, pLighter);
+    Math.max(0, pHotplate) + Math.max(0, pMantle) + Math.max(0, pBurner) + Math.max(0, pLighter);
   const powerLossWatts =
     Math.max(0, -pAmbient) + Math.max(0, -pIce) + Math.max(0, -pHotplate);
-  const pExternal = pHotplate + pBurner + pLighter + pIce;
+  const pExternal = pHotplate + pMantle + pBurner + pLighter + pIce;
   const pNet = pExternal + pAmbient;
 
   let source: ThermalSourceKind = 'ambient';
@@ -350,6 +358,9 @@ export function getVesselThermalStatus(
     source = 'burner';
     const flameLabel = state.burner.airCollarOpen > 0.5 ? 'Blue' : 'Yellow';
     label = `Over Bunsen Burner (${flameLabel})`;
+  } else if (onHeatingMantle) {
+    source = 'hotplate';
+    label = 'Heating Mantle 420 W';
   } else if (onHotplate) {
     source = 'hotplate';
     label = state.hotplate.enabled
@@ -874,7 +885,12 @@ export type BenchItemModel =
   | 'water_bath'
   | 'distillation_rig'
   | 'kipp_generator'
-  | 'pipette_pump';
+  | 'pipette_pump'
+  | 'ph_meter_console'
+  | 'vortex_mixer'
+  | 'conductivity_meter'
+  | 'heating_mantle'
+  | 'vacuum_pump';
 
 export interface SpawnedBenchItem {
   id: string;
@@ -926,6 +942,11 @@ const VALID_BENCH_MODELS = new Set<BenchItemModel>([
   'distillation_rig',
   'kipp_generator',
   'pipette_pump',
+  'ph_meter_console',
+  'vortex_mixer',
+  'conductivity_meter',
+  'heating_mantle',
+  'vacuum_pump',
 ]);
 
 function phToUniversalHex(pH: number): string {
@@ -957,6 +978,11 @@ function inferBenchItemModel(tool: BenchItemSpawnInput): BenchItemModel {
   if (key.includes('ice')) return 'ice_bath';
   if (key.includes('centrifuge')) return 'centrifuge';
   if (key.includes('uv') || key.includes('spec')) return 'uv_vis_spec';
+  if (key.includes('ph meter') || key.includes('benchtop ph')) return 'ph_meter_console';
+  if (key.includes('vortex')) return 'vortex_mixer';
+  if (key.includes('conductivity') || key.includes('tds meter')) return 'conductivity_meter';
+  if (key.includes('heating mantle') || key.includes('mantle')) return 'heating_mantle';
+  if (key.includes('vacuum pump') || key.includes('filtration pump')) return 'vacuum_pump';
   if (key.includes('ph strip') || key.includes('indicator strip')) return 'ph_strip_pack';
   if (key.includes('calorimet')) return 'calorimeter_cup';
   if (key.includes('syringe')) return 'gas_syringe';
@@ -2989,7 +3015,9 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         ...s.vessels
           .filter((v) => v.id !== vesselId && v.id !== s.standMountedVesselId)
           .map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
-        ...s.benchItems.map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
+        ...s.benchItems
+          .filter((it) => it.itemModel !== 'heating_mantle')
+          .map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
       ];
       const safePos: [number, number, number] = isStandPos
         ? position
@@ -3652,6 +3680,79 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       state.addReagent(target.id, 'h2o', 0.28, [0, 0.9, 0]);
       statusText = 'Dispensed 5.0 mL aliquot';
       active = true;
+    } else if (item.itemModel === 'ph_meter_console' && target) {
+      const mv = Number((59.16 * (7 - target.pH)).toFixed(1));
+      numericValue = Number(target.pH.toFixed(2));
+      sampledColorHex = phToUniversalHex(target.pH);
+      statusText = `pH ${target.pH.toFixed(2)} • ${mv >= 0 ? '+' : ''}${mv.toFixed(1)} mV`;
+      active = true;
+    } else if (item.itemModel === 'vortex_mixer' && target) {
+      if (active) {
+        state.updateVesselParam(target.id, { stirRpm: 1200 });
+        set((s) => ({
+          vessels: s.vessels.map((v) =>
+            v.id === target.id
+              ? {
+                  ...v,
+                  plumes: v.plumes.map((p) => ({
+                    ...p,
+                    radius: Math.min(2.3, p.radius + 0.35),
+                  })),
+                }
+              : v
+          ),
+        }));
+        numericValue = 2800;
+        statusText = 'Vortexing 2800 RPM';
+      } else {
+        state.updateVesselParam(target.id, { stirRpm: 0 });
+        numericValue = 0;
+        statusText = 'Standby (0 RPM)';
+      }
+    } else if (item.itemModel === 'conductivity_meter' && target) {
+      const condMsCm = Number(
+        computeSolutionConductivityMsCm(
+          target.contents,
+          target.volumeMl,
+          target.temperatureK
+        ).toFixed(2)
+      );
+      numericValue = condMsCm;
+      const cls =
+        condMsCm >= 10
+          ? 'Strong'
+          : condMsCm >= 0.5
+            ? 'Weak'
+            : 'Nonelectrolyte';
+      statusText = `${condMsCm.toFixed(2)} mS/cm • ${cls}`;
+      active = true;
+    } else if (item.itemModel === 'heating_mantle') {
+      numericValue = active ? 220 : 22;
+      statusText = active ? 'Heating Mantle 420 W (active)' : 'Standby (22 °C)';
+    } else if (item.itemModel === 'vacuum_pump' && target) {
+      const beforeCount = state.solidParticles.filter(
+        (sp) => sp.vesselId === target.id && sp.kind === 'floc'
+      ).length;
+      if (active) {
+        set((s) => ({
+          solidParticles: s.solidParticles.filter(
+            (sp) => !(sp.vesselId === target.id && sp.kind === 'floc')
+          ),
+          vessels: s.vessels.map((v) =>
+            v.id === target.id
+              ? { ...v, sedimentHeight: Math.max(0, Number((v.sedimentHeight - 0.14).toFixed(3))) }
+              : v
+          ),
+        }));
+        numericValue = beforeCount;
+        statusText =
+          beforeCount > 0
+            ? `Filtered ${beforeCount} flocs • Clear filtrate`
+            : 'Vacuum running • Clear filtrate';
+      } else {
+        numericValue = 0;
+        statusText = 'Pump stopped (101 kPa)';
+      }
     }
 
     set((s) => ({
@@ -3992,7 +4093,9 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     set((s) => {
       const obstacles: BenchObstacle[] = [
         ...s.vessels.map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
-        ...s.benchItems.map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
+        ...s.benchItems
+          .filter((it) => it.itemModel !== 'heating_mantle')
+          .map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
         ...s.stagedReagents.filter((b) => b.id !== bottleId).map((b) => ({ x: b.position[0], z: b.position[2], r: 0.058 })),
       ];
       const safePos = resolveSafeBenchPos(position[0], position[2], 0.055, obstacles, true);

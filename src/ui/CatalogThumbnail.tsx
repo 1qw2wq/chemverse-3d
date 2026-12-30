@@ -254,6 +254,53 @@ export function ToolThumbnail({ tool }: { tool: ToolThumbInput }) {
         <rect x="13" y="28" width="12" height="5" rx="0.8" fill="#0f172a" />
       </>
     );
+  } else if (m === 'ph_meter_console') {
+    body = (
+      <>
+        <rect x="6" y="20" width="24" height="16" rx="2" fill="#334155" stroke="#94a3b8" strokeWidth="1.2" />
+        <rect x="9" y="23" width="18" height="7" rx="1" fill="#0f172a" stroke="#22d3ee" strokeWidth="0.8" />
+        <text x="18" y="28.2" textAnchor="middle" fontSize="4.6" fill="#67e8f9">7.00</text>
+        <path d="M29 24 L34 10 L36 10" fill="none" stroke="#94a3b8" strokeWidth="1.6" />
+        <rect x="34.5" y="10" width="3" height="22" rx="1.2" fill="#e2e8f0" fillOpacity="0.6" stroke="#cbd5e1" strokeWidth="0.9" />
+      </>
+    );
+  } else if (m === 'vortex_mixer') {
+    body = (
+      <>
+        <path d="M9 36 L12 20 L32 20 L35 36 Z" fill="#475569" stroke="#94a3b8" strokeWidth="1.2" />
+        <ellipse cx="22" cy="18" rx="7" ry="4" fill="#1e293b" stroke="#22d3ee" strokeWidth="1" />
+        <circle cx="22" cy="29" r="3" fill="#22c55e" />
+        <path d="M16 11 Q22 6 28 11" fill="none" stroke="#38bdf8" strokeWidth="1.3" strokeDasharray="2 1.5" />
+      </>
+    );
+  } else if (m === 'conductivity_meter') {
+    body = (
+      <>
+        <rect x="6" y="19" width="24" height="17" rx="2" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.2" />
+        <rect x="9" y="22" width="18" height="7" rx="1" fill="#0f172a" stroke="#fbbf24" strokeWidth="0.8" />
+        <text x="18" y="27.2" textAnchor="middle" fontSize="4.2" fill="#fcd34d">mS/cm</text>
+        <line x1="35" y1="10" x2="35" y2="33" stroke="#cbd5e1" strokeWidth="2.5" />
+        <rect x="33.2" y="29" width="3.6" height="4" rx="0.8" fill="#64748b" />
+      </>
+    );
+  } else if (m === 'heating_mantle') {
+    body = (
+      <>
+        <path d="M7 18 L37 18 L35 36 L9 36 Z" fill="#475569" stroke="#94a3b8" strokeWidth="1.2" />
+        <path d="M12 18 A10 8 0 0 0 32 18 Z" fill="#f97316" fillOpacity="0.55" stroke="#fdba74" strokeWidth="1" />
+        <circle cx="15" cy="29" r="2.8" fill="#f59e0b" />
+        <circle cx="29" cy="29" r="2.2" fill="#ef4444" />
+      </>
+    );
+  } else if (m === 'vacuum_pump') {
+    body = (
+      <>
+        <rect x="8" y="22" width="26" height="14" rx="2.5" fill="#334155" stroke="#94a3b8" strokeWidth="1.2" />
+        <circle cx="16" cy="17" r="5" fill="#f1f5f9" stroke="#64748b" strokeWidth="1.2" />
+        <line x1="16" y1="17" x2="19" y2="14" stroke="#ef4444" strokeWidth="1.2" />
+        <path d="M27 22 Q27 10 38 10" fill="none" stroke="#94a3b8" strokeWidth="2" />
+      </>
+    );
   } else {
     // Default Beaker
     body = (

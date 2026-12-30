@@ -718,4 +718,50 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     expect(pts.length).toBeGreaterThan(10);
     expect(pts[pts.length - 1]!.titrationBaseMl).toBeCloseTo(25.5, 1);
   });
+
+  it('supports all 5 new interactive tools (pH meter, conductivity meter, vortex mixer, heating mantle, vacuum pump)', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    lab.addReagent(vid, 'h2o', 5.55, undefined, 100);
+    lab.addReagent(vid, 'hcl', 0.05, undefined, 10);
+
+    // 1) Digital Benchtop pH Meter
+    const phId = lab.spawnBenchItem({ id: 'ph_meter_console', name: 'Digital Benchtop pH Meter', category: 'probes', itemModel: 'ph_meter_console' });
+    lab.interactBenchItem(phId);
+    const phItem = useLabStore.getState().benchItems.find((b) => b.id === phId)!;
+    expect(phItem.active).toBe(true);
+    expect(phItem.statusText).toContain('pH');
+    expect(phItem.statusText).toContain('mV');
+
+    // 2) Conductivity Meter (HCl strong acid => high conductivity)
+    const condId = lab.spawnBenchItem({ id: 'conductivity_meter', name: 'Conductivity Meter', category: 'probes', itemModel: 'conductivity_meter' });
+    lab.interactBenchItem(condId);
+    const condItem = useLabStore.getState().benchItems.find((b) => b.id === condId)!;
+    expect(condItem.numericValue).toBeGreaterThan(20);
+    expect(condItem.statusText).toContain('Strong');
+
+    // 3) Vortex Mixer boosts stir RPM to max
+    const vId = lab.spawnBenchItem({ id: 'vortex_mixer', name: 'Laboratory Vortex Mixer', category: 'heating', itemModel: 'vortex_mixer' });
+    lab.interactBenchItem(vId);
+    expect(useLabStore.getState().vessels.find((v) => v.id === vid)!.stirRpm).toBe(1200);
+    expect(useLabStore.getState().benchItems.find((b) => b.id === vId)!.statusText).toContain('2800 RPM');
+
+    // 4) Heating Mantle raises temperature when vessel sits within 0.14 m
+    const mId = lab.spawnBenchItem({ id: 'heating_mantle', name: 'Reflux Heating Mantle', category: 'heating', itemModel: 'heating_mantle' });
+    lab.interactBenchItem(mId);
+    const mPos = useLabStore.getState().benchItems.find((b) => b.id === mId)!.position;
+    useLabStore.getState().moveVessel(vid, [mPos[0], mPos[1], mPos[2]]);
+    const tBefore = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
+    for (let i = 0; i < 100; i++) useLabStore.getState().advancePlumes(0.05);
+    expect(useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK).toBeGreaterThan(tBefore + 2.0);
+
+    // 5) Vacuum Pump filters out suspended precipitate flocs
+    useLabStore.getState().spawnPlume(vid, 'precipitate_cloud', '#d4a017');
+    expect(useLabStore.getState().solidParticles.some((sp) => sp.vesselId === vid && sp.kind === 'floc')).toBe(true);
+    const vacId = lab.spawnBenchItem({ id: 'vacuum_pump', name: 'Buchner Vacuum Pump', category: 'separation', itemModel: 'vacuum_pump' });
+    lab.interactBenchItem(vacId);
+    expect(useLabStore.getState().solidParticles.some((sp) => sp.vesselId === vid && sp.kind === 'floc')).toBe(false);
+    expect(useLabStore.getState().benchItems.find((b) => b.id === vacId)!.statusText).toContain('Filtered');
+  });
 });

@@ -7,3 +7,4 @@ export * from '@/engine/chemistry/solubilitySolver';
 export * from '@/engine/chemistry/colorMixer';
 export * from '@/engine/chemistry/simulationEngine';
 export * from '@/engine/chemistry/metrics';
+export * from '@/engine/chemistry/molecularDipole';

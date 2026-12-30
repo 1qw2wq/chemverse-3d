@@ -9,9 +9,19 @@
  */
 import * as Comlink from 'comlink';
 import {
+  computeSolutionConductivityMsCm,
   computeVesselMetrics,
   type VesselMetrics,
 } from '@/engine/chemistry/metrics';
+import {
+  build3DMolecule,
+  computeMolecularDipole,
+  measureBondAngleDeg,
+  measureBondDistanceAngstrom,
+  PAULING_EN,
+  sampleElectrostaticPotential,
+  stepDipoleInElectricField,
+} from '@/engine/chemistry/molecularDipole';
 import {
   addReagentToVesselLocal,
   resetSimulationStateLocal,
@@ -45,6 +55,14 @@ export {
   addReagentToVesselLocal,
   resetSimulationStateLocal,
   computeVesselMetrics,
+  computeSolutionConductivityMsCm,
+  build3DMolecule,
+  computeMolecularDipole,
+  sampleElectrostaticPotential,
+  stepDipoleInElectricField,
+  measureBondDistanceAngstrom,
+  measureBondAngleDeg,
+  PAULING_EN,
 };
 export type {
   LabToolCategory,

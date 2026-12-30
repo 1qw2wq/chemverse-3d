@@ -2,24 +2,33 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import {
   addReagentToVesselLocal,
   antoineVaporPressurePa,
+  build3DMolecule,
   computeArrheniusRateConstant,
   computeConductivityMsPerCm,
   computeGasBuoyancyFactor,
   computeGibbsSpontaneity,
+  computeLiquidVisuals,
+  computeMolecularDipole,
   computeReactionEnthalpyFromHf,
   computeRedoxPotential,
-  evaluateSolubilityEquilibria,
-  computeLiquidVisuals,
+  computeSolutionConductivityMsCm,
   computeVesselMetrics,
+  CURATED_MOLECULES,
+  evaluateSolubilityEquilibria,
   getIndicatorColorForPH,
-  lerpHex,
   getReactionRuleById,
   getReactionRules,
   getReagentById,
   getReagents,
   getToolsCatalog,
+  lerpHex,
+  measureBondAngleDeg,
+  measureBondDistanceAngstrom,
+  PAULING_EN,
   resetSimulationStateLocal,
+  sampleElectrostaticPotential,
   solveExactPH,
+  stepDipoleInElectricField,
   stepSimulationLocal,
   stepThermalEnergy,
 } from '@/engine/chemistry';
@@ -466,10 +475,15 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
       'distillation_rig',
       'kipp_generator',
       'pipette_pump',
+      'ph_meter_console',
+      'vortex_mixer',
+      'conductivity_meter',
+      'heating_mantle',
+      'vacuum_pump',
     ]) {
       expect(models.has(reqModel as typeof tools[number]['itemModel']), `Missing model: ${reqModel}`).toBe(true);
     }
-    expect(models.size).toBe(29); // 23 playable 3D bench models + 6 built-in equipment models
+    expect(models.size).toBe(34); // 28 playable 3D bench models + 6 built-in equipment models
 
     const waterMetrics = computeVesselMetrics(makeTestVessel({ contents: { h2o: 5.55 } }));
     const blueSaltMetrics = computeVesselMetrics(
@@ -712,5 +726,100 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     const [rbR, rbG, rbB] = rgb(royalBlue.baseColorHex);
     expect(rbB).toBeGreaterThan(rbR + 40);
     expect(rbB).toBeGreaterThan(rbG + 20);
+  });
+
+  it('computes accurate 3D molecular dipoles, VSEPR symmetry cancellation, ESP, field alignment, and Kohlrausch conductivity', () => {
+    // Complete Pauling EN coverage sanity
+    expect(PAULING_EN['F']).toBeCloseTo(3.98, 2);
+    expect(PAULING_EN['O']).toBeCloseTo(3.44, 2);
+    expect(PAULING_EN['H']).toBeCloseTo(2.2, 2);
+
+    // (a) Polar molecules
+    const h2o = build3DMolecule('O');
+    expect(h2o.source).toBe('curated');
+    expect(h2o.atoms.length).toBe(3);
+    expect(measureBondDistanceAngstrom(h2o.atoms[0]!, h2o.atoms[1]!)).toBeCloseTo(0.9584, 3);
+    expect(measureBondAngleDeg(h2o.atoms[1]!, h2o.atoms[0]!, h2o.atoms[2]!)).toBeCloseTo(104.5, 1);
+    const h2oDip = computeMolecularDipole(h2o.atoms, h2o.bonds, h2o.lonePairs);
+    expect(h2oDip.netDipole.magnitudeDebye).toBeGreaterThanOrEqual(1.5);
+    expect(h2oDip.netDipole.magnitudeDebye).toBeLessThanOrEqual(2.3);
+    expect(h2oDip.classification).toBe('polar');
+
+    const nh3 = build3DMolecule('N');
+    const nh3Dip = computeMolecularDipole(nh3.atoms, nh3.bonds, nh3.lonePairs);
+    expect(nh3Dip.classification).toBe('polar');
+
+    const cisDce = build3DMolecule('Cl/C=C\\Cl');
+    const cisDip = computeMolecularDipole(cisDce.atoms, cisDce.bonds, cisDce.lonePairs);
+    expect(cisDip.classification).toBe('polar');
+
+    // (b) Symmetric nonpolar molecules cancel polar individual bonds to < 0.05 D
+    for (const symSmiles of ['O=C=O', 'ClC(Cl)(Cl)Cl', 'FB(F)F', 'C', 'FS(F)(F)(F)(F)F', 'Cl/C=C/Cl']) {
+      const m = build3DMolecule(symSmiles);
+      const dip = computeMolecularDipole(m.atoms, m.bonds, m.lonePairs);
+      expect(dip.netDipole.magnitudeDebye, `${symSmiles} should cancel`).toBeLessThan(0.05);
+      expect(['nonpolar_symmetric', 'nonpolar']).toContain(dip.classification);
+      if (symSmiles !== 'C') {
+        expect(dip.maxBondDebye).toBeGreaterThan(0.3);
+        expect(dip.classification).toBe('nonpolar_symmetric');
+      }
+    }
+
+    // (c) Charge conservation across ALL 24 curated molecules
+    expect(CURATED_MOLECULES.length).toBeGreaterThanOrEqual(20);
+    for (const mol of CURATED_MOLECULES) {
+      const dip = computeMolecularDipole(mol.atoms, mol.bonds, mol.lonePairs);
+      const sumQ = dip.atomicCharges.reduce((s, q) => s + q, 0);
+      expect(Math.abs(sumQ), `Charge conservation failed for ${mol.name}`).toBeLessThan(1e-6);
+    }
+
+    // ESP sign check on water: near O is negative (δ-), near H is positive (δ+)
+    const oAtom = h2o.atoms[0]!;
+    const hAtom = h2o.atoms[1]!;
+    expect(sampleElectrostaticPotential({ x: oAtom.x, y: oAtom.y + 0.6, z: oAtom.z }, h2o.atoms, h2oDip.atomicCharges)).toBeLessThan(0);
+    expect(sampleElectrostaticPotential({ x: hAtom.x, y: hAtom.y - 0.5, z: hAtom.z }, h2o.atoms, h2oDip.atomicCharges)).toBeGreaterThan(0);
+
+    // Arbitrary SMILES hydrogen-completing fallback never crashes
+    const custom = build3DMolecule('CCCl');
+    expect(custom.atoms.length).toBeGreaterThanOrEqual(6);
+    expect(computeMolecularDipole(custom.atoms, custom.bonds).classification).toBe('polar');
+    expect(build3DMolecule('!!!invalid@@@').atoms.length).toBeGreaterThanOrEqual(1);
+
+    // (d) Electric-field rotational torque aligns H2O (θ < 15°); CO2 experiences zero torque
+    let h2oFieldState = {
+      quaternion: { x: 0, y: 0, z: 0, w: 1 }, // μ along +Y initially (90° from +X field)
+      angularVelocity: { x: 0, y: 0, z: 0 },
+    };
+    const eField = { x: 10, y: 0, z: 0 };
+    let lastH2oStep = stepDipoleInElectricField(h2oFieldState, h2oDip.netDipole, eField, 0, 0.016);
+    for (let i = 0; i < 240; i++) {
+      lastH2oStep = stepDipoleInElectricField(lastH2oStep.state, h2oDip.netDipole, eField, 0, 0.016);
+    }
+    expect(lastH2oStep.alignmentAngleDeg).toBeLessThan(15);
+    expect(lastH2oStep.energy).toBeLessThan(0);
+
+    const co2 = build3DMolecule('O=C=O');
+    const co2Dip = computeMolecularDipole(co2.atoms, co2.bonds);
+    const co2Step = stepDipoleInElectricField(
+      { quaternion: { x: 0, y: 0, z: 0, w: 1 }, angularVelocity: { x: 0, y: 0, z: 0 } },
+      co2Dip.netDipole,
+      eField,
+      0,
+      0.016
+    );
+    expect(co2Step.torqueMagnitude).toBe(0);
+    expect(co2Step.energy).toBeCloseTo(0, 6);
+
+    // (e) Kohlrausch solution conductivity ranking: HCl > NaCl >> CH3COOH >> Ethanol / pure H2O
+    const kHCl = computeSolutionConductivityMsCm({ h2o: 5.55, hcl: 0.01 }, 100, 298.15);
+    const kNaCl = computeSolutionConductivityMsCm({ h2o: 5.55, nacl: 0.01 }, 100, 298.15);
+    const kAcetic = computeSolutionConductivityMsCm({ h2o: 5.55, acetic_acid: 0.01 }, 100, 298.15);
+    const kEthanol = computeSolutionConductivityMsCm({ h2o: 5.55, ethanol: 0.01 }, 100, 298.15);
+    const kPureWater = computeSolutionConductivityMsCm({ h2o: 5.55 }, 100, 298.15);
+    expect(kHCl).toBeGreaterThan(kNaCl);
+    expect(kNaCl).toBeGreaterThan(kAcetic * 5);
+    expect(kAcetic).toBeGreaterThan(kEthanol * 100);
+    expect(kEthanol).toBeCloseTo(kPureWater, 4);
+    expect(kPureWater).toBeLessThan(0.001);
   });
 });

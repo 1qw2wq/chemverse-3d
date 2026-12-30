@@ -287,6 +287,32 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 9 — 3D Molecular & Dipole Physics Studio, 5 New Interactive Instruments & Deep Debug Audit (Verified)
+- **Pure Scientific Dipole, VSEPR, ESP & Conductivity Engines (`@chem-engine`):**
+  - `src/engine/chemistry/molecularDipole.ts`: Complete H–Og `PAULING_EN` table, `COVALENT_RADII`, `VDW_RADII`, `CPK_COLORS`, **24 curated exact 3D molecules** with explicit hydrogens/lone pairs/VSEPR metadata (16 polar + 8 symmetric nonpolar incl. `CO₂`, `CCl₄`, `BF₃`, `CH₄`, `SF₆`, `trans-DCE`), `build3DMolecule`, `computeMolecularDipole` (exact charge conservation `Σq_i = 0`, bond/net Debye vectors), `sampleElectrostaticPotential`, `stepDipoleInElectricField` (quaternion damped torque `τ = μ×E`), `measureBondDistanceAngstrom`, `measureBondAngleDeg`.
+  - `src/engine/chemistry/metrics.ts`: `computeSolutionConductivityMsCm` using Kohlrausch limiting molar conductivities + Ostwald partial dissociation (`HCl > NaCl >> CH₃COOH >> Ethanol / H₂O`).
+  - `src/engine/data/tools.json`: **222 -> 226 unique tools** across **34 distinct `itemModel` values** (added/wired `ph_meter_console`, `vortex_mixer`, `conductivity_meter`, `heating_mantle`, `vacuum_pump`).
+- **World-Class 3D Molecular & Dipole Physics Studio (`@ui-curriculum`):**
+  - `src/ui/MolecularModal.tsx`: 4 view modes (`Ball & Stick`, `Space-Filling (VdW)`, `Licorice`, **`ESP Map`**), 5 overlays (`Bond Dipoles`, `Net Dipole (μ)`, `Charges (δ)`, `Lone Pairs`, `IR Vibration`), live **Electric Field Capacitor Simulation** (`Off`, `DC (+ → −)`, `Rev (− → +)`, `AC Oscillate`, `0–100 kV/cm`, `50–600 K`), 3D raycast measurement (atom `χ`/`δ`, dashed distance `Å`, bond angle `°`), **Periodic Table `Electronegativity (χ)` Heatmap**, and full WebGL teardown/disposal fix.
+  - `src/store/labStore.ts` & `src/ui/CatalogThumbnail.tsx`: Wired all 5 new interactive benchtop instruments (`ph_meter_console`, `vortex_mixer`, `conductivity_meter`, `heating_mantle` 420 W, `vacuum_pump` floc filtration) + crisp SVG thumbnails.
+- **5 New 3D Benchtop Instruments & Scene Audit (`@scene-vfx`):**
+  - `src/scene/equipment/SpawnableItems3D.tsx`: High-craft matte 3D models & live `CanvasTexture` LCDs for `ph_meter_console` (pH + Nernstian mV), `vortex_mixer` (oscillating cup), `conductivity_meter` (mS/cm + TDS + class), `heating_mantle` (ceramic glow), and `vacuum_pump` (analog gauge needle + silicone hose). Fixed frame-1 LCD draw, `FoamEruption3D` & `BubblesSystem` bounds/NaN guards, and verified 0 unsafe Zustand selectors and full disposal across `src/scene/**`.
+- **Verified Outputs:**
+  - Zustand 5 unsafe selector audit (`src/`): **0 hits**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 81/81 passed** (`Duration 3.74s`: `chemistry` 35/35, `electro-bio-circuits` 20/20, `curriculum` 21/21, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (`3349 modules`, `precache 27 entries / 17056.01 KiB`)
+  - Local `npm run build` (`/` base in `dist/`) -> **exit 0** (`3349 modules`, `precache 27 entries / 17055.83 KiB`)
+  - Headless Chromium (**0 console errors, 0 console warnings, 0 page exceptions, 0 WebGL/GLSL issues**):
+    - `s9-01-mol-h2o-dipole-esp.png`: `Water (H₂O)` `Bent (104.5°)`, `1.80 D` `Polar`, `ESP Map`, `DC (+ → −)` capacitor plates (`|τ| 2.71`, `Angle θ 20°`, `U = −5.83`).
+    - `s9-02-mol-co2-cancel.png`: `Carbon Dioxide (CO₂)` `Linear (180°)`, `0.00 D` `Nonpolar (Symmetric Cancellation)` despite `1.00 D` polar C=O bonds (`|τ| 0.00`).
+    - `s9-03-ptable-en-heatmap.png`: 118-element Periodic Table Pauling `Electronegativity (χ)` heatmap (`F 4.0` -> `Fr 0.7`, live `Z = 8 O χ = 3.44`).
+    - `s9-04-five-new-tools.png`: Crisp non-shiny matte 3D `Digital Benchtop pH Meter` (`7.00` live LCD), `Vortex Mixer`, and `Reflux Heating Mantle` alongside `Beaker 250 mL` (note: script search matched `Electrical Conductivity Probe` & `Vacuum Desiccator Jar`; console `conductivity_meter` & `vacuum_pump` unit-tested & verified in `SpawnableItems3D`).
+    - **WebGL Context Leak Stress Test (5× open/close `3D Mol` modal):** `webglLeakStressPassed: true` (`0` warnings/errors).
+    - **Regression Smoke:** `Clear Table` empty OK, `Electro` tab OK, Mobile `390×844` `innerWidth: 390, scrollWidth: 390` (`noHorizontalOverflow: true`).
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.
