@@ -215,6 +215,24 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Pro Wet-Lab Liquid Realism, Hydrodynamic In-Water Particles & Blackbody Sparks (Verified)
+- **Beer–Lambert Soluble Salts, Henderson–Hasselbalch Indicators & Coordination Complexes (`@chem-engine`):**
+  - `src/engine/chemistry/colorMixer.ts`: Fixed bug skipping soluble colored solids (`CuSO₄`, `KMnO₄`, `K₂Cr₂O₇`, `K₂CrO₄`, `FeCl₃`, `CoCl₂`, `NiSO₄`, `CrCl₃`, etc.); included aqueous reagents in `aqVolMl`; upgraded all 15 indicators (added `phenol_red`, **271 reagents total**) to continuous Henderson–Hasselbalch sigmoids; added dynamic coordination-complex optics (`[Fe(SCN)]²⁺`, `[Cu(NH₃)₄]²⁺`, Prussian Blue, starch-iodine, `CrO₄²⁻ ↔ Cr₂O₇²⁻`, `Co²⁺/CoCl₄²⁻`); exported `lerpHex`.
+- **Smooth Color Convergence & 3D Hydrodynamic Particles (`@ui-curriculum`):**
+  - `src/store/labStore.ts`: Replaced rough pH approximation with `solveExactPH`; smooth non-snapping `baseColorHex`/`baseOpacity` Beer–Lambert convergence (`kMix` scaled by `stirRpm`); upgraded `VesselSolidChunk` with 3D `vel`, `kind: 'metal' | 'crystal' | 'powder' | 'floc'`, Rankine vortex + toroidal recirculation + thermal convection + drag, alkali-metal Leidenfrost/H₂-jet skittering, colored crystal dissolution plume trails, and automatic precipitate micro-flocs (`MAX_SOLID_PARTICLES = 260`).
+- **Cinema-Grade Liquid Shader, Multi-Material Particles & Blackbody Sparks (`@scene-vfx`):**
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts`: Concave capillary meniscus + physical Rankine vortex depression + analytic wave slope normals + cylinder-chord Beer–Lambert optical edge depth + refractive meniscus rim (`FrontSide`, 3-octave FBM, bounded `swirlCoord()`).
+  - `src/scene/vfx/SolidsInSolution3D.tsx`: 3 distinct `InstancedMesh` layers — molten brushed metallic globules (`metalness: 0.86, roughness: 0.22`), translucent faceted crystals (`roughness: 0.24, opacity: 0.86`), and up to `260` matte precipitate micro-flocs.
+  - `src/scene/vfx/BubblesSystem.tsx`: `360` desktop / `96` mobile Stokes-law spiraling refractive glass-clear bubbles nucleating straight off live `activeReactiveOrigins`.
+  - `src/scene/vfx/SparksAndFlameSpectra.tsx`: Blackbody Planckian color ramp, aerodynamic drag, glass/bench ricochet, secondary starburst forks, and razor-thin `0.9–1.8 mm` photographic shutter streaks launched from exact skittering metal coordinates.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 76/76 passed** (`Duration 3.53s`: `chemistry` 34/34, `electro-bio-circuits` 20/20, `curriculum` 17/17, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` & local `npm run build` -> **both exit 0** (`precache 27 entries / 16971.88 KiB`)
+  - Headless Chromium (**0 console / page / WebGL errors**): visually confirmed translucent faceted `CuSO₄` blue crystals turning solution sapphire blue, rich Beer–Lambert `phenolphthalein` magenta titration Erlenmeyer (`pH 12.51`, `560 RPM`), and gleaming molten `Na` globules skittering on the concave `1200 RPM` Rankine vortex meniscus firing razor-thin golden blackbody sparks (`56.8 °C`, `pH 12.66`, `5 FPS` SwiftShader).
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

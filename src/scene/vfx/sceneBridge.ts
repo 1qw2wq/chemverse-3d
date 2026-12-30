@@ -272,6 +272,14 @@ export const transientSceneState: {
   replayOverride: ReplaySnapshotOverride | null;
   replayGetter: (() => ReplaySnapshotOverride | null) | null;
   buretteDropPulse: number;
+  activeReactiveOrigins: Array<{
+    vesselId: string;
+    x: number;
+    y: number;
+    z: number;
+    element: string;
+    radius: number;
+  }>;
   sparkBurstQueue: Array<{
     id: number;
     position: [number, number, number];
@@ -290,6 +298,7 @@ export const transientSceneState: {
   replayOverride: null,
   replayGetter: null,
   buretteDropPulse: 0,
+  activeReactiveOrigins: [],
   sparkBurstQueue: [],
   nextBurstId: 1,
   disposedWarningCount: 0,

@@ -1,8 +1,10 @@
 /**
  * Optical liquid color mixer using physically grounded subtractive Beer-Lambert transmittance,
- * realistic spectrophotometric pH/redox indicator transitions (14+ indicators including full
- * Red Cabbage anthocyanin rainbow), nonpolar solvent extraction tinting (I2, Br2, Sudan III),
- * and immiscible phase layering.
+ * continuous Henderson–Hasselbalch acid–base indicator sigmoids (15+ indicators),
+ * dynamic coordination-complex & equilibrium optical species (Fe(SCN)²⁺, [Cu(NH₃)₄]²⁺,
+ * CrO₄²⁻ ↔ Cr₂O₇²⁻, Starch·I₃⁻, Prussian Blue, [CoCl₄]²⁻), nonpolar solvent extraction tinting
+ * (I₂, Br₂, Sudan III), and immiscible phase layering.
+ *
  * Pure TypeScript (zero React / Three.js imports).
  */
 import { clamp } from '@/engine/chemistry/constants';
@@ -29,7 +31,11 @@ function rgb01ToHex(r: number, g: number, b: number): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-function lerpHex(hexA: string, hexB: string, t: number): string {
+/**
+ * Smoothly interpolates two hex colors in sRGB space.
+ * Exported so stores/UI can smoothly converge bulk liquid color toward physical Beer–Lambert target.
+ */
+export function lerpHex(hexA: string, hexB: string, t: number): string {
   const a = hexToRgb01(hexA);
   const b = hexToRgb01(hexB);
   const f = clamp(t, 0, 1);
@@ -40,19 +46,13 @@ function lerpHex(hexA: string, hexB: string, t: number): string {
   );
 }
 
-function sampleStops(stops: Array<[number, string]>, pH: number): string {
-  const first = stops[0];
-  if (!first) return CLEAR_WATER_HEX;
-  if (pH <= first[0]) return first[1];
-  for (let i = 1; i < stops.length; i++) {
-    const prev = stops[i - 1]!;
-    const curr = stops[i]!;
-    if (pH <= curr[0]) {
-      const span = Math.max(0.01, curr[0] - prev[0]);
-      return lerpHex(prev[1], curr[1], (pH - prev[0]) / span);
-    }
-  }
-  return stops[stops.length - 1]![1];
+/**
+ * Henderson–Hasselbalch deprotonation fraction:
+ *   α(A⁻) = [A⁻] / ([HA] + [A⁻]) = 1 / (1 + 10^(pKa - pH))
+ */
+function hendersonHasselbalchFraction(pH: number, pKa: number): number {
+  const exponent = clamp(pKa - pH, -12, 12);
+  return 1 / (1 + Math.pow(10, exponent));
 }
 
 function srgbToLinear(c: number): number {
@@ -65,126 +65,115 @@ function linearToSrgb(c: number): number {
 }
 
 /**
- * Evaluates realistic spectrophotometric pH/redox indicator transitions (14+ indicators).
+ * Evaluates realistic spectrophotometric pH/redox indicator transitions using
+ * continuous Henderson–Hasselbalch sigmoids (15+ indicators).
  */
 export function getIndicatorColorForPH(indicatorId: string, pH: number): string | null {
+  const safePH = clamp(pH, 0, 14);
   switch (indicatorId) {
-    case 'phenolphthalein':
-      return sampleStops(
-        [
-          [8.0, CLEAR_WATER_HEX],
-          [9.8, '#c41e68'],
-        ],
-        pH
-      );
-    case 'bromothymol_blue':
-      return sampleStops(
-        [
-          [6.0, '#c8a415'],
-          [6.8, '#2f855a'],
-          [7.6, '#1d4e89'],
-        ],
-        pH
-      );
-    case 'methyl_orange':
-      return sampleStops(
-        [
-          [3.1, '#b92b27'],
-          [4.4, '#d4a017'],
-        ],
-        pH
-      );
-    case 'methyl_red':
-      return sampleStops(
-        [
-          [4.4, '#a62626'],
-          [5.4, '#c77220'],
-          [6.2, '#c9a620'],
-        ],
-        pH
-      );
-    case 'bromocresol_green':
-      return sampleStops(
-        [
-          [3.8, '#c7a920'],
-          [4.6, '#398061'],
-          [5.4, '#21598c'],
-        ],
-        pH
-      );
-    case 'thymol_blue':
-      return sampleStops(
-        [
-          [1.2, '#a32830'],
-          [2.8, '#c9a21c'],
-          [8.0, '#c9a21c'],
-          [9.6, '#1d568a'],
-        ],
-        pH
-      );
-    case 'alizarin_yellow':
-      return sampleStops(
-        [
-          [10.1, '#c9a422'],
-          [12.0, '#a6441e'],
-        ],
-        pH
-      );
-    case 'congo_red':
-      return sampleStops(
-        [
-          [3.0, '#2a3d7a'],
-          [5.0, '#9e2b25'],
-        ],
-        pH
-      );
-    case 'litmus':
-      return sampleStops(
-        [
-          [4.5, '#9e2b36'],
-          [6.8, '#65447a'],
-          [8.3, '#2d4d8f'],
-        ],
-        pH
-      );
-    case 'red_cabbage_anthocyanin':
-      // Authentic anthocyanin spectrum from pH 1 (crimson-red) to pH 13 (muted yellow-olive)
-      return sampleStops(
-        [
-          [1.0, '#9e1f3a'],
-          [3.0, '#b02e5e'],
-          [5.0, '#7c347a'],
-          [7.0, '#4f3a80'],
-          [8.5, '#2b5f8c'],
-          [10.0, '#24736c'],
-          [11.5, '#46824b'],
-          [13.0, '#9e9c2c'],
-        ],
-        pH
-      );
-    case 'universal_indicator':
-      return sampleStops(
-        [
-          [1.5, '#a82424'],
-          [3.5, '#c45b1a'],
-          [5.5, '#c8a415'],
-          [7.0, '#2f855a'],
-          [9.0, '#1e7f91'],
-          [11.0, '#1d4e89'],
-          [13.0, '#5c2d82'],
-        ],
-        pH
-      );
-    case 'indigo_carmine':
-      // Classic traffic-light pH/redox indicator (muted green -> amber-red -> yellow)
-      return sampleStops(
-        [
-          [11.4, '#1d5478'],
-          [12.2, '#2d6e52'],
-          [13.0, '#c29927'],
-        ],
-        pH
-      );
+    case 'phenolphthalein': {
+      // Colorless HIn below ~8.2 → rich magenta-rose In⁻ above ~9.8 (pKa ≈ 9.0)
+      const alpha = hendersonHasselbalchFraction(safePH, 9.0);
+      return lerpHex(CLEAR_WATER_HEX, '#c41e68', alpha);
+    }
+    case 'bromothymol_blue': {
+      // Yellow (pH < 6) → Emerald green (pH 6.8–7.1) → Deep blue (pH > 7.6), pKa = 7.1
+      const alpha = hendersonHasselbalchFraction(safePH, 7.1);
+      if (alpha < 0.5) {
+        return lerpHex('#d4a715', '#2a8559', alpha * 2);
+      }
+      return lerpHex('#2a8559', '#1b4f8c', (alpha - 0.5) * 2);
+    }
+    case 'methyl_orange': {
+      // Red-crimson (pH < 3.1) → Golden yellow (pH > 4.4), pKa = 3.7
+      const alpha = hendersonHasselbalchFraction(safePH, 3.7);
+      return lerpHex('#bf2c26', '#d8a316', alpha);
+    }
+    case 'methyl_red': {
+      // Deep red (pH < 4.4) → Amber → Yellow (pH > 6.2), pKa = 5.1
+      const alpha = hendersonHasselbalchFraction(safePH, 5.1);
+      if (alpha < 0.5) {
+        return lerpHex('#ad2428', '#cf781e', alpha * 2);
+      }
+      return lerpHex('#cf781e', '#d1aa1d', (alpha - 0.5) * 2);
+    }
+    case 'bromocresol_green': {
+      // Yellow (pH < 3.8) → Teal-green → Blue (pH > 5.4), pKa = 4.7
+      const alpha = hendersonHasselbalchFraction(safePH, 4.7);
+      if (alpha < 0.5) {
+        return lerpHex('#cca81f', '#2f8266', alpha * 2);
+      }
+      return lerpHex('#2f8266', '#1e5890', (alpha - 0.5) * 2);
+    }
+    case 'thymol_blue': {
+      // Diprotic: Red (pKa1 = 1.7) → Yellow → Blue (pKa2 = 8.9)
+      const a1 = hendersonHasselbalchFraction(safePH, 1.7);
+      const a2 = hendersonHasselbalchFraction(safePH, 8.9);
+      const acidToMid = lerpHex('#a82830', '#cfa81c', a1);
+      return lerpHex(acidToMid, '#1d568a', a2);
+    }
+    case 'phenol_red': {
+      // Yellow (< 6.8) → Coral-orange → Vivid rose-red (> 8.2), pKa = 7.6
+      const alpha = hendersonHasselbalchFraction(safePH, 7.6);
+      if (alpha < 0.5) {
+        return lerpHex('#cfa81e', '#cf6730', alpha * 2);
+      }
+      return lerpHex('#cf6730', '#bf2352', (alpha - 0.5) * 2);
+    }
+    case 'alizarin_yellow': {
+      // Yellow (< 10.1) → Burnt rust-orange (> 12.0), pKa = 11.0
+      const alpha = hendersonHasselbalchFraction(safePH, 11.0);
+      return lerpHex('#cfa81f', '#a8421a', alpha);
+    }
+    case 'congo_red': {
+      // Deep blue-violet (< 3.0) → Brick red (> 5.0), pKa = 4.1
+      const alpha = hendersonHasselbalchFraction(safePH, 4.1);
+      return lerpHex('#293c7d', '#a62923', alpha);
+    }
+    case 'litmus': {
+      // Rose-red (< 4.5) → Purple (pKa = 6.8) → Cobalt blue (> 8.3)
+      const alpha = hendersonHasselbalchFraction(safePH, 6.8);
+      if (alpha < 0.5) {
+        return lerpHex('#a32a36', '#69407f', alpha * 2);
+      }
+      return lerpHex('#69407f', '#274c94', (alpha - 0.5) * 2);
+    }
+    case 'red_cabbage_anthocyanin': {
+      // Multi-protic anthocyanin equilibria across pH 1–13
+      const a1 = hendersonHasselbalchFraction(safePH, 3.8); // crimson → purple
+      const a2 = hendersonHasselbalchFraction(safePH, 7.2); // purple → teal-blue
+      const a3 = hendersonHasselbalchFraction(safePH, 9.8); // teal-blue → green
+      const a4 = hendersonHasselbalchFraction(safePH, 11.8); // green → olive-yellow
+      let color = lerpHex('#a81b3d', '#6e2e7c', a1);
+      color = lerpHex(color, '#25608c', a2);
+      color = lerpHex(color, '#287d5b', a3);
+      color = lerpHex(color, '#a39e26', a4);
+      return color;
+    }
+    case 'universal_indicator': {
+      // Continuous multi-component Henderson–Hasselbalch blend across pH 1–14
+      const a1 = hendersonHasselbalchFraction(safePH, 2.8); // red → orange
+      const a2 = hendersonHasselbalchFraction(safePH, 4.8); // orange → yellow
+      const a3 = hendersonHasselbalchFraction(safePH, 6.5); // yellow → green
+      const a4 = hendersonHasselbalchFraction(safePH, 8.2); // green → teal-blue
+      const a5 = hendersonHasselbalchFraction(safePH, 10.0); // teal → deep blue
+      const a6 = hendersonHasselbalchFraction(safePH, 12.0); // blue → violet
+      let color = lerpHex('#b32424', '#cc6219', a1);
+      color = lerpHex(color, '#cfab18', a2);
+      color = lerpHex(color, '#298755', a3);
+      color = lerpHex(color, '#1c7e94', a4);
+      color = lerpHex(color, '#1b4b8c', a5);
+      color = lerpHex(color, '#5c2b85', a6);
+      return color;
+    }
+    case 'indigo_carmine': {
+      // Blue → Emerald green → Golden yellow (pKa = 12.2)
+      const a1 = hendersonHasselbalchFraction(safePH, 11.4);
+      const a2 = hendersonHasselbalchFraction(safePH, 12.6);
+      let color = lerpHex('#1a527a', '#2b7352', a1);
+      color = lerpHex(color, '#c49b21', a2);
+      return color;
+    }
     case 'methylene_blue':
       return '#1a458a';
     case 'ferroin':
@@ -203,6 +192,7 @@ function accumulateAbsorbance(
   hex: string,
   strength: number
 ): void {
+  if (strength <= 1e-6) return;
   const [sr, sg, sb] = hexToRgb01(hex);
   const lr = Math.max(0.015, srgbToLinear(sr));
   const lg = Math.max(0.015, srgbToLinear(sg));
@@ -223,6 +213,72 @@ function transmittanceToHex(tau: [number, number, number], fallbackHex: string):
   return rgb01ToHex(r, g, b);
 }
 
+/**
+ * Insoluble solids & precipitates excluded from clear aqueous solute transmittance.
+ * (Soluble colored salts like CuSO4, KMnO4, K2Cr2O7, K2CrO4, FeCl3, CoCl2, NiSO4, CrCl3,
+ *  K3Fe(CN)6, K4Fe(CN)6 ARE intentionally NOT in this list so they genuinely color water!)
+ */
+const INSOLUBLE_SOLIDS = new Set([
+  'pbi2',
+  'agcl',
+  'agbr',
+  'agi',
+  'baso4',
+  'caco3',
+  'caso4',
+  'cuoh2',
+  'cu_oh_2',
+  'cus',
+  'fe_oh_3',
+  'fe_oh_2',
+  'ni_oh_2',
+  'pb_so4',
+  'zn_oh_2',
+  'mn_oh_2',
+  'al_oh_3',
+  'mg_oh_2',
+  'mno2',
+  'cds',
+  'cu2o',
+  'cuo',
+  'cr2o3',
+  'fe2o3',
+  'mgo',
+  'zno',
+  'sand_sio2',
+  'silica_gel',
+  'activated_charcoal',
+  'sulfur',
+  's',
+  'c',
+  'c_graphite',
+  'pt',
+  'co2_solid',
+  'dry_yeast',
+]);
+
+const ELEMENTAL_METALS = new Set([
+  'na',
+  'sodium_metal_piece',
+  'k',
+  'li',
+  'ca',
+  'mg',
+  'al',
+  'zn',
+  'fe',
+  'steel_wool',
+  'cu',
+  'copper_wire',
+  'ag',
+  'pb',
+  'sn',
+  'ni',
+  'cr',
+  'au',
+  'pt',
+]);
+
 const STRONG_ABSORBERS = new Set([
   'kmno4',
   'fe_scn_2plus',
@@ -239,19 +295,23 @@ const MEDIUM_TRANSITION_IONS = new Set([
   'cuso4',
   'cu_no3_2',
   'cucl2',
+  'cu_acetate',
   'niso4',
+  'ni_cl2',
   'cocl2',
+  'co_no3_2',
   'crcl3',
-  'k2cro4',
-  'k2cr2o7',
   'fecl3',
+  'fe_no3_3',
   'k3fe_cn_6',
   'k4fe_cn_6',
+  'k4fecn6',
 ]);
 
 /**
  * Computes physically grounded Beer-Lambert bulk aqueous color, optical opacity,
- * and optional immiscible phase layers (with nonpolar I2/Br2/Sudan III extraction tinting).
+ * dynamic coordination-complex / equilibrium colors, and optional immiscible phase layers
+ * (with nonpolar I2/Br2/Sudan III extraction tinting).
  */
 export function computeLiquidVisuals(
   contents: Record<string, number>,
@@ -261,21 +321,25 @@ export function computeLiquidVisuals(
   baseOpacity: number;
   layers?: ImmiscibleLayer[];
 } {
+  const safePH = clamp(pH, 0, 14);
   const aqTau: [number, number, number] = [0, 0, 0];
   const npTau: [number, number, number] = [0, 0, 0];
 
   let aqVolMl = 0;
   let npVolMl = 0;
 
-  // First pass: calculate liquid volumes for concentration-scaled Beer-Lambert absorption
+  // First pass: calculate aqueous & nonpolar liquid volumes for accurate molarity
+  // Includes BOTH phase === 'liquid' AND phase === 'aqueous' non-nonpolar reagents!
   for (const [id, moles] of Object.entries(contents)) {
-    if (moles <= 1e-9) continue;
+    if (!Number.isFinite(moles) || moles <= 1e-9) continue;
     const r = getReagentById(id);
-    if (!r || r.phase === 'gas' || r.miscibilityGroup === 'solid') continue;
+    if (!r || r.phase === 'gas' || INSOLUBLE_SOLIDS.has(id) || ELEMENTAL_METALS.has(id)) {
+      continue;
+    }
     const vol = (moles * r.molarMass) / Math.max(0.3, r.density);
     if (r.miscibilityGroup === 'nonpolar') {
       npVolMl += vol;
-    } else if (r.phase === 'liquid') {
+    } else if (r.phase === 'liquid' || r.phase === 'aqueous') {
       aqVolMl += vol;
     }
   }
@@ -287,47 +351,139 @@ export function computeLiquidVisuals(
   let hasIndicatorTint = false;
   let maxOpacity = 0.2;
 
-  // Partitioning species tint the nonpolar extraction phase directly
+  // Helper to read safe finite moles
+  const mol = (id: string): number => {
+    const v = contents[id] ?? 0;
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  };
+
+  // Nonpolar extraction partitioning (I2, Br2)
   if (hasNonpolarPhase) {
-    const i2Moles = contents['i2'] ?? 0;
+    const i2Moles = mol('i2');
     if (i2Moles > 1e-6) {
       const i2Conc = i2Moles / npVolumeL;
       // I2 in hexane/DCM/chloroform/CCl4 gives classic realistic violet-purple (#6b2178)
       accumulateAbsorbance(npTau, '#6b2178', clamp(i2Conc * 22.0, 0.28, 1.5));
     }
-    const br2Moles = contents['br2'] ?? 0;
+    const br2Moles = mol('br2');
     if (br2Moles > 1e-6) {
       const br2Conc = br2Moles / npVolumeL;
       accumulateAbsorbance(npTau, '#642212', clamp(br2Conc * 18.0, 0.25, 1.6));
     }
   }
 
+  // === Dynamic Coordination-Complex & Equilibrium Optical Species ===
+  const fe3Moles = mol('fecl3') + mol('fe_no3_3');
+  const scnMoles = mol('kscn') + mol('nh4scn') + mol('k_thiocyanate_s');
+  const feScnPairMol = Math.min(fe3Moles, scnMoles);
+  if (feScnPairMol > 1e-6) {
+    const c = feScnPairMol / aqVolumeL;
+    const strength = clamp(c * 14, 0.35, 1.05);
+    accumulateAbsorbance(aqTau, '#991218', strength);
+    maxOpacity = Math.max(maxOpacity, clamp(0.45 + strength * 0.32, 0.45, 0.84));
+  }
+
+  const cu2Moles = mol('cuso4') + mol('cu_no3_2') + mol('cucl2') + mol('cu_acetate');
+  const nh3Moles = mol('nh3') + mol('nh4oh');
+  const cuNh3Mol = Math.min(cu2Moles, nh3Moles / 4);
+  if (cuNh3Mol > 1e-6) {
+    const c = cuNh3Mol / aqVolumeL;
+    const strength = clamp(c * 12, 0.35, 1.05);
+    accumulateAbsorbance(aqTau, '#123a9e', strength);
+    maxOpacity = Math.max(maxOpacity, clamp(0.46 + strength * 0.3, 0.46, 0.86));
+  }
+
+  // Fe3+ + [Fe(CN)6]4- -> deep Prussian Blue pigment
+  const ferrocyanideMol = mol('k4fe_cn_6') + mol('k4fecn6');
+  const prussianMol = Math.min(fe3Moles / 4, ferrocyanideMol / 3);
+  if (prussianMol > 1e-6) {
+    const c = prussianMol / aqVolumeL;
+    const strength = clamp(c * 24, 0.42, 1.15);
+    accumulateAbsorbance(aqTau, '#113075', strength);
+    maxOpacity = Math.max(maxOpacity, clamp(0.55 + strength * 0.25, 0.55, 0.9));
+  }
+
+  // I2 / Lugol's + Starch -> intense blue-black amylose–triiodide complex
+  const iodineSrcMol = mol('i2') + mol('lugols_iodine');
+  const starchMol = mol('starch');
+  const starchI3Mol = Math.min(iodineSrcMol, starchMol);
+  if (starchI3Mol > 1e-6) {
+    const c = starchI3Mol / aqVolumeL;
+    const strength = clamp(c * 140, 0.55, 2.2);
+    accumulateAbsorbance(aqTau, '#0b0f26', strength);
+    maxOpacity = Math.max(maxOpacity, 0.88);
+  }
+
+  // CrO4^2- <-> Cr2O7^2- continuous pH-driven equilibrium (yellow >= 7, orange <= 5)
+  const chromateTotalMol = mol('k2cro4') + mol('na2cro4') + mol('k2cr2o7') * 2;
+  if (chromateTotalMol > 1e-6) {
+    const c = chromateTotalMol / aqVolumeL;
+    const yellowFrac = hendersonHasselbalchFraction(safePH, 6.2);
+    const crHex = lerpHex('#cc520e', '#d9ab14', yellowFrac);
+    const strength = clamp(c * 11.5, 0.25, 1.55);
+    accumulateAbsorbance(aqTau, crHex, strength);
+    maxOpacity = Math.max(maxOpacity, clamp(0.32 + strength * 0.28, 0.32, 0.78));
+  }
+
+  // Co^2+ + Cl^- -> pink [Co(H2O)6]^2+ shifting toward blue [CoCl4]^2- at high [Cl-]
+  const co2Mol = mol('cocl2') + mol('co_no3_2');
+  if (co2Mol > 1e-6) {
+    const clConc = (mol('hcl') + mol('nacl') + mol('cacl2') * 2 + mol('cocl2') * 2) / aqVolumeL;
+    const blueShift = clamp((clConc - 1.2) / 3.8, 0, 1);
+    const coHex = lerpHex('#c25270', '#1c4196', blueShift);
+    const c = co2Mol / aqVolumeL;
+    const strength = clamp(c * 11.0, 0.22, 1.55);
+    accumulateAbsorbance(aqTau, coHex, strength);
+    maxOpacity = Math.max(maxOpacity, clamp(0.3 + strength * 0.28, 0.3, 0.76));
+  }
+
+  // === Individual Reagent Beer–Lambert Accumulation ===
   for (const [id, moles] of Object.entries(contents)) {
-    if (moles <= 1e-9) continue;
+    if (!Number.isFinite(moles) || moles <= 1e-9) continue;
     const r = getReagentById(id);
     if (!r || r.phase === 'gas') continue;
 
-    // Nonpolar solids like I2 are handled above when a nonpolar phase exists
-    if (r.miscibilityGroup === 'solid') continue;
+    // Only skip insoluble solids/precipitates and elemental metals!
+    if (INSOLUBLE_SOLIDS.has(id) || ELEMENTAL_METALS.has(id)) continue;
 
-    const indicatorHex = getIndicatorColorForPH(id, pH);
+    // Handled dynamically in equilibrium/complex block above (subtracting complexed moles)
+    if (
+      id === 'k2cro4' ||
+      id === 'na2cro4' ||
+      id === 'k2cr2o7' ||
+      id === 'cocl2' ||
+      id === 'co_no3_2'
+    ) {
+      continue;
+    }
+
+    let effectiveMoles = moles;
+    if ((id === 'fecl3' || id === 'fe_no3_3') && (feScnPairMol > 0 || prussianMol > 0)) {
+      effectiveMoles = Math.max(0, moles - feScnPairMol - prussianMol * 4);
+    } else if (
+      (id === 'cuso4' || id === 'cu_no3_2' || id === 'cucl2' || id === 'cu_acetate') &&
+      cuNh3Mol > 0
+    ) {
+      effectiveMoles = Math.max(0, moles - cuNh3Mol);
+    } else if ((id === 'k4fe_cn_6' || id === 'k4fecn6') && prussianMol > 0) {
+      effectiveMoles = Math.max(0, moles - prussianMol * 3);
+    }
+    if (effectiveMoles <= 1e-9) continue;
+
+    const indicatorHex = getIndicatorColorForPH(id, safePH);
     const hex = indicatorHex ?? r.colorHex;
-    const concM = moles / (r.miscibilityGroup === 'nonpolar' ? npVolumeL : aqVolumeL);
+    const concM = effectiveMoles / (r.miscibilityGroup === 'nonpolar' ? npVolumeL : aqVolumeL);
 
     if (r.miscibilityGroup === 'nonpolar') {
       if (id === 'sudan_iii') {
         accumulateAbsorbance(npTau, '#a63226', clamp(concM * 20.0, 0.24, 1.45));
-      } else if (id === 'br2') {
-        // Already partitioned above if liquid Br2 is present
-        continue;
-      } else if (id === 'i2') {
+      } else if (id === 'br2' || id === 'i2') {
         continue;
       } else if (id === 'lipid' || id === 'olive_oil') {
         accumulateAbsorbance(npTau, hex, 0.65);
       } else if (id === 'mineral_oil') {
         accumulateAbsorbance(npTau, '#eceae2', 0.16);
       } else {
-        // Pure colorless hydrocarbon/halocarbon solvents
         accumulateAbsorbance(npTau, hex, 0.14);
       }
       continue;
@@ -340,37 +496,42 @@ export function computeLiquidVisuals(
     }
 
     if (indicatorHex) {
-      const isColorlessPhth = id === 'phenolphthalein' && pH < 8.0;
-      if (!isColorlessPhth) {
+      if (id === 'phenolphthalein') {
+        const phthAlpha = hendersonHasselbalchFraction(safePH, 9.0);
+        if (phthAlpha > 0.02) {
+          hasIndicatorTint = true;
+          accumulateAbsorbance(aqTau, '#c41e68', phthAlpha * 0.95);
+          maxOpacity = Math.max(maxOpacity, 0.36 + phthAlpha * 0.28);
+        }
+      } else {
         hasIndicatorTint = true;
-        const phthFactor =
-          id === 'phenolphthalein' ? clamp((pH - 8.0) / 1.8, 0.12, 0.95) : 0.88;
-        accumulateAbsorbance(aqTau, indicatorHex, phthFactor);
-        maxOpacity = Math.max(maxOpacity, 0.42 + phthFactor * 0.24);
+        accumulateAbsorbance(aqTau, indicatorHex, 0.88);
+        maxOpacity = Math.max(maxOpacity, 0.56);
       }
       continue;
     }
 
     if (id === 'starch_iodine') {
-      const strength = clamp(concM * 220, 0.45, 2.2);
-      accumulateAbsorbance(aqTau, hex, strength);
-      maxOpacity = Math.max(maxOpacity, 0.86);
+      const strength = clamp(concM * 220, 0.5, 2.2);
+      accumulateAbsorbance(aqTau, '#0b0f26', strength);
+      maxOpacity = Math.max(maxOpacity, 0.88);
     } else if (STRONG_ABSORBERS.has(id)) {
-      const strength = clamp(concM * 95, 0.24, 1.85);
+      const strength = clamp(concM * 95, 0.32, 1.85);
       accumulateAbsorbance(aqTau, hex, strength);
-      maxOpacity = Math.max(maxOpacity, clamp(0.36 + r.opacity * 0.52, 0.36, 0.88));
+      maxOpacity = Math.max(maxOpacity, clamp(0.38 + r.opacity * 0.5, 0.38, 0.88));
     } else if (MEDIUM_TRANSITION_IONS.has(id)) {
-      const strength = clamp(concM * 7.8, 0.18, 1.45);
+      const strength = clamp(concM * 8.2, 0.22, 1.48);
       accumulateAbsorbance(aqTau, hex, strength);
-      maxOpacity = Math.max(maxOpacity, clamp(0.28 + strength * 0.32, 0.28, 0.72));
+      maxOpacity = Math.max(maxOpacity, clamp(0.3 + strength * 0.3, 0.3, 0.74));
     } else if (id === 'lugols_iodine' || id === 'benedicts_reagent' || id === 'biuret_reagent') {
-      const strength = clamp(concM * 25, 0.22, 1.25);
+      const strength = clamp(concM * 25, 0.24, 1.25);
       accumulateAbsorbance(aqTau, hex, strength);
       maxOpacity = Math.max(maxOpacity, clamp(0.3 + strength * 0.28, 0.3, 0.68));
-    } else if (r.opacity >= 0.45) {
+    } else if (r.opacity >= 0.45 && r.colorHex.toLowerCase() !== '#e6eff5' && r.colorHex.toLowerCase() !== '#f8fafc' && r.colorHex.toLowerCase() !== '#ffffff') {
+      // Other noticeably tinted soluble solids/liquids (feso4, dish_soap, milk_colloid, fluorescein)
       const strength = clamp(concM * 12, 0.1, 0.92);
       accumulateAbsorbance(aqTau, hex, strength);
-      maxOpacity = Math.max(maxOpacity, clamp(0.24 + r.opacity * 0.34, 0.24, 0.6));
+      maxOpacity = Math.max(maxOpacity, clamp(0.24 + r.opacity * 0.32, 0.24, 0.6));
     } else {
       accumulateAbsorbance(aqTau, hex, clamp(concM * 0.15, 0.0, 0.08));
       maxOpacity = Math.max(maxOpacity, Math.min(0.24, r.opacity));

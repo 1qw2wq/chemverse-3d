@@ -7,6 +7,8 @@ const VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
+  varying float vIsTop;
+  varying vec2 vWaveGrad;
 
   uniform float uTime;
   uniform float uStirSpeed;
@@ -14,37 +16,55 @@ const VERTEX_SHADER = /* glsl */ `
   uniform float uBoiling;
   uniform float uSplash;
   uniform float uLiquidMaxY;
+  uniform float uVesselRadius;
 
   void main() {
     vec3 pos = position;
 
     float yNorm = clamp(pos.y / max(uLiquidMaxY, 0.001), 0.0, 1.0);
     float rDist = length(pos.xz);
+    float rNorm = clamp(rDist / max(uVesselRadius, 0.005), 0.0, 1.2);
+    float isTop = smoothstep(0.91, 0.99, yNorm);
+    vec2 waveGrad = vec2(0.0);
 
-    // Rotational vortex depression on top meniscus proportional to stir bar RPM
-    if (yNorm > 0.86 && uStirSpeed > 0.01) {
-      float vortexDepth = uStirSpeed * 0.018 * exp(-rDist * rDist * 360.0);
-      float ripple = sin(rDist * 105.0 - uTime * 9.0) * 0.0008 * uStirSpeed;
-      pos.y -= vortexDepth - ripple;
+    // Concave capillary meniscus hugging the borosilicate wall + physical Rankine stir vortex
+    if (isTop > 0.01) {
+      float meniscusLift = 0.0026 * pow(clamp(rNorm, 0.0, 1.0), 4.0);
+      float s = min(uStirSpeed, 2.0);
+      float vortexExp = exp(-rNorm * rNorm * 5.2);
+      float vortexDepth = 0.015 * s * vortexExp;
+      // Analytic radial slope of vortex + meniscus for realistic top-surface normal tilting
+      float drH = 0.015 * s * (10.4 * rNorm) * vortexExp + 0.0104 * pow(clamp(rNorm, 0.0, 1.0), 3.0);
+      vec2 rDir = rDist > 0.0005 ? pos.xz / rDist : vec2(0.0);
+      waveGrad += rDir * drH * 1.45;
+
+      // Subtle concentric vortex capillary ripple
+      float vortexRipple = sin(rDist * 96.0 - uTime * 8.5) * 0.00055 * min(s, 1.2);
+      pos.y += (meniscusLift - vortexDepth + vortexRipple) * isTop;
+
+      // Concentric surface splash ripple when drops/solids enter
+      if (uSplash > 0.01) {
+        float phase = rDist * 165.0 - uTime * 21.0;
+        float env = exp(-rDist * 26.0);
+        float splashRing = sin(phase) * env;
+        pos.y += splashRing * 0.0026 * uSplash * isTop;
+        waveGrad += rDir * cos(phase) * env * 0.35 * uSplash;
+      }
+
+      // Thermal shimmer + vigorous boiling surface agitation
+      if (uConvection > 0.05 || uBoiling > 0.01) {
+        float gx = cos(pos.x * 68.0 + uTime * 6.8) * cos(pos.z * 66.0 - uTime * 6.0);
+        float gz = -sin(pos.x * 68.0 + uTime * 6.8) * sin(pos.z * 66.0 - uTime * 6.0);
+        float gentle = sin(pos.x * 68.0 + uTime * 6.8) * cos(pos.z * 66.0 - uTime * 6.0) * 0.0012 * uConvection;
+        float boilA = sin(pos.x * 130.0 + uTime * 18.0) * cos(pos.z * 124.0 - uTime * 16.5);
+        float boilB = sin(rDist * 172.0 - uTime * 22.0 + pos.x * 76.0) * 0.6;
+        pos.y += (gentle + (boilA + boilB) * 0.0042 * uBoiling) * isTop;
+        waveGrad += vec2(gx, gz) * (0.08 * uConvection + 0.38 * uBoiling);
+      }
     }
 
-    // Subtle concentric surface splash ripple when drops/solids enter
-    if (yNorm > 0.87 && uSplash > 0.01) {
-      float splashRing = sin(rDist * 165.0 - uTime * 22.0) * exp(-rDist * 28.0);
-      pos.y += splashRing * 0.0028 * uSplash;
-    }
-
-    // Gentle thermal shimmer + vigorous boiling surface agitation
-    if (yNorm > 0.87 && (uConvection > 0.05 || uBoiling > 0.01)) {
-      float gentle = sin(pos.x * 70.0 + uTime * 7.0) * cos(pos.z * 68.0 - uTime * 6.2) * 0.0014 * uConvection;
-      float boilA = sin(pos.x * 135.0 + uTime * 19.0) * cos(pos.z * 128.0 - uTime * 17.5);
-      float boilB = sin(rDist * 180.0 - uTime * 23.0 + pos.x * 80.0) * 0.65;
-      float boilAmp = (boilA + boilB) * 0.0048 * uBoiling;
-      pos.y += gentle + boilAmp;
-      // Radial pulsing on boiling rim
-      pos.xz *= 1.0 + sin(pos.y * 90.0 + uTime * 21.0) * 0.012 * uBoiling;
-    }
-
+    vIsTop = isTop;
+    vWaveGrad = waveGrad;
     vLocalPos = pos;
     vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
     vWorldPos = worldPosition.xyz;
@@ -63,6 +83,8 @@ const FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
+  varying float vIsTop;
+  varying vec2 vWaveGrad;
 
   uniform float uTime;
   uniform vec3 uBaseColor;
@@ -132,8 +154,7 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 
   vec3 swirlCoord(vec3 pNorm, float time, float stir, float conv) {
-    // Bounded rigid spin + bounded time-independent helical twist
-    // Eliminates infinite angular wind-up, concentric moiré rings, and zebra stripes at high RPM
+    // Bounded rigid spin + bounded time-independent helical twist (ZERO moiré / zebra stripes!)
     float r = length(pNorm.xz);
     float s = min(stir, 1.5);
     float spin = mod(s * 1.45 * time, 6.2831853);
@@ -152,17 +173,32 @@ const FRAGMENT_SHADER = /* glsl */ `
     float rInv = 1.0 / max(uVesselRadius, 0.005);
     vec3 pNorm = vec3(vLocalPos.x * rInv, yNorm, vLocalPos.z * rInv);
 
-    // Smooth organic fluid billows (zero harsh double-domain-warp vertical bands)
-    float heatConv = uConvection + uBoiling * 0.75;
+    // Smooth silky organic fluid field
+    float heatConv = uConvection + uBoiling * 0.72;
     vec3 adv = swirlCoord(pNorm, uTime, uStirSpeed, heatConv);
-    float turbA = fbm(adv * 2.35 + vec3(0.0, uTime * (0.12 + heatConv * 0.1), 0.0));
+    float turbA = fbm(adv * 2.35 + vec3(0.0, uTime * (0.12 + heatConv * 0.09), 0.0));
     float turbB = fbm(adv * 3.8 + vec3(0.4, -uTime * 0.16, 0.7));
     float tendrilField = mix(turbA, turbB, 0.5);
 
-    // Beer-Lambert optical depth tinting — never crush dark wet-lab colors below ~0.72
-    float depthPath = mix(0.0, 1.0, 1.0 - yNorm);
-    vec3 absorb = mix(vec3(1.0), 0.72 + 0.28 * uBaseColor, depthPath * clamp(uBaseOpacity * 0.85, 0.0, 1.0));
-    vec3 col = uBaseColor * absorb;
+    // View angle & physical cylinder chord optical depth
+    vec3 Nbase = normalize(vNormalWorld);
+    vec3 N = normalize(Nbase + vec3(-vWaveGrad.x, 0.0, -vWaveGrad.y) * vIsTop);
+    vec3 V = normalize(vViewDir);
+    float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+    float edgePath = pow(max(1.0 - ndotv, 0.0), 1.35);
+
+    // True Beer-Lambert optical absorption (crisp center, richer color along curved glass edges)
+    vec3 absorb = max(vec3(1.0) - uBaseColor, vec3(0.02));
+    float pathScale = (0.35 + 0.65 * edgePath) * clamp(uBaseOpacity * 0.85, 0.08, 0.95);
+    vec3 beerTint = exp(-absorb * pathScale * 0.62);
+    // Keep authentic dark solutions rich without crushing them to black
+    vec3 col = mix(uBaseColor, uBaseColor * (0.72 + 0.28 * beerTint), 0.65);
+
+    // Gentle caustic shimmer near the vessel floor for clear/translucent liquids
+    float bottomBand = (1.0 - smoothstep(0.0, 0.34, yNorm)) * (1.0 - smoothstep(0.45, 0.85, uBaseOpacity));
+    float caustic = pow(max(turbB, 0.0), 2.2) * bottomBand * (0.12 * (1.0 - uLightingDim * 0.6));
+    col += vec3(0.92, 0.96, 1.0) * caustic;
+
     float alpha = uBaseOpacity;
     float matteMask = 0.0;
 
@@ -173,17 +209,16 @@ const FRAGMENT_SHADER = /* glsl */ `
       col = mix(col, uLayerTopColor, topMask);
       alpha = mix(alpha, uLayerTopOpacity, topMask);
       float meniscusBand = exp(-pow(abs(yNorm + interfaceWave - uLayerSplit) * 42.0, 2.0));
-      col += vec3(0.22, 0.25, 0.28) * meniscusBand * 0.06;
+      col += vec3(0.24, 0.28, 0.32) * meniscusBand * 0.07;
     }
 
-    // Subtle realistic luminescence scaling by room lighting:
-    // daylight (~0.0) -> 0.08x, dim (~0.55) -> 0.55x, uv_darkroom (1.0) -> 0.95x
+    // Subtle realistic luminescence scaling by room lighting
     float lumScale = uLightingDim < 0.5
       ? mix(0.08, 0.55, uLightingDim * 2.0)
       : mix(0.55, 0.95, (uLightingDim - 0.5) * 2.0);
-    vec3 emissiveAccum = uEmissiveGlow * uEmissiveIntensity * lumScale * (0.72 + 0.28 * turbB);
+    vec3 emissiveAccum = uEmissiveGlow * uEmissiveIntensity * lumScale * (0.74 + 0.26 * turbB);
 
-    // Up to 8 localized reaction plumes
+    // Up to 8 localized reaction plumes (silky ink-in-water diffusion wisps)
     for (int i = 0; i < MAX_PLUMES; i++) {
       if (i >= uPlumeCount) break;
       vec3 origin = uPlumeOrigin[i];
@@ -193,25 +228,24 @@ const FRAGMENT_SHADER = /* glsl */ `
       float intensity = prm.y;
       float kind = prm.w;
 
-      // Helical swirl & convection distortion so tendrils stretch realistically
       vec3 diff = pNorm - origin;
-      float swirlWarp = (0.35 + uStirSpeed * 0.95);
-      diff.x += (turbA - 0.5) * 0.58 * swirlWarp * min(radius * 1.4, 1.0);
-      diff.z += (turbB - 0.5) * 0.58 * swirlWarp * min(radius * 1.4, 1.0);
-      diff.y += (tendrilField - 0.5) * 0.32;
+      float swirlWarp = (0.28 + min(uStirSpeed, 1.4) * 0.52);
+      diff.x += (turbA - 0.5) * 0.48 * swirlWarp * min(radius * 1.25, 1.0);
+      diff.z += (turbB - 0.5) * 0.48 * swirlWarp * min(radius * 1.25, 1.0);
+      diff.y += (tendrilField - 0.5) * 0.26;
 
       float dist = length(diff);
       float w = 0.0;
 
       if (kind < 0.5) {
-        // Titration diffusion tendrils (translucent wet-lab dye swirl)
-        float core = 1.0 - smoothstep(radius * 0.14, radius * 1.06, dist);
-        float ribbon = smoothstep(0.28, 0.78, tendrilField + core * 0.34);
-        w = core * (0.4 + 0.72 * ribbon) * intensity;
+        // Silky ink-in-water titration & dye diffusion tendrils
+        float core = 1.0 - smoothstep(radius * 0.12, radius * 1.08, dist);
+        float ribbon = smoothstep(0.24, 0.78, tendrilField + core * 0.36);
+        w = core * (0.38 + 0.76 * ribbon) * intensity;
         col = mix(col, pColor, clamp(w * 0.86, 0.0, 0.92));
-        alpha = max(alpha, clamp(alpha + w * 0.32, 0.0, 0.9));
+        alpha = max(alpha, clamp(alpha + w * 0.3, 0.0, 0.9));
       } else if (kind < 1.5) {
-        // Precipitate cloudburst: completely matte, turbid powdery suspension drifting down (reuses turbB!)
+        // Matte turbid precipitate cloudburst drifting down
         float cloudNoise = mix(turbA, turbB, 0.62);
         float cloud = (1.0 - smoothstep(radius * 0.08, radius * 1.18, dist)) * smoothstep(0.24, 0.76, cloudNoise);
         w = cloud * intensity * 1.25;
@@ -225,12 +259,12 @@ const FRAGMENT_SHADER = /* glsl */ `
         float inside = 1.0 - smoothstep(-0.05, 0.09, frontDist);
         w = inside * intensity;
         float blendW = clamp(w, 0.0, 0.99);
-        vec3 starchColor = mix(vec3(0.043, 0.055, 0.125), pColor, 0.35); // realistic #0b0e20
+        vec3 starchColor = mix(vec3(0.043, 0.055, 0.125), pColor, 0.35);
         col = mix(col, starchColor, blendW);
         alpha = mix(alpha, 0.96, blendW);
         matteMask = max(matteMask, blendW);
       } else {
-        // Chemiluminescence / UV Fluorescence Glow (subtle translucent blue, never neon white)
+        // Chemiluminescence / UV Fluorescence Glow (subtle translucent blue)
         float glowMask = (1.0 - smoothstep(0.0, radius * 1.32, dist)) * (0.55 + 0.5 * turbB);
         w = glowMask * intensity;
         col = mix(col, pColor, clamp(w * 0.42, 0.0, 0.65));
@@ -241,25 +275,25 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     // Settled precipitate sediment floor (completely matte powdery solid)
     if (uSedimentHeight > 0.004) {
-      float sedNoise = (noise3(pNorm * 14.0) - 0.5) * 0.032;
+      float sedNoise = (noise3(pNorm * 14.0) - 0.5) * 0.03;
       float sedMask = 1.0 - smoothstep(uSedimentHeight - 0.022, uSedimentHeight + 0.03, yNorm + sedNoise);
       col = mix(col, uSedimentColor * (0.78 + 0.2 * tendrilField), sedMask * 0.96);
       alpha = mix(alpha, 0.98, sedMask);
       matteMask = max(matteMask, sedMask);
     }
 
-    // Boiling internal foam & subtle rising bubble froth (matte white)
+    // Boiling froth (matte white)
     if (uBoiling > 0.01) {
-      float boilStreak = fbm(vec3(pNorm.x * 9.0, pNorm.y * 4.5 - uTime * 3.8, pNorm.z * 9.0));
-      float froth = smoothstep(0.58, 0.86, boilStreak) * uBoiling;
-      float topFoam = smoothstep(0.82, 0.99, yNorm) * smoothstep(0.35, 0.74, boilStreak) * uBoiling;
-      float boilWhite = clamp(froth * 0.42 + topFoam * 0.74, 0.0, 0.84);
+      float boilStreak = fbm(vec3(pNorm.x * 8.0, pNorm.y * 4.2 - uTime * 3.4, pNorm.z * 8.0));
+      float froth = smoothstep(0.6, 0.86, boilStreak) * uBoiling;
+      float topFoam = smoothstep(0.84, 0.99, yNorm) * smoothstep(0.36, 0.74, boilStreak) * uBoiling;
+      float boilWhite = clamp(froth * 0.36 + topFoam * 0.68, 0.0, 0.8);
       col = mix(col, vec3(0.88, 0.9, 0.92), boilWhite);
-      alpha = max(alpha, boilWhite * 0.72);
+      alpha = max(alpha, boilWhite * 0.68);
       matteMask = max(matteMask, boilWhite * 0.8);
     }
 
-    // Frost crystal overlay when T < 273.15 K (matte crystalline ice)
+    // Frost crystal overlay when T < 273.15 K
     if (uFrost > 0.01) {
       float crystal = fbm(pNorm * 10.5);
       float fineIce = noise3(pNorm * 28.0);
@@ -271,37 +305,32 @@ const FRAGMENT_SHADER = /* glsl */ `
       matteMask = max(matteMask, frostMask);
     }
 
-    // Translucent wet-lab glass-liquid optical shading:
-    // Clearer facing the camera, richer Beer-Lambert color near curved edges
-    vec3 N = normalize(vNormalWorld);
-    vec3 V = normalize(vViewDir);
-    float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
-    float edgeThickness = pow(max(1.0 - ndotv, 0.0), 1.8);
-    float fresnel = pow(max(1.0 - ndotv, 0.0), 3.4);
-
+    // Restrained physical lighting + crisp tilted specular glints on top liquid ripples
+    float fresnel = pow(max(1.0 - ndotv, 0.0), 3.6);
     vec3 lightDir = normalize(vec3(0.45, 0.85, 0.55));
     vec3 H = normalize(lightDir + V);
-    float spec = pow(max(dot(N, H), 0.0), 22.0);
+    float specSide = pow(max(dot(N, H), 0.0), 26.0) * (1.0 - vIsTop);
+    float specTop = pow(max(dot(N, H), 0.0), 56.0) * vIsTop;
 
     float glossSuppress = 1.0 - clamp(matteMask, 0.0, 1.0);
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float sheenScale = mix(0.22, 1.0, clamp(luma * 2.5, 0.0, 1.0));
-    vec3 sheenTint = mix(col * 1.35 + vec3(0.04), vec3(0.9, 0.92, 0.95), 0.35);
+    vec3 sheenTint = mix(col * 1.3 + vec3(0.05), vec3(0.92, 0.95, 0.98), 0.42);
 
-    // Subtle edge optical darkening for realistic liquid-in-glass depth
-    vec3 edgeColor = mix(col, col * (0.8 + 0.2 * col), edgeThickness * 0.55 * glossSuppress);
     float ambientFactor = mix(1.0, 0.48, uLightingDim);
     float diffLight = 0.78 + 0.22 * max(dot(N, lightDir), 0.0);
-    vec3 lit = edgeColor * (diffLight * ambientFactor + 0.08);
-    lit += sheenTint * (fresnel * 0.026 * ambientFactor + spec * 0.02 * ambientFactor) * sheenScale * glossSuppress;
+    vec3 lit = col * (diffLight * ambientFactor + 0.08);
+    lit += sheenTint * (fresnel * 0.028 * ambientFactor + specSide * 0.018 * ambientFactor + specTop * 0.22 * ambientFactor) * sheenScale * glossSuppress;
     lit += emissiveAccum;
 
-    float topLip = smoothstep(0.945, 1.0, yNorm);
-    lit += sheenTint * topLip * 0.024 * ambientFactor * sheenScale * glossSuppress;
+    // Subtle refractive capillary meniscus contact line at top rim (yNorm in [0.955, 1.0])
+    float meniscusLine = smoothstep(0.955, 0.992, yNorm) * (1.0 - smoothstep(0.992, 1.0, yNorm));
+    lit += sheenTint * meniscusLine * 0.055 * ambientFactor * glossSuppress;
 
-    float opticalAlpha = mix(alpha * 0.88, min(0.96, alpha * 1.12), edgeThickness * glossSuppress);
+    // Physically translucent center, slightly deeper opacity along curved glass edges
+    float opticalAlpha = mix(alpha * 0.84, min(0.96, alpha * 1.18), edgePath * glossSuppress);
     opticalAlpha = mix(opticalAlpha, alpha, matteMask);
-    gl_FragColor = vec4(lit, clamp(opticalAlpha + fresnel * 0.03 * glossSuppress, 0.12, 0.98));
+    gl_FragColor = vec4(lit, clamp(opticalAlpha + fresnel * 0.03 * glossSuppress + specTop * 0.08 * glossSuppress, 0.12, 0.98));
   }
 `;
 

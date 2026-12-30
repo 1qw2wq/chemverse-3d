@@ -12,6 +12,7 @@ import {
   computeLiquidVisuals,
   computeVesselMetrics,
   getIndicatorColorForPH,
+  lerpHex,
   getReactionRuleById,
   getReactionRules,
   getReagentById,
@@ -168,10 +169,18 @@ describe('ChemVerse 3D — Exact Acid-Base pH Solver', () => {
   });
 
   it('maps indicator colors correctly across pH transitions', () => {
+    // Henderson–Hasselbalch continuous sigmoids: near-clear at pH 5, rich magenta-rose at pH 11
     expect(getIndicatorColorForPH('phenolphthalein', 5.0)).toBe('#e6eff5');
-    expect(getIndicatorColorForPH('phenolphthalein', 11.0)).toBe('#c41e68');
-    expect(getIndicatorColorForPH('bromothymol_blue', 5.0)).toBe('#c8a415');
-    expect(getIndicatorColorForPH('bromothymol_blue', 9.0)).toBe('#1d4e89');
+    const phthBasic = getIndicatorColorForPH('phenolphthalein', 11.0)!;
+    expect(phthBasic.toLowerCase()).not.toBe('#e6eff5');
+    expect(parseInt(phthBasic.slice(1, 3), 16)).toBeGreaterThan(170); // strong red channel
+    expect(parseInt(phthBasic.slice(5, 7), 16)).toBeGreaterThan(90); // magenta blue channel
+    expect(parseInt(phthBasic.slice(3, 5), 16)).toBeLessThan(70); // low green
+
+    const btbAcid = getIndicatorColorForPH('bromothymol_blue', 5.0)!;
+    const btbBase = getIndicatorColorForPH('bromothymol_blue', 9.0)!;
+    expect(parseInt(btbAcid.slice(1, 3), 16)).toBeGreaterThan(parseInt(btbAcid.slice(5, 7), 16)); // yellow
+    expect(parseInt(btbBase.slice(5, 7), 16)).toBeGreaterThan(parseInt(btbBase.slice(1, 3), 16)); // blue
   });
 });
 
@@ -378,12 +387,23 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     expect(getIndicatorColorForPH('red_cabbage_anthocyanin', 7.0)).not.toBe(
       getIndicatorColorForPH('red_cabbage_anthocyanin', 12.5)
     );
-    expect(getIndicatorColorForPH('methyl_red', 4.0)).toBe('#a62626');
-    expect(getIndicatorColorForPH('bromocresol_green', 6.0)).toBe('#21598c');
-    expect(getIndicatorColorForPH('congo_red', 2.0)).toBe('#2a3d7a');
-    expect(getIndicatorColorForPH('litmus', 10.0)).toBe('#2d4d8f');
-    expect(getIndicatorColorForPH('alizarin_yellow', 12.5)).toBe('#a6441e');
-    expect(getIndicatorColorForPH('indigo_carmine', 13.2)).toBe('#c29927');
+    // Continuous Henderson–Hasselbalch checks for all key indicators
+    const mrAcid = getIndicatorColorForPH('methyl_red', 3.5)!;
+    expect(parseInt(mrAcid.slice(1, 3), 16)).toBeGreaterThan(150);
+    const bcgBase = getIndicatorColorForPH('bromocresol_green', 6.5)!;
+    expect(parseInt(bcgBase.slice(5, 7), 16)).toBeGreaterThan(parseInt(bcgBase.slice(1, 3), 16));
+    const crAcid = getIndicatorColorForPH('congo_red', 1.5)!;
+    expect(parseInt(crAcid.slice(5, 7), 16)).toBeGreaterThan(parseInt(crAcid.slice(1, 3), 16));
+    const litBase = getIndicatorColorForPH('litmus', 10.5)!;
+    expect(parseInt(litBase.slice(5, 7), 16)).toBeGreaterThan(parseInt(litBase.slice(1, 3), 16));
+    const ayBase = getIndicatorColorForPH('alizarin_yellow', 13.0)!;
+    expect(parseInt(ayBase.slice(1, 3), 16)).toBeGreaterThan(140);
+    const icBase = getIndicatorColorForPH('indigo_carmine', 13.8)!;
+    expect(parseInt(icBase.slice(1, 3), 16)).toBeGreaterThan(parseInt(icBase.slice(5, 7), 16));
+    expect(getIndicatorColorForPH('phenol_red', 5.5)).not.toBe(
+      getIndicatorColorForPH('phenol_red', 9.5)
+    );
+    expect(lerpHex('#000000', '#ffffff', 0.5)).toBe('#808080');
   });
 
   it('tints nonpolar extraction layer violet-purple for I2 in hexane and crimson for Sudan III', () => {
@@ -631,5 +651,66 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     const lastPlume = clearAfterNa.plumes[clearAfterNa.plumes.length - 1]!;
     expect(lastPlume.colorHex).toBe('#e6eff5');
     expect(lastPlume.intensity).toBeLessThanOrEqual(0.3);
+  });
+
+  it('computes authentic Beer-Lambert colors for soluble solid salts, reversible indicators, and complexes', () => {
+    const rgb = (hex: string) => [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16),
+    ] as const;
+
+    // (a) Solid CuSO4 dissolved in water -> genuine sapphire-cyan blue (B > R)
+    const cuSol = computeLiquidVisuals({ h2o: 5.55, cuso4: 0.03 }, 5.0);
+    const [cuR, cuG, cuB] = rgb(cuSol.baseColorHex);
+    expect(cuB).toBeGreaterThan(cuR + 50);
+    expect(cuG).toBeGreaterThan(cuR);
+
+    // (b) Solid KMnO4 dissolved in water -> rich violet-purple (R & B > G)
+    const kmno4Sol = computeLiquidVisuals({ h2o: 5.55, kmno4: 0.004 }, 7.0);
+    const [kmR, kmG, kmB] = rgb(kmno4Sol.baseColorHex);
+    expect(kmR).toBeGreaterThan(kmG + 25);
+    expect(kmB).toBeGreaterThan(kmG + 25);
+
+    // (c) Phenolphthalein reversible: HCl clear -> +NaOH magenta -> +excess HCl clear
+    const phthAcid = computeLiquidVisuals({ h2o: 5.55, hcl: 0.05, phenolphthalein: 0.0005 }, 1.0);
+    const phthBase = computeLiquidVisuals({ h2o: 5.55, naoh: 0.05, phenolphthalein: 0.0005 }, 12.0);
+    const phthReacid = computeLiquidVisuals({ h2o: 5.55, hcl: 0.08, phenolphthalein: 0.0005 }, 1.5);
+    expect(rgb(phthAcid.baseColorHex)[0]).toBeGreaterThan(235);
+    expect(Math.max(...rgb(phthAcid.baseColorHex)) - Math.min(...rgb(phthAcid.baseColorHex))).toBeLessThanOrEqual(15);
+    expect(rgb(phthBase.baseColorHex)[0]).toBeGreaterThan(rgb(phthBase.baseColorHex)[1] + 80);
+    expect(rgb(phthReacid.baseColorHex)[0]).toBeGreaterThan(235);
+    expect(Math.max(...rgb(phthReacid.baseColorHex)) - Math.min(...rgb(phthReacid.baseColorHex))).toBeLessThanOrEqual(15);
+
+    // (d) Universal indicator & Red Cabbage sweep acidic/neutral/basic distinctly
+    const uiAcid = computeLiquidVisuals({ h2o: 5.55, universal_indicator: 0.001 }, 2.0);
+    const uiNeut = computeLiquidVisuals({ h2o: 5.55, universal_indicator: 0.001 }, 7.0);
+    const uiBase = computeLiquidVisuals({ h2o: 5.55, universal_indicator: 0.001 }, 12.0);
+    expect(uiAcid.baseColorHex).not.toBe(uiNeut.baseColorHex);
+    expect(uiNeut.baseColorHex).not.toBe(uiBase.baseColorHex);
+
+    const rcAcid = computeLiquidVisuals({ h2o: 5.55, red_cabbage_anthocyanin: 0.001 }, 2.0);
+    const rcNeut = computeLiquidVisuals({ h2o: 5.55, red_cabbage_anthocyanin: 0.001 }, 7.0);
+    const rcBase = computeLiquidVisuals({ h2o: 5.55, red_cabbage_anthocyanin: 0.001 }, 12.0);
+    expect(rgb(rcAcid.baseColorHex)[0]).toBeGreaterThan(rgb(rcAcid.baseColorHex)[1]); // crimson
+    expect(rcNeut.baseColorHex).not.toBe(rcAcid.baseColorHex);
+    expect(rcBase.baseColorHex).not.toBe(rcNeut.baseColorHex);
+
+    // (e) Chromate yellow (pH 9) shifts to orange dichromate when acidified (pH 2)
+    const crYellow = computeLiquidVisuals({ h2o: 5.55, k2cro4: 0.02 }, 9.0);
+    const crOrange = computeLiquidVisuals({ h2o: 5.55, k2cro4: 0.02, h2so4: 0.05 }, 2.0);
+    expect(rgb(crYellow.baseColorHex)[1]).toBeGreaterThan(rgb(crOrange.baseColorHex)[1] + 20);
+
+    // (f) FeCl3 + KSCN -> deep blood-red [Fe(SCN)]2+
+    const bloodRed = computeLiquidVisuals({ h2o: 5.55, fecl3: 0.01, kscn: 0.01 }, 3.0);
+    const [brR, brG, brB] = rgb(bloodRed.baseColorHex);
+    expect(brR).toBeGreaterThan(brG + 40);
+    expect(brR).toBeGreaterThan(brB + 40);
+
+    // (g) CuSO4 + NH3 -> deep royal sapphire [Cu(NH3)4]2+
+    const royalBlue = computeLiquidVisuals({ h2o: 5.55, cuso4: 0.02, nh3: 0.12 }, 10.5);
+    const [rbR, rbG, rbB] = rgb(royalBlue.baseColorHex);
+    expect(rbB).toBeGreaterThan(rbR + 40);
+    expect(rbB).toBeGreaterThan(rbG + 20);
   });
 });

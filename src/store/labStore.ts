@@ -17,6 +17,12 @@ import {
   stepSimulationLocal,
 } from '@/engine/workerClient';
 import {
+  computeLiquidVisuals,
+  getIndicatorColorForPH,
+  lerpHex,
+} from '@/engine/chemistry/colorMixer';
+import { solveExactPH } from '@/engine/chemistry/phSolver';
+import {
   createDefaultElectroCellConfig,
   evaluateElectroCell,
 } from '@/engine/electrochem/electrochemSolver';
@@ -49,10 +55,25 @@ let chemSimAccum = 0;
 let rxnUiSyncAccum = 0;
 const lastRxnEventTimes = new Map<string, number>();
 
-// Solid particles cache (for 3D granules in solution)
-const MAX_SOLID_PARTICLES = 180;
+// Smooth Beer-Lambert optical convergence cache (recomputed at ~5 Hz per vessel, lerped at 60 Hz)
+const targetColorCache = new Map<
+  string,
+  { hex: string; opacity: number; lastCheckTime: number }
+>();
+
+// Solid particles cache (for 3D granules/crystals/flocs in solution)
+const MAX_SOLID_PARTICLES = 260;
 const ALKALI_METALS = new Set(['na', 'k', 'li', 'rb', 'cs']);
 const REACTIVE_METALS = new Set(['na', 'k', 'li', 'ca', 'mg', 'al', 'zn', 'fe']);
+const METAL_SOLIDS = new Set([
+  'na', 'k', 'li', 'rb', 'cs', 'ca', 'mg', 'al', 'zn', 'fe', 'cu', 'ag', 'pb', 'sn', 'ni', 'cr', 'au', 'pt',
+]);
+const CRYSTAL_SOLIDS = new Set([
+  'cuso4', 'cucl2', 'kmno4', 'k2cr2o7', 'k2cro4', 'nacl', 'ki', 'kcl',
+  'fecl3', 'feso4', 'cocl2', 'niso4', 'crcl3', 'na_acetate', 'sucrose',
+  'glucose', 'citric_acid', 'oxalic_acid', 'pb_no3_2', 'agno3',
+  'k3fecn6', 'k4fecn6', 'k3fe_cn_6', 'k4fe_cn_6',
+]);
 const ACID_REAGENTS = ['hcl', 'h2so4', 'hno3', 'h3po4', 'acetic_acid'] as const;
 const EFFERVESCENT_SOLIDS = new Set([
   'mg',
@@ -350,18 +371,23 @@ export interface StagedReagentState {
   targetVesselId: string | null;
 }
 
+export type SolidParticleKind = 'metal' | 'crystal' | 'powder' | 'floc';
+
 export interface VesselSolidChunk {
   id: string;
   vesselId: string;
   reagentId: string;
   colorHex: string;
   localPos: [number, number, number];
+  vel: [number, number, number];
   velY: number;
   size: number;
   remainingFrac: number;
   reactive: boolean;
   effervescent: boolean;
   floating: boolean;
+  kind: SolidParticleKind;
+  trailAccum: number;
 }
 
 export interface ActiveVesselReactionInfo {
@@ -585,6 +611,46 @@ export function getActiveVesselReactions(
   return out;
 }
 
+function classifySolidKind(reagentId: string): SolidParticleKind {
+  if (METAL_SOLIDS.has(reagentId)) return 'metal';
+  if (CRYSTAL_SOLIDS.has(reagentId)) return 'crystal';
+  return 'powder';
+}
+
+function buildPrecipitateFlocs(
+  vesselId: string,
+  colorHex: string,
+  count = 24,
+  originLocal: [number, number, number] = [0, 0.72, 0]
+): VesselSolidChunk[] {
+  const flocs: VesselSolidChunk[] = [];
+  for (let i = 0; i < count; i++) {
+    const r = Math.random() * 0.48;
+    const angle = Math.random() * Math.PI * 2;
+    const ox = Math.max(-0.62, Math.min(0.62, originLocal[0] * 0.4 + Math.cos(angle) * r));
+    const oz = Math.max(-0.62, Math.min(0.62, originLocal[2] * 0.4 + Math.sin(angle) * r));
+    const oy = Math.max(0.18, Math.min(0.92, originLocal[1] + (Math.random() - 0.5) * 0.28));
+    const vy = -0.02 - Math.random() * 0.04;
+    flocs.push({
+      id: makeId('floc'),
+      vesselId,
+      reagentId: 'precip_floc',
+      colorHex,
+      localPos: [ox, oy, oz],
+      vel: [(Math.random() - 0.5) * 0.06, vy, (Math.random() - 0.5) * 0.06],
+      velY: vy,
+      size: 0.34 + Math.random() * 0.32,
+      remainingFrac: 1,
+      reactive: false,
+      effervescent: false,
+      floating: false,
+      kind: 'floc',
+      trailAccum: 0,
+    });
+  }
+  return flocs;
+}
+
 function buildSolidChunksForAddition(
   vesselId: string,
   reagentId: string,
@@ -593,6 +659,7 @@ function buildSolidChunksForAddition(
   vesselContents: Record<string, number>
 ): VesselSolidChunk[] {
   const isFloating = ALKALI_METALS.has(reagentId);
+  const kind = classifySolidKind(reagentId);
   const hasAcid =
     (vesselContents['hcl'] ?? 0) > 0.002 ||
     (vesselContents['h2so4'] ?? 0) > 0.002 ||
@@ -606,12 +673,16 @@ function buildSolidChunksForAddition(
     reagentId === 'ki' ||
     reagentId === 'zn' ||
     reagentId === 'fe' ||
-    reagentId === 'cuso4';
+    reagentId === 'cuso4' ||
+    reagentId === 'kmno4';
 
   const chunks: VesselSolidChunk[] = [];
   for (let i = 0; i < count; i++) {
     const r = Math.random() * 0.42;
     const angle = Math.random() * Math.PI * 2;
+    const vy = -0.18 - Math.random() * 0.18;
+    const vx = (Math.random() - 0.5) * (isFloating ? 0.24 : 0.06);
+    const vz = (Math.random() - 0.5) * (isFloating ? 0.24 : 0.06);
     chunks.push({
       id: makeId('sol'),
       vesselId,
@@ -619,15 +690,18 @@ function buildSolidChunksForAddition(
       colorHex,
       localPos: [
         Math.cos(angle) * r,
-        1.08 + Math.random() * 0.14,
+        1.06 + Math.random() * 0.12,
         Math.sin(angle) * r,
       ],
-      velY: -0.18 - Math.random() * 0.18,
-      size: 0.72 + Math.random() * 0.65,
+      vel: [vx, vy, vz],
+      velY: vy,
+      size: kind === 'crystal' ? 0.65 + Math.random() * 0.55 : 0.72 + Math.random() * 0.65,
       remainingFrac: 1,
       reactive: isReactive,
       effervescent: isEffervescent && (hasWater || hasAcid),
       floating: isFloating,
+      kind,
+      trailAccum: Math.random() * 0.35,
     });
   }
   return chunks;
@@ -1642,47 +1716,58 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     })),
 
   spawnPlume: (vesselId, kind, colorHex, originLocal) =>
-    set((s) => ({
-      vessels: s.vessels.map((v) => {
-        if (v.id !== vesselId) return v;
-        const origin: [number, number, number] =
-          originLocal ??
-          (kind === 'clock_wave'
-            ? [(Math.random() - 0.5) * 0.2, 0.12, (Math.random() - 0.5) * 0.2]
-            : [
-                (Math.random() - 0.5) * 0.44,
-                kind === 'diffusion' ? 0.92 : 0.65,
-                (Math.random() - 0.5) * 0.44,
-              ]);
-
-        const plume: FluidPlume = {
-          id: makeId('plume'),
-          originLocal: origin,
-          colorHex,
-          radius: kind === 'clock_wave' ? 0.16 : 0.18,
-          intensity: kind === 'glow' ? 0.8 : 0.95,
-          ageSec: 0,
-          kind,
-        };
-
-        const nextPlumes = [...v.plumes.slice(-7), plume];
-        return {
-          ...v,
-          plumes: nextPlumes,
-          emissiveGlowHex: kind === 'glow' ? colorHex : v.emissiveGlowHex,
-          emissiveIntensity:
-            kind === 'glow'
-              ? Math.max(v.emissiveIntensity, 0.45)
-              : v.emissiveIntensity,
-          sedimentHeight:
-            kind === 'precipitate_cloud'
-              ? Math.min(0.32, v.sedimentHeight + 0.04)
-              : v.sedimentHeight,
-          sedimentColorHex:
-            kind === 'precipitate_cloud' ? colorHex : v.sedimentColorHex,
-        };
-      }),
-    })),
+    set((s) => {
+      const origin: [number, number, number] =
+        originLocal ??
+        (kind === 'clock_wave'
+          ? [(Math.random() - 0.5) * 0.2, 0.12, (Math.random() - 0.5) * 0.2]
+          : [
+              (Math.random() - 0.5) * 0.44,
+              kind === 'diffusion' ? 0.92 : 0.65,
+              (Math.random() - 0.5) * 0.44,
+            ]);
+      const nextFlocs =
+        kind === 'precipitate_cloud'
+          ? buildPrecipitateFlocs(vesselId, colorHex, 22, origin)
+          : [];
+      return {
+        vessels: s.vessels.map((v) => {
+          if (v.id !== vesselId) return v;
+          const plume: FluidPlume = {
+            id: makeId('plume'),
+            originLocal: origin,
+            colorHex,
+            radius: kind === 'clock_wave' ? 0.16 : 0.18,
+            intensity: kind === 'glow' ? 0.8 : 0.95,
+            ageSec: 0,
+            kind,
+          };
+          return {
+            ...v,
+            plumes: [...v.plumes.slice(-7), plume],
+            emissiveGlowHex: kind === 'glow' ? colorHex : v.emissiveGlowHex,
+            emissiveIntensity:
+              kind === 'glow'
+                ? Math.max(v.emissiveIntensity, 0.45)
+                : v.emissiveIntensity,
+            sedimentHeight:
+              kind === 'precipitate_cloud'
+                ? Math.min(0.32, v.sedimentHeight + 0.04)
+                : v.sedimentHeight,
+            sedimentColorHex:
+              kind === 'precipitate_cloud' ? colorHex : v.sedimentColorHex,
+          };
+        }),
+        ...(nextFlocs.length > 0
+          ? {
+              solidParticles: [
+                ...s.solidParticles.slice(-(MAX_SOLID_PARTICLES - nextFlocs.length)),
+                ...nextFlocs,
+              ],
+            }
+          : {}),
+      };
+    }),
 
   clearPlumes: (vesselId) =>
     set((s) => ({
@@ -1787,6 +1872,32 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         v.pressurePa = clampPressurePa(v.pressurePa);
       }
 
+      // Smooth Beer-Lambert optical color convergence (zero instant snaps, realistic mixing speed)
+      if (v.volumeMl > 0.5 && !v.shattered && Object.keys(v.contents).length > 0) {
+        let cached = targetColorCache.get(v.id);
+        if (!cached || nextSimTime - cached.lastCheckTime >= 0.2) {
+          const optics = computeLiquidVisuals(v.contents, v.pH);
+          cached = {
+            hex: optics.baseColorHex,
+            opacity: optics.baseOpacity,
+            lastCheckTime: nextSimTime,
+          };
+          targetColorCache.set(v.id, cached);
+          if (optics.layers) {
+            v.layers = optics.layers;
+          } else if (v.layers && v.layers.length > 0) {
+            v.layers = undefined;
+          }
+        }
+        const kMix = Math.min(1, clampedDt * (0.45 + (v.stirRpm / 320) * 1.85));
+        if (v.baseColorHex.toLowerCase() !== cached.hex.toLowerCase()) {
+          v.baseColorHex = lerpHex(v.baseColorHex, cached.hex, kMix);
+        }
+        if (Math.abs(v.baseOpacity - cached.opacity) > 0.002) {
+          v.baseOpacity = v.baseOpacity + (cached.opacity - v.baseOpacity) * kMix;
+        }
+      }
+
       // Smooth progressive visual evolution for precipitate, crystals, and foam
       const hasPrecipRate = Object.keys(v.activeReactionRates).some((k) =>
         /precip|pbi2|prussian|agcl|baso4|cds|fe_oh/i.test(k)
@@ -1808,11 +1919,13 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       }
     }
 
-    // Advance solid particles inside vessels (gravity, drag, swirl, dissolution, effervescence)
+    // Real 3D hydrodynamic in-water particle physics (Rankine vortex, recirculation, thermal lift, jet-skittering, dissolution trails)
     const solids = state.solidParticles;
     if (solids.length > 0) {
       const vesselMap = new Map<string, VesselState>();
       for (const v of state.vessels) vesselMap.set(v.id, v);
+      const liquidTop = 0.95;
+
       for (let i = solids.length - 1; i >= 0; i--) {
         const chunk = solids[i];
         if (!chunk) continue;
@@ -1821,39 +1934,188 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
           solids.splice(i, 1);
           continue;
         }
-        const liquidTop = 0.96;
-        if (chunk.floating && chunk.localPos[1] <= liquidTop) {
-          chunk.localPos[1] = liquidTop - 0.02 + Math.sin(nextSimTime * 9 + i) * 0.02;
+
+        const x = chunk.localPos[0];
+        const y = chunk.localPos[1];
+        const z = chunk.localPos[2];
+        const r = Math.hypot(x, z);
+        const invR = r > 1e-4 ? 1 / r : 0;
+        const inLiquid = y <= liquidTop + 0.015;
+
+        if (chunk.floating && inLiquid) {
+          // Alkali metal Leidenfrost / H2-jet skittering on meniscus
+          chunk.localPos[1] = liquidTop - 0.015 + Math.sin(nextSimTime * 11 + i * 1.7) * 0.01;
+          chunk.vel[1] = 0;
           chunk.velY = 0;
-          const ang = nextSimTime * 3.8 + i * 2.1;
-          chunk.localPos[0] = Math.max(-0.55, Math.min(0.55, chunk.localPos[0] + Math.cos(ang) * clampedDt * 0.48));
-          chunk.localPos[2] = Math.max(-0.55, Math.min(0.55, chunk.localPos[2] + Math.sin(ang) * clampedDt * 0.48));
-        } else if (chunk.localPos[1] > 0.05) {
-          const inLiquid = chunk.localPos[1] <= liquidTop;
-          const g = inLiquid ? -0.32 : -2.6;
-          chunk.velY = Math.max(inLiquid ? -0.22 : -1.8, chunk.velY + g * clampedDt);
-          chunk.localPos[1] = Math.max(0.05, chunk.localPos[1] + chunk.velY * clampedDt);
+
+          const steerAng = nextSimTime * 2.9 + i * 3.17 + Math.sin(nextSimTime * 5.2 + i) * 1.1;
+          const jetAccel = chunk.effervescent ? 1.55 : 0.45;
+          let vx = chunk.vel[0] + Math.cos(steerAng) * jetAccel * clampedDt;
+          let vz = chunk.vel[2] + Math.sin(steerAng) * jetAccel * clampedDt;
+
+          if (v.stirRpm > 10 && r > 1e-4) {
+            const vTheta = (v.stirRpm / 340) * (r / (0.16 + r * r));
+            vx += (-z * invR) * vTheta * clampedDt * 1.8;
+            vz += (x * invR) * vTheta * clampedDt * 1.8;
+          }
+
+          const drag = Math.exp(-2.8 * clampedDt);
+          vx *= drag;
+          vz *= drag;
+
+          let nx = x + vx * clampedDt;
+          let nz = z + vz * clampedDt;
+          const nr = Math.hypot(nx, nz);
+          const maxR = 0.76;
+          if (nr > maxR) {
+            const ux = nx / nr;
+            const uz = nz / nr;
+            nx = ux * maxR;
+            nz = uz * maxR;
+            const vn = vx * ux + vz * uz;
+            if (vn > 0) {
+              vx -= 1.65 * vn * ux;
+              vz -= 1.65 * vn * uz;
+            }
+          }
+          chunk.localPos[0] = nx;
+          chunk.localPos[2] = nz;
+          chunk.vel[0] = vx;
+          chunk.vel[2] = vz;
+        } else if (inLiquid) {
+          // Submerged Rankine vortex + secondary recirculation + thermal convection
+          let vFluidX = 0;
+          let vFluidY = 0;
+          let vFluidZ = 0;
+
+          if (v.stirRpm > 5) {
+            const vTheta = (v.stirRpm / 280) * (r / (0.14 + r * r));
+            const tx = r > 1e-4 ? -z * invR : Math.cos(i * 1.3);
+            const tz = r > 1e-4 ? x * invR : Math.sin(i * 1.3);
+            vFluidX += tx * vTheta;
+            vFluidZ += tz * vTheta;
+
+            const stirNorm = Math.min(1.6, v.stirRpm / 400);
+            if (r > 0.48) vFluidY += 0.14 * stirNorm;
+            else if (r < 0.35) vFluidY -= 0.11 * stirNorm;
+            if (y < 0.24 && r > 0.08) {
+              vFluidX -= (x * invR) * 0.12 * stirNorm;
+              vFluidZ -= (z * invR) * 0.12 * stirNorm;
+            } else if (y > 0.75 && r < 0.68) {
+              vFluidX += (x * invR) * 0.08 * stirNorm;
+              vFluidZ += (z * invR) * 0.08 * stirNorm;
+            }
+          }
+
+          const thermalLift =
+            (v.heatPower > 0.08 ? v.heatPower * 0.28 : 0) +
+            (v.temperatureK > 325 ? Math.min(0.24, (v.temperatureK - 325) * 0.004) : 0);
+          if (thermalLift > 0) {
+            vFluidY += thermalLift * (0.45 + 0.55 * Math.sin(nextSimTime * 2.2 + i * 1.9));
+          }
+
+          const g =
+            chunk.kind === 'metal'
+              ? -0.62
+              : chunk.kind === 'crystal'
+                ? -0.26
+                : chunk.kind === 'powder'
+                  ? -0.14
+                  : -0.055;
+          const dragK =
+            chunk.kind === 'metal'
+              ? 4.2
+              : chunk.kind === 'crystal'
+                ? 3.6
+                : chunk.kind === 'powder'
+                  ? 4.8
+                  : 6.2;
+          const kDrag = Math.min(1, dragK * clampedDt);
+
+          let vx = chunk.vel[0] + (vFluidX - chunk.vel[0]) * kDrag;
+          let vy = chunk.vel[1] + (vFluidY - chunk.vel[1]) * kDrag + g * clampedDt;
+          let vz = chunk.vel[2] + (vFluidZ - chunk.vel[2]) * kDrag;
+
+          let nx = x + vx * clampedDt;
+          let ny = y + vy * clampedDt;
+          let nz = z + vz * clampedDt;
+
+          if (ny < 0.045) {
+            ny = 0.045;
+            vy = Math.max(0, -vy * 0.12);
+            vx *= 0.88;
+            vz *= 0.88;
+          } else if (ny > liquidTop) {
+            ny = liquidTop;
+            vy = Math.min(0, vy);
+          }
+
+          const nr = Math.hypot(nx, nz);
+          const maxR = 0.80;
+          if (nr > maxR) {
+            const ux = nx / nr;
+            const uz = nz / nr;
+            nx = ux * maxR;
+            nz = uz * maxR;
+            const vn = vx * ux + vz * uz;
+            if (vn > 0) {
+              vx -= 1.35 * vn * ux;
+              vz -= 1.35 * vn * uz;
+            }
+          }
+
+          chunk.localPos[0] = nx;
+          chunk.localPos[1] = ny;
+          chunk.localPos[2] = nz;
+          chunk.vel[0] = vx;
+          chunk.vel[1] = vy;
+          chunk.vel[2] = vz;
+          chunk.velY = vy;
         } else {
-          chunk.velY = 0;
+          const vy = Math.max(-2.2, chunk.vel[1] - 2.6 * clampedDt);
+          chunk.vel[1] = vy;
+          chunk.velY = vy;
+          chunk.localPos[0] += chunk.vel[0] * clampedDt;
+          chunk.localPos[1] = Math.max(0.045, y + vy * clampedDt);
+          chunk.localPos[2] += chunk.vel[2] * clampedDt;
         }
-        // Circular swirl from magnetic stir bar
-        if (v.stirRpm > 5 && chunk.localPos[1] <= liquidTop) {
-          const omega = (v.stirRpm / 320) * clampedDt * 1.4;
-          const cx = chunk.localPos[0];
-          const cz = chunk.localPos[2];
-          const cosO = Math.cos(omega);
-          const sinO = Math.sin(omega);
-          chunk.localPos[0] = cx * cosO - cz * sinO;
-          chunk.localPos[2] = cx * sinO + cz * cosO;
+
+        // Dissolution plume trail from colored soluble crystals
+        if (
+          inLiquid &&
+          chunk.kind === 'crystal' &&
+          SOLUBLE_SALTS_COLOR[chunk.reagentId] &&
+          v.plumes.length < 8
+        ) {
+          chunk.trailAccum += clampedDt * (1 + v.stirRpm / 400);
+          if (chunk.trailAccum >= 0.65) {
+            chunk.trailAccum = 0;
+            v.plumes.push({
+              id: makeId('diss'),
+              originLocal: [chunk.localPos[0], chunk.localPos[1], chunk.localPos[2]],
+              colorHex: SOLUBLE_SALTS_COLOR[chunk.reagentId]!,
+              radius: 0.14,
+              intensity: 0.52,
+              ageSec: 0,
+              kind: 'diffusion',
+            });
+          }
         }
-        // Dissolution / reaction shrink
-        if (chunk.localPos[1] <= liquidTop) {
-          const dissolveRate = chunk.effervescent
-            ? 0.065
-            : chunk.reactive
-              ? 0.022
-              : 0.008;
-          chunk.remainingFrac -= dissolveRate * clampedDt * (1 + v.stirRpm / 500);
+
+        // Dissolution / reaction shrink (keep floating alkali chunks visible while reagent remains!)
+        if (inLiquid) {
+          if (chunk.kind === 'floc') {
+            chunk.remainingFrac -= 0.004 * clampedDt;
+          } else if (chunk.floating && (v.contents[chunk.reagentId] ?? 0) > 1e-4) {
+            chunk.remainingFrac = Math.max(0.32, chunk.remainingFrac - 0.012 * clampedDt);
+          } else {
+            const dissolveRate = chunk.effervescent
+              ? 0.055
+              : chunk.reactive
+                ? 0.018
+                : 0.007;
+            chunk.remainingFrac -= dissolveRate * clampedDt * (1 + v.stirRpm / 500);
+          }
           if (chunk.remainingFrac <= 0.05) {
             solids.splice(i, 1);
           }
@@ -1893,8 +2155,13 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
                 target.temperatureK = clampTempK(prevTemp + rxnDeltaT);
               }
               target.contents = nextV.contents;
-              target.pH = nextV.pH;
+              target.pH = solveExactPH(
+                nextV.contents,
+                Math.max(1, target.volumeMl),
+                target.temperatureK
+              );
               target.activeReactionRates = { ...nextV.activeReactionRates };
+              targetColorCache.delete(target.id);
 
               // Merge reaction gas emissions while keeping boiling steam if active
               if (nextV.smokeEmissions.length > 0) {
@@ -1912,9 +2179,19 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
               }
 
               if (nextV.sedimentHeight > target.sedimentHeight) {
+                const deltaSed = nextV.sedimentHeight - target.sedimentHeight;
                 target.sedimentHeight = nextV.sedimentHeight;
                 if (nextV.sedimentColorHex) {
                   target.sedimentColorHex = nextV.sedimentColorHex;
+                }
+                if (deltaSed > 0.006 && solids.length < MAX_SOLID_PARTICLES - 6) {
+                  solids.push(
+                    ...buildPrecipitateFlocs(
+                      target.id,
+                      target.sedimentColorHex || '#d4a017',
+                      6
+                    )
+                  );
                 }
               }
               if (nextV.foamExpansion > target.foamExpansion) {
@@ -1938,15 +2215,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
                 }
               }
 
-              // Sync reaction-driven color shift when non-clear
-              if (
-                nextV.baseColorHex &&
-                nextV.baseColorHex !== target.baseColorHex &&
-                nextV.baseOpacity >= 0.25
-              ) {
-                target.baseColorHex = nextV.baseColorHex;
-                target.baseOpacity = nextV.baseOpacity;
-              }
+              // Bulk color glides smoothly via Beer-Lambert convergence cache (zero instant snap)
 
               anyRxnUpdated = true;
 
@@ -2026,6 +2295,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     chemSimAccum = 0;
     rxnUiSyncAccum = 0;
     lastRxnEventTimes.clear();
+    targetColorCache.clear();
     set((s) => ({
       vessels: [],
       benchItems: [],
@@ -2398,6 +2668,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     set((s) => {
       if (!Number.isFinite(moles) || moles <= 0) return s;
       const meta = getReagentById(reagentId);
+      const spawnedFlocs: VesselSolidChunk[] = [];
       const nextVessels = s.vessels.map((v) => {
         if (v.id !== vesselId || v.shattered) return v;
         const nextContents: Record<string, number> = {
@@ -2415,19 +2686,32 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
           rawDeltaMl = Math.max(0.25, Math.min(50, moles * 1000));
         }
         const deltaMl = Math.max(0, Math.min(v.capacityMl - v.volumeMl, rawDeltaMl));
-        const nextPh = approximateBulkPh(nextContents);
+        const nextVolMl = Number((v.volumeMl + deltaMl).toFixed(2));
+        const nextPh = solveExactPH(nextContents, Math.max(1, nextVolMl), v.temperatureK);
+        const targetOptics = computeLiquidVisuals(nextContents, nextPh);
+        // Store target optics so advancePlumes smoothly converges (NO instant bulk snap!)
+        targetColorCache.set(vesselId, {
+          hex: targetOptics.baseColorHex,
+          opacity: targetOptics.baseOpacity,
+          lastCheckTime: s.simulationTime,
+        });
+
         let tempK = v.temperatureK;
         let nextColor = v.baseColorHex;
         let nextOpacity = v.baseOpacity;
         let nextEmissive = v.emissiveIntensity;
         let nextGlow = v.emissiveGlowHex;
         let nextSediment = v.sedimentHeight;
+        let nextSedimentColor = v.sedimentColorHex;
         let nextCrystal = v.crystalProgress;
         let nextFoam = v.foamExpansion;
         let nextSmoke = v.smokeEmissions;
         let plumeKind: FluidPlumeKind = 'diffusion';
-        let plumeColor = meta?.colorHex ?? '#d8e4ec';
-        let colorReactionTriggered = false;
+        const indicatorHex = getIndicatorColorForPH(reagentId, nextPh);
+        let plumeColor = indicatorHex ?? SOLUBLE_SALTS_COLOR[reagentId] ?? meta?.colorHex ?? '#d8e4ec';
+        let colorReactionTriggered = Boolean(indicatorHex && indicatorHex !== '#e6eff5');
+        const origin: [number, number, number] =
+          originLocal ?? [(Math.random() - 0.5) * 0.3, 0.78, (Math.random() - 0.5) * 0.3];
 
         // Keep pure clear liquids (e.g. H2O) crystal-clear when added into empty vessels
         if ((meta?.opacity ?? 0.5) <= 0.3 && v.volumeMl < 1 && reagentId === 'h2o') {
@@ -2435,39 +2719,58 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
           nextOpacity = 0.22;
         }
 
-        // Exothermic & visual feedback for key demo reagents
-        if (reagentId === 'naoh' || reagentId === 'koh') {
-          if ((v.contents['hcl'] ?? 0) > 0.001) {
+        // Authentic localized plume color & instant physical feedback (bulk color converges smoothly in advancePlumes)
+        if (reagentId === 'naoh' || reagentId === 'koh' || reagentId === 'nh3') {
+          if ((v.contents['hcl'] ?? 0) > 0.001 || (v.contents['h2so4'] ?? 0) > 0.001 || (v.contents['hno3'] ?? 0) > 0.001) {
             tempK += Math.min(18, moles * 350);
           }
           if ((v.contents['phenolphthalein'] ?? 0) > 0 && nextPh >= 8.2) {
             plumeColor = '#c41e68';
-            nextColor = '#edd6e1';
+            colorReactionTriggered = true;
+          } else if (reagentId === 'nh3' && ((v.contents['cuso4'] ?? 0) > 0 || (v.contents['cucl2'] ?? 0) > 0 || (v.contents['cu_no3_2'] ?? 0) > 0)) {
+            plumeColor = '#103080';
             colorReactionTriggered = true;
           }
-        } else if (reagentId === 'ki' && (v.contents['pb_no3_2'] ?? 0) > 0) {
+        } else if (
+          (reagentId === 'ki' && (v.contents['pb_no3_2'] ?? 0) > 0) ||
+          (reagentId === 'pb_no3_2' && (v.contents['ki'] ?? 0) > 0)
+        ) {
           plumeKind = 'precipitate_cloud';
-          plumeColor = '#d19b12';
+          plumeColor = '#d4a017';
+          nextSedimentColor = '#d4a017';
           nextSediment = Math.min(0.32, nextSediment + 0.06);
+          spawnedFlocs.push(...buildPrecipitateFlocs(vesselId, '#d4a017', 26, origin));
+          colorReactionTriggered = true;
+        } else if (
+          (reagentId === 'kscn' && (v.contents['fecl3'] ?? 0) > 0) ||
+          (reagentId === 'fecl3' && (v.contents['kscn'] ?? 0) > 0)
+        ) {
+          plumeColor = '#7c0d12';
+          colorReactionTriggered = true;
+        } else if (
+          ((reagentId === 'k4fe_cn_6' || reagentId === 'k4fecn6') && (v.contents['fecl3'] ?? 0) > 0) ||
+          (reagentId === 'fecl3' && ((v.contents['k4fe_cn_6'] ?? 0) > 0 || (v.contents['k4fecn6'] ?? 0) > 0))
+        ) {
+          plumeKind = 'precipitate_cloud';
+          plumeColor = '#0d2458';
+          nextSedimentColor = '#0d2458';
+          nextSediment = Math.min(0.32, nextSediment + 0.06);
+          spawnedFlocs.push(...buildPrecipitateFlocs(vesselId, '#0d2458', 24, origin));
+          colorReactionTriggered = true;
+        } else if (
+          (reagentId === 'agno3' && ((v.contents['nacl'] ?? 0) > 0 || (v.contents['hcl'] ?? 0) > 0)) ||
+          ((reagentId === 'nacl' || reagentId === 'hcl') && (v.contents['agno3'] ?? 0) > 0)
+        ) {
+          plumeKind = 'precipitate_cloud';
+          plumeColor = '#eef2f6';
+          nextSedimentColor = '#eef2f6';
+          nextSediment = Math.min(0.32, nextSediment + 0.05);
+          spawnedFlocs.push(...buildPrecipitateFlocs(vesselId, '#eef2f6', 22, origin));
           colorReactionTriggered = true;
         } else if (reagentId === 'ki' && (v.contents['h2o2'] ?? 0) > 0.01) {
           tempK += 12;
           nextFoam = Math.min(1.4, nextFoam + 0.55);
           plumeColor = '#e2d4ae';
-          colorReactionTriggered = true;
-        } else if (reagentId === 'mg' && (v.contents['hcl'] ?? 0) > 0.005) {
-          tempK += 8;
-          nextSmoke = [
-            {
-              gasId: 'h2',
-              rateMolPerSec: 0.04,
-              molarMass: 2.016,
-              temperatureK: tempK,
-              colorHex: '#d4d8dd',
-              opacity: 0.28,
-              buoyancyFactor: 0.93,
-            },
-          ];
           colorReactionTriggered = true;
         } else if (
           REACTIVE_METALS.has(reagentId) &&
@@ -2520,8 +2823,10 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         } else if (reagentId === 'zn' && (v.contents['cuso4'] ?? 0) > 0.005) {
           tempK += 11;
           nextSediment = Math.min(0.28, nextSediment + 0.05);
+          nextSedimentColor = '#8f4716';
           plumeColor = '#8f4716';
           plumeKind = 'precipitate_cloud';
+          spawnedFlocs.push(...buildPrecipitateFlocs(vesselId, '#8f4716', 18, origin));
           colorReactionTriggered = true;
         } else if (reagentId === 'luminol') {
           plumeKind = 'glow';
@@ -2547,17 +2852,18 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
             },
           ];
           colorReactionTriggered = true;
-        } else if (reagentId === 'cuso4') {
-          plumeColor = '#1c7ca6';
+        } else if (SOLUBLE_SALTS_COLOR[reagentId]) {
+          plumeColor = SOLUBLE_SALTS_COLOR[reagentId]!;
           colorReactionTriggered = true;
-        } else if (reagentId === 'phenolphthalein' && nextPh >= 8.2) {
-          plumeColor = '#c41e68';
+        } else if (
+          ACID_REAGENTS.includes(reagentId as (typeof ACID_REAGENTS)[number]) &&
+          (v.contents['k2cro4'] ?? 0) > 0
+        ) {
+          plumeColor = '#cc520e';
           colorReactionTriggered = true;
         }
 
         const isColorless = !colorReactionTriggered && (meta?.opacity ?? 0.5) <= 0.3;
-        const origin: [number, number, number] =
-          originLocal ?? [(Math.random() - 0.5) * 0.3, 0.78, (Math.random() - 0.5) * 0.3];
 
         const nextPlumes: FluidPlume[] = [
           ...v.plumes.slice(-7),
@@ -2566,7 +2872,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
             originLocal: origin,
             colorHex: isColorless ? '#d8e4ec' : plumeColor,
             radius: 0.2,
-            intensity: isColorless ? 0.12 : plumeKind === 'glow' ? 0.8 : 0.95,
+            intensity: isColorless ? 0.12 : plumeKind === 'glow' ? 0.8 : 0.92,
             ageSec: 0,
             kind: plumeKind,
           },
@@ -2575,14 +2881,16 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         return {
           ...v,
           contents: nextContents,
-          volumeMl: Number((v.volumeMl + deltaMl).toFixed(2)),
+          volumeMl: nextVolMl,
           pH: Number(nextPh.toFixed(2)),
           temperatureK: tempK,
           baseColorHex: nextColor,
           baseOpacity: nextOpacity,
+          layers: targetOptics.layers,
           emissiveIntensity: nextEmissive,
           emissiveGlowHex: nextGlow,
           sedimentHeight: nextSediment,
+          sedimentColorHex: nextSedimentColor,
           crystalProgress: nextCrystal,
           foamExpansion: nextFoam,
           smokeEmissions: nextSmoke,
@@ -2597,7 +2905,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         severity: 'info',
       };
 
-      // Spawn visible 3D solid granules/chunks whenever a solid reagent is added
+      // Spawn visible 3D solid granules/crystals whenever a solid reagent is added
       const targetAfter = nextVessels.find((v) => v.id === vesselId);
       const spawnSolids =
         meta && meta.phase === 'solid' && targetAfter
@@ -2605,13 +2913,14 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
               vesselId,
               reagentId,
               SOLUBLE_SALTS_COLOR[reagentId] ?? meta.colorHex ?? '#cbd5e1',
-              Math.min(16, Math.max(8, Math.round(moles * 240))),
+              Math.min(18, Math.max(8, Math.round(moles * 240))),
               targetAfter.contents
             )
           : [];
+      const allNewParticles = [...spawnSolids, ...spawnedFlocs];
       const nextSolids =
-        spawnSolids.length > 0
-          ? [...s.solidParticles.slice(-(MAX_SOLID_PARTICLES - spawnSolids.length)), ...spawnSolids]
+        allNewParticles.length > 0
+          ? [...s.solidParticles.slice(-(MAX_SOLID_PARTICLES - allNewParticles.length)), ...allNewParticles]
           : s.solidParticles;
 
       return {
@@ -2730,6 +3039,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
 
   removeVessel: (vesselId) =>
     set((s) => {
+      targetColorCache.delete(vesselId);
       const nextVessels = s.vessels.filter((v) => v.id !== vesselId);
       const nextSelected =
         s.selectedVesselId === vesselId

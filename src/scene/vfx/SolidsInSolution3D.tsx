@@ -7,7 +7,9 @@ import {
   getVesselScale,
   type VesselGeometrySpec,
 } from '../glassware/glassGeometries';
-import { getVesselSnapshotOrLive } from './sceneBridge';
+import { getVesselSnapshotOrLive, transientSceneState } from './sceneBridge';
+
+export type SolidParticleKind = 'metal' | 'crystal' | 'powder' | 'floc';
 
 export interface VesselSolidChunk {
   id: string;
@@ -21,13 +23,36 @@ export interface VesselSolidChunk {
   reactive: boolean;
   effervescent: boolean;
   floating: boolean;
+  kind?: SolidParticleKind;
 }
 
 interface ExtendedSolidsStore {
   solidParticles?: VesselSolidChunk[];
 }
 
-const MAX_SOLIDS = 180;
+const MAX_METALS = 64;
+const MAX_CRYSTALS = 120;
+const MAX_FLOCS = 260;
+const ALKALI_METALS = new Set(['na', 'k', 'li']);
+const CRYSTAL_IDS = new Set([
+  'cuso4',
+  'kmno4',
+  'k2cr2o7',
+  'k2cro4',
+  'nacl',
+  'ki',
+  'fecl3',
+  'cocl2',
+  'niso4',
+  'na_acetate',
+  'sucrose',
+  'glucose',
+  'crcl3',
+  'k3fe_cn_6',
+  'k4fe_cn_6',
+]);
+const METAL_IDS = new Set(['na', 'k', 'li', 'ca', 'mg', 'al', 'zn', 'fe', 'cu', 'ag', 'pb', 'sn', 'ni']);
+
 const SPEC_CACHE: Record<string, VesselGeometrySpec> = {};
 
 function getSpec(kind: string): VesselGeometrySpec {
@@ -46,20 +71,57 @@ function hashId(id: string): number {
   return (h >>> 0) / 4294967295;
 }
 
+function inferKind(p: VesselSolidChunk): SolidParticleKind {
+  if (p.kind) return p.kind;
+  const id = p.reagentId.toLowerCase();
+  if (METAL_IDS.has(id)) return 'metal';
+  if (CRYSTAL_IDS.has(id)) return 'crystal';
+  return 'powder';
+}
+
 /**
- * Renders falling, sinking, swirling, dissolving, and surface-skittering
- * solid reagent chunks/crystals with per-particle crystalline shape variation
- * (prism / granule / flake) via a single matte InstancedMesh.
+ * 3 physically distinct InstancedMesh layers for in-water particles:
+ *  1) Metallic / molten globules (high metalness, low roughness; alkali metals publish live world coords)
+ *  2) Translucent faceted crystal shards (octahedral prisms dissolving in solution)
+ *  3) Delicate matte precipitate micro-flocs & powders (PbI2 spangles, AgCl, Prussian Blue)
+ * Zero React re-renders inside useFrame and zero per-frame allocations.
  */
 export function SolidsInSolution3D() {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-  const geo = useMemo(() => new THREE.DodecahedronGeometry(0.0046, 0), []);
-  const mat = useMemo(
+  const metalRef = useRef<THREE.InstancedMesh>(null);
+  const crystalRef = useRef<THREE.InstancedMesh>(null);
+  const flocRef = useRef<THREE.InstancedMesh>(null);
+
+  const metalGeo = useMemo(() => new THREE.IcosahedronGeometry(0.0052, 1), []);
+  const metalMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         color: '#ffffff',
-        roughness: 0.78,
-        metalness: 0.08,
+        metalness: 0.86,
+        roughness: 0.22,
+      }),
+    []
+  );
+
+  const crystalGeo = useMemo(() => new THREE.OctahedronGeometry(0.0046, 0), []);
+  const crystalMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.24,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 0.86,
+      }),
+    []
+  );
+
+  const flocGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0022, 0), []);
+  const flocMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.9,
+        metalness: 0.0,
       }),
     []
   );
@@ -69,25 +131,39 @@ export function SolidsInSolution3D() {
 
   useEffect(
     () => () => {
-      geo.dispose();
-      mat.dispose();
+      metalGeo.dispose();
+      metalMat.dispose();
+      crystalGeo.dispose();
+      crystalMat.dispose();
+      flocGeo.dispose();
+      flocMat.dispose();
     },
-    [geo, mat]
+    [metalGeo, metalMat, crystalGeo, crystalMat, flocGeo, flocMat]
   );
 
   useFrame((state) => {
-    const inst = meshRef.current;
-    if (!inst) return;
+    const mInst = metalRef.current;
+    const cInst = crystalRef.current;
+    const fInst = flocRef.current;
+    if (!mInst || !cInst || !fInst) return;
+
+    // Reset live reactive origins in-place (zero GC)
+    transientSceneState.activeReactiveOrigins.length = 0;
+
     const solids = (useLabStore.getState() as unknown as ExtendedSolidsStore).solidParticles;
     if (!solids || solids.length === 0) {
-      inst.count = 0;
+      mInst.count = 0;
+      cInst.count = 0;
+      fInst.count = 0;
       return;
     }
 
     const t = state.clock.elapsedTime;
-    let visible = 0;
+    let mCount = 0;
+    let cCount = 0;
+    let fCount = 0;
 
-    for (let i = 0; i < solids.length && visible < MAX_SOLIDS; i++) {
+    for (let i = 0; i < solids.length; i++) {
       const p = solids[i]!;
       if (p.remainingFrac <= 0.03) continue;
       const v = getVesselSnapshotOrLive(p.vesselId);
@@ -99,47 +175,108 @@ export function SolidsInSolution3D() {
       const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
       const spanY = Math.max(0.02, topY - spec.liquidBaseY);
       const localY = spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
-      // Exact wall containment for tapered flasks (Erlenmeyer, round-bottom, etc.)
       const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.78);
 
-      const lx = p.localPos[0] * innerR * vScale;
-      const lz = p.localPos[2] * innerR * vScale;
-      const ly = localY * vScale;
+      const wx = v.position[0] + p.localPos[0] * innerR * vScale;
+      const wy = v.position[1] + localY * vScale;
+      const wz = v.position[2] + p.localPos[2] * innerR * vScale;
 
-      dummy.position.set(v.position[0] + lx, v.position[1] + ly, v.position[2] + lz);
-      const spin = p.floating ? t * 4.5 + i : t * (v.stirRpm > 40 ? 2.4 : 0.38) + i * 1.1;
-      dummy.rotation.set(spin * 0.7, spin, spin * 0.4);
-
-      // Realistic per-particle crystalline shape variation: prism, granule, or flake
       const seed = hashId(p.id);
-      const baseScale = THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.35, 2.2) * Math.min(1.2, vScale);
-      const shapeKind = Math.floor(seed * 3);
-      if (shapeKind === 0) {
-        dummy.scale.set(baseScale * 0.65, baseScale * 1.65, baseScale * 0.65); // prism crystal
-      } else if (shapeKind === 1) {
-        dummy.scale.set(baseScale * 1.45, baseScale * 0.48, baseScale * 1.2); // flake
-      } else {
-        dummy.scale.set(baseScale * 1.05, baseScale * 0.92, baseScale * 0.98); // chunky granule
-      }
-      dummy.updateMatrix();
-      inst.setMatrixAt(visible, dummy.matrix);
+      const kind = inferKind(p);
+      const baseScale =
+        THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.35, 2.2) *
+        Math.min(1.2, vScale);
 
-      tmpColor.set(p.colorHex || '#d4d8dd');
-      inst.setColorAt(visible, tmpColor);
-      visible++;
+      dummy.position.set(wx, wy, wz);
+
+      if (kind === 'metal' && mCount < MAX_METALS) {
+        const isAlkali = ALKALI_METALS.has(p.reagentId.toLowerCase()) || p.floating;
+        const spin = isAlkali ? t * 5.2 + i : t * (v.stirRpm > 40 ? 2.2 : 0.3) + i * 1.1;
+        dummy.rotation.set(spin * 0.6, spin, spin * 0.4);
+        if (isAlkali) {
+          // Molten silvery-pewter globule slightly flattened on meniscus
+          dummy.scale.set(baseScale * 1.05, baseScale * 0.78, baseScale * 1.05);
+          tmpColor.set('#cbd5e1');
+        } else {
+          dummy.scale.set(baseScale * 0.95, baseScale * 0.72, baseScale * 1.1);
+          tmpColor.set(p.colorHex || '#94a3b8');
+        }
+        dummy.updateMatrix();
+        mInst.setMatrixAt(mCount, dummy.matrix);
+        mInst.setColorAt(mCount, tmpColor);
+        mCount++;
+
+        // Publish exact world origin for sparks & dense micro-bubble nucleation
+        if (p.reactive || p.effervescent || isAlkali) {
+          transientSceneState.activeReactiveOrigins.push({
+            vesselId: v.id,
+            x: wx,
+            y: wy,
+            z: wz,
+            element: p.reagentId.toLowerCase(),
+            radius: 0.0052 * baseScale,
+          });
+        }
+      } else if (kind === 'crystal' && cCount < MAX_CRYSTALS) {
+        const spin = t * (v.stirRpm > 40 ? 2.6 : 0.4) + i * 1.3;
+        dummy.rotation.set(spin * 0.7, spin, spin * 0.5);
+        // Faceted prismatic shard variation
+        if (seed < 0.5) {
+          dummy.scale.set(baseScale * 0.65, baseScale * 1.65, baseScale * 0.65);
+        } else {
+          dummy.scale.set(baseScale * 1.15, baseScale * 0.92, baseScale * 0.85);
+        }
+        dummy.updateMatrix();
+        cInst.setMatrixAt(cCount, dummy.matrix);
+        tmpColor.set(p.colorHex || '#1c7ca6');
+        cInst.setColorAt(cCount, tmpColor);
+        cCount++;
+      } else if (fCount < MAX_FLOCS) {
+        const spin = t * (v.stirRpm > 40 ? 1.8 : 0.25) + i * 0.9;
+        dummy.rotation.set(spin, spin * 0.6, spin * 0.3);
+        const fScale = baseScale * (0.65 + seed * 0.85);
+        dummy.scale.set(fScale * 1.35, fScale * 0.52, fScale * 1.15); // delicate swirling flake/floc
+        dummy.updateMatrix();
+        fInst.setMatrixAt(fCount, dummy.matrix);
+        tmpColor.set(p.colorHex || '#d4d8dd');
+        fInst.setColorAt(fCount, tmpColor);
+        fCount++;
+      }
     }
 
-    inst.count = visible;
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    mInst.count = mCount;
+    mInst.instanceMatrix.needsUpdate = true;
+    if (mInst.instanceColor) mInst.instanceColor.needsUpdate = true;
+
+    cInst.count = cCount;
+    cInst.instanceMatrix.needsUpdate = true;
+    if (cInst.instanceColor) cInst.instanceColor.needsUpdate = true;
+
+    fInst.count = fCount;
+    fInst.instanceMatrix.needsUpdate = true;
+    if (fInst.instanceColor) fInst.instanceColor.needsUpdate = true;
   });
 
   return (
-    <instancedMesh
-      ref={meshRef}
-      args={[geo, mat, MAX_SOLIDS]}
-      frustumCulled={false}
-      renderOrder={5}
-    />
+    <group>
+      <instancedMesh
+        ref={metalRef}
+        args={[metalGeo, metalMat, MAX_METALS]}
+        frustumCulled={false}
+        renderOrder={6}
+      />
+      <instancedMesh
+        ref={crystalRef}
+        args={[crystalGeo, crystalMat, MAX_CRYSTALS]}
+        frustumCulled={false}
+        renderOrder={5}
+      />
+      <instancedMesh
+        ref={flocRef}
+        args={[flocGeo, flocMat, MAX_FLOCS]}
+        frustumCulled={false}
+        renderOrder={4}
+      />
+    </group>
   );
 }

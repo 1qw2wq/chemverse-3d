@@ -6356,5 +6356,29 @@
       "oxidizer",
       "irritant"
     ]
+  },
+  {
+    "id": "phenol_red",
+    "formula": "C19H14O5S",
+    "name": "Phenol Red Indicator",
+    "smiles": "C1=CC=C2C(=C1)C(=O)OS2(=O)C3=CC=C(C=C3)C4=CC=C(C=C4)O",
+    "category": "indicator",
+    "molarMass": 354.38,
+    "density": 1.33,
+    "phase": "aqueous",
+    "colorHex": "#cf6730",
+    "opacity": 0.64,
+    "deltaHf": -540,
+    "deltaGf": -340,
+    "entropyS": 340,
+    "heatCapacityCp": 240,
+    "pKa": [
+      7.6
+    ],
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "irritant"
+    ],
+    "notes": "Yellow (<6.8), coral-orange (7.6), vivid rose-red (>8.2)."
   }
 ]

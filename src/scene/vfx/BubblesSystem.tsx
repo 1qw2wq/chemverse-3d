@@ -3,10 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useLabStore } from '@/store/labStore';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
-import { getVesselSnapshotOrLive } from './sceneBridge';
+import { getVesselSnapshotOrLive, transientSceneState } from './sceneBridge';
 
-const MAX_BUBBLES = 220;
-const MOBILE_MAX_BUBBLES = 64;
+const MAX_BUBBLES = 360;
+const MOBILE_MAX_BUBBLES = 96;
 
 const BUBBLE_VERTEX_SHADER = /* glsl */ `
   varying vec3 vNormalWorld;
@@ -30,14 +30,17 @@ const BUBBLE_FRAGMENT_SHADER = /* glsl */ `
     vec3 N = normalize(vNormalWorld);
     vec3 V = normalize(vViewDir);
     float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
-    float rim = pow(max(1.0 - ndotv, 0.0), 2.2);
+    // Crisp refractive glass-clear bubble: delicate dark outer ring + pinpoint white specular highlight
+    float rim = pow(max(1.0 - ndotv, 0.0), 2.8);
+    float outerRing = smoothstep(0.62, 0.96, 1.0 - ndotv);
 
     vec3 lightDir = normalize(vec3(0.45, 0.85, 0.55));
     vec3 H = normalize(lightDir + V);
-    float spec = pow(max(dot(N, H), 0.0), 28.0);
+    float spec = pow(max(dot(N, H), 0.0), 54.0);
 
-    vec3 col = mix(vec3(0.76, 0.84, 0.89), vec3(0.95, 0.98, 1.0), rim * 0.7 + spec * 0.5);
-    float alpha = clamp(0.08 + rim * 0.58 + spec * 0.42, 0.05, 0.78);
+    vec3 rimDark = vec3(0.18, 0.25, 0.32);
+    vec3 col = mix(rimDark, vec3(0.96, 0.99, 1.0), clamp(spec * 2.2 + (1.0 - outerRing) * 0.25, 0.0, 1.0));
+    float alpha = clamp(rim * 0.42 + spec * 0.88 + outerRing * 0.14, 0.04, 0.86);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -78,7 +81,7 @@ export function BubblesSystem() {
         vesselId: '',
         localOffset: new THREE.Vector3(),
         speed: 0.1,
-        radius: 0.0025,
+        radius: 0.002,
         phase: 0,
       })),
     []
@@ -129,10 +132,33 @@ export function BubblesSystem() {
     const vessels = store.vessels;
 
     spawnAccumRef.current += dt;
-    if (spawnAccumRef.current > 0.032) {
+    if (spawnAccumRef.current > 0.025) {
       spawnAccumRef.current = 0;
 
-      // Dense effervescent micro-bubble streams rising from submerged reacting solidParticles
+      // 1. Dense fine micro-bubble fizz tails nucleating directly off live activeReactiveOrigins
+      const origins = transientSceneState.activeReactiveOrigins;
+      for (let oi = 0; oi < origins.length; oi++) {
+        const ro = origins[oi]!;
+        const v = getVesselSnapshotOrLive(ro.vesselId);
+        if (!v || v.shattered || v.volumeMl < 1) continue;
+        for (let k = 0; k < 2; k++) {
+          const b = bubbles[cursorRef.current % MAX_BUBBLES]!;
+          cursorRef.current = (cursorRef.current + 1) % MAX_BUBBLES;
+          b.alive = true;
+          b.vesselId = v.id;
+          b.radius = 0.0009 + Math.random() * 0.0014;
+          // Stokes-law rise speed proportional to r^2 (scaled into visually legible lab timescale)
+          b.speed = 0.06 + (b.radius / 0.0025) * (b.radius / 0.0025) * 0.22;
+          b.phase = Math.random() * 6.283;
+          b.localOffset.set(
+            ro.x - v.position[0] + (Math.random() - 0.5) * ro.radius * 2.2,
+            Math.max(0.01, ro.y - v.position[1]),
+            ro.z - v.position[2] + (Math.random() - 0.5) * ro.radius * 2.2
+          );
+        }
+      }
+
+      // 2. Effervescent submerged solidParticles (Zn/Mg/CaCO3 in acid)
       const solids = (store as unknown as {
         solidParticles?: Array<{
           vesselId: string;
@@ -156,29 +182,30 @@ export function BubblesSystem() {
           cursorRef.current = (cursorRef.current + 1) % MAX_BUBBLES;
           b.alive = true;
           b.vesselId = sv.id;
+          b.radius = 0.001 + Math.random() * 0.0015;
+          b.speed = 0.08 + (b.radius / 0.0025) * (b.radius / 0.0025) * 0.24;
+          b.phase = Math.random() * 6.283;
           b.localOffset.set(
-            (sp.localPos[0] + (Math.random() - 0.5) * 0.09) * sb.radius * svScale,
+            (sp.localPos[0] + (Math.random() - 0.5) * 0.08) * sb.radius * svScale,
             (sb.baseY + Math.max(0.02, sp.localPos[1]) * sSpanY) * svScale,
-            (sp.localPos[2] + (Math.random() - 0.5) * 0.09) * sb.radius * svScale
+            (sp.localPos[2] + (Math.random() - 0.5) * 0.08) * sb.radius * svScale
           );
-          b.speed = 0.14 + Math.random() * 0.16;
-          b.radius = 0.0014 + Math.random() * 0.0019;
-          b.phase = Math.random() * 6.28;
         }
       }
 
+      // 3. Hot bottom nucleation sites during boiling / gas-evolving reactions
       for (let i = 0; i < vessels.length; i++) {
         const v = getVesselSnapshotOrLive(vessels[i]!.id) ?? vessels[i]!;
         if (v.shattered || v.volumeMl < 2) continue;
         const isBoiling = v.temperatureK > 362;
         const hasGasRxn = v.smokeEmissions.length > 0 || v.foamExpansion > 0.02;
         const rateSum = Object.values(v.activeReactionRates).reduce((a, b) => a + b, 0);
-        const intensity = isBoiling ? 1.0 : hasGasRxn ? 0.72 : rateSum > 0.003 ? 0.36 : 0;
+        const intensity = isBoiling ? 1.0 : hasGasRxn ? 0.72 : rateSum > 0.003 ? 0.34 : 0;
         if (intensity <= 0) continue;
 
         const bounds = getBounds(v.kind);
         const vScale = getVesselScale(v.capacityMl);
-        const count = Math.ceil(intensity * 2);
+        const count = Math.ceil(intensity * (isBoiling ? 3 : 2));
         for (let c = 0; c < count; c++) {
           const b = bubbles[cursorRef.current % MAX_BUBBLES]!;
           cursorRef.current = (cursorRef.current + 1) % MAX_BUBBLES;
@@ -186,10 +213,10 @@ export function BubblesSystem() {
           b.vesselId = v.id;
           const a = Math.random() * Math.PI * 2;
           const r = Math.sqrt(Math.random()) * bounds.radius * vScale;
+          b.radius = (0.0012 + Math.random() * 0.0022) * (isBoiling ? 1.32 : 1.0);
+          b.speed = (0.07 + (b.radius / 0.0025) * (b.radius / 0.0025) * 0.22) * (isBoiling ? 1.35 : 1.0);
+          b.phase = Math.random() * 6.283;
           b.localOffset.set(Math.cos(a) * r, bounds.baseY * vScale, Math.sin(a) * r);
-          b.speed = (0.12 + Math.random() * 0.18) * (isBoiling ? 1.55 : 1.0);
-          b.radius = (0.0018 + Math.random() * 0.0026) * (isBoiling ? 1.3 : 1.0);
-          b.phase = Math.random() * 6.28;
         }
       }
     }
@@ -209,23 +236,37 @@ export function BubblesSystem() {
       const fillFrac = THREE.MathUtils.clamp(v.volumeMl / Math.max(v.capacityMl, 1), 0.04, 0.96);
       const topY = THREE.MathUtils.lerp(bounds.baseY, bounds.maxY, fillFrac) * vScale;
 
+      // Tangential swirl advection matching magnetic stir bar RPM
+      if (v.stirRpm > 20) {
+        const omega = Math.min(4.2, (v.stirRpm / 360) * 1.45) * dt;
+        const ca = Math.cos(omega);
+        const sa = Math.sin(omega);
+        const nx = ca * b.localOffset.x - sa * b.localOffset.z;
+        const nz = sa * b.localOffset.x + ca * b.localOffset.z;
+        b.localOffset.x = nx;
+        b.localOffset.z = nz;
+      }
+
       b.localOffset.y += b.speed * dt;
       if (b.localOffset.y >= topY) {
         b.alive = false;
         continue;
       }
 
-      // Helical wobble + slight meniscus expansion right before popping
       const heightFrac = b.localOffset.y / Math.max(topY, 0.01);
-      const popScale = heightFrac > 0.88 ? 1.0 + (heightFrac - 0.88) * 3.8 : 1.0;
-      const wobbleX = Math.sin(t * 7.8 + b.phase + b.localOffset.y * 28.0) * 0.0026;
-      const wobbleZ = Math.cos(t * 6.9 + b.phase + b.localOffset.y * 25.0) * 0.0026;
+      const popScale = heightFrac > 0.88 ? 1.0 + (heightFrac - 0.88) * 3.2 : 1.0;
+      const wobbleX = Math.sin(t * 7.8 + b.phase + b.localOffset.y * 28.0) * 0.0022;
+      const wobbleZ = Math.cos(t * 6.9 + b.phase + b.localOffset.y * 25.0) * 0.0022;
       dummy.position.set(
         v.position[0] + b.localOffset.x + wobbleX,
         v.position[1] + b.localOffset.y,
         v.position[2] + b.localOffset.z + wobbleZ
       );
-      dummy.scale.setScalar(b.radius * popScale);
+      // Slight oblate spheroid deformation on larger rising bubbles
+      const isLarge = b.radius > 0.0024;
+      const sx = b.radius * popScale * (isLarge ? 1.09 : 1.0);
+      const sy = b.radius * popScale * (isLarge ? 0.84 : 1.0);
+      dummy.scale.set(sx, sy, sx);
       dummy.updateMatrix();
       inst.setMatrixAt(visible++, dummy.matrix);
     }

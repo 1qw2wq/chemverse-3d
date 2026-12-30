@@ -493,4 +493,66 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     expect(reacted.temperatureK).toBeGreaterThan(296.15);
     expect(reacted.smokeEmissions.some((em) => em.gasId === 'h2')).toBe(true);
   });
+
+  it('converges liquid colors smoothly via Beer-Lambert optics and simulates 3D vortex crystals and precipitate flocs', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    lab.addReagent(vid, 'h2o', 5.55, undefined, 100);
+    lab.addReagent(vid, 'phenolphthalein', 0.0004, undefined, 0.2);
+    lab.addReagent(vid, 'hcl', 0.01, undefined, 10);
+
+    // Acidic phenolphthalein stays clear
+    for (let i = 0; i < 60; i++) useLabStore.getState().advancePlumes(0.05);
+    const acidColor = useLabStore.getState().vessels.find((v) => v.id === vid)!.baseColorHex.toLowerCase();
+    expect(acidColor).toMatch(/^#e[0-9a-f]e[0-9a-f]f[0-9a-f]$/);
+
+    // Adding excess NaOH must NOT snap instantaneously at t=0, and converges smoothly to magenta by t=3s
+    lab.addReagent(vid, 'naoh', 0.025, undefined, 25);
+    const atT0 = useLabStore.getState().vessels.find((v) => v.id === vid)!.baseColorHex.toLowerCase();
+    expect(atT0).toBe(acidColor); // zero instant bulk snap!
+    for (let i = 0; i < 80; i++) useLabStore.getState().advancePlumes(0.05); // 4 s
+    const baseHex = useLabStore.getState().vessels.find((v) => v.id === vid)!.baseColorHex.toLowerCase();
+    const rBase = parseInt(baseHex.slice(1, 3), 16);
+    const gBase = parseInt(baseHex.slice(3, 5), 16);
+    expect(rBase).toBeGreaterThan(gBase + 40); // unmistakable pink-magenta!
+
+    // Re-acidifying with excess HCl smoothly turns solution clear again
+    lab.addReagent(vid, 'hcl', 0.03, undefined, 30);
+    for (let i = 0; i < 100; i++) useLabStore.getState().advancePlumes(0.05);
+    const reAcid = useLabStore.getState().vessels.find((v) => v.id === vid)!.baseColorHex.toLowerCase();
+    const rAcid = parseInt(reAcid.slice(1, 3), 16);
+    const gAcid = parseInt(reAcid.slice(3, 5), 16);
+    expect(Math.abs(rAcid - gAcid)).toBeLessThan(25);
+
+    // Pb(NO3)2 + KI spawns swirling golden precipitate micro-flocs
+    lab.resetBench();
+    const pVid = lab.spawnVessel('beaker', 'Precip Beaker', 250);
+    lab.addReagent(pVid, 'h2o', 4.0, undefined, 72);
+    lab.addReagent(pVid, 'pb_no3_2', 0.01, undefined, 10);
+    lab.addReagent(pVid, 'ki', 0.02, undefined, 10);
+    const flocs = useLabStore.getState().solidParticles.filter((p) => p.vesselId === pVid && p.kind === 'floc');
+    expect(flocs.length).toBeGreaterThanOrEqual(20);
+
+    // Scooped CuSO4 crystals swirl in Rankine vortex and turn water sapphire blue smoothly
+    lab.resetBench();
+    const cVid = lab.spawnVessel('beaker', 'CuSO4 Beaker', 250);
+    lab.addReagent(cVid, 'h2o', 5.55, undefined, 100);
+    lab.updateVesselParam(cVid, { stirRpm: 600 });
+    lab.stageReagentBottle('cuso4', 'spoon');
+    useLabStore.getState().dispenseFromStaged(0.05);
+    const cuso4Crystal = useLabStore.getState().solidParticles.find((p) => p.vesselId === cVid && p.reagentId === 'cuso4');
+    expect(cuso4Crystal?.kind).toBe('crystal');
+    expect(cuso4Crystal?.vel.length).toBe(3);
+    const posBefore = [...cuso4Crystal!.localPos];
+    for (let i = 0; i < 60; i++) useLabStore.getState().advancePlumes(0.05);
+    const cuso4After = useLabStore.getState().solidParticles.find((p) => p.id === cuso4Crystal!.id);
+    if (cuso4After) {
+      expect(cuso4After.localPos[1]).toBeLessThan(posBefore[1]!);
+    }
+    const blueHex = useLabStore.getState().vessels.find((v) => v.id === cVid)!.baseColorHex.toLowerCase();
+    const rBlue = parseInt(blueHex.slice(1, 3), 16);
+    const bBlue = parseInt(blueHex.slice(5, 7), 16);
+    expect(bBlue).toBeGreaterThan(rBlue + 30); // authentic Beer-Lambert sapphire-cyan blue!
+  });
 });
