@@ -6,6 +6,8 @@ import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
 import {
   getEffectiveProbes,
   getVesselSnapshotOrLive,
+  GRAB_DEADZONE_PX,
+  safeFocusCameraOnPoint,
   transientSceneState,
 } from '../vfx/sceneBridge';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
@@ -47,6 +49,8 @@ export function AttachableProbes3D() {
   const thermRootRef = useRef<THREE.Group>(null);
   const thermColumnRef = useRef<THREE.Mesh>(null);
   const draggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const dragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
   const localPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.12, BENCH_TOP_Y, 0.34));
@@ -61,34 +65,20 @@ export function AttachableProbes3D() {
     return Boolean(ext.probes?.thermometer);
   });
 
-  // Global drag listeners for the grabbable thermometer
+  // Global drag listeners with 6px deadzone, pointercancel & blur
   useEffect(() => {
     const dom = gl.domElement;
-    const onMove = (ev: PointerEvent) => {
-      if (!draggingRef.current) return;
-      const rect = dom.getBoundingClientRect();
-      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
-        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.28, 1.24);
-        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
-        localPosRef.current.set(x, BENCH_TOP_Y, z);
-        if (thermRootRef.current) {
-          thermRootRef.current.position.set(x, BENCH_TOP_Y + 0.08, z);
-          thermRootRef.current.rotation.set(0, 0, 0);
-        }
-      }
-    };
-    const onUp = () => {
-      if (!draggingRef.current) return;
+    const finish = (commit: boolean) => {
+      const wasDragging = draggingRef.current;
+      pointerDownRef.current = false;
       draggingRef.current = false;
+      if (!wasDragging) return;
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
+      if (!commit) return;
 
       const store = useLabStore.getState();
       const p = localPosRef.current;
-      // Snap into any vessel within 0.13 m horizontally
       let nearestId: string | null = null;
       let nearestDist = 0.13;
       let snapPos: [number, number, number] = [p.x, BENCH_TOP_Y, p.z];
@@ -109,16 +99,46 @@ export function AttachableProbes3D() {
         ext.moveThermometer(snapPos, nearestId);
       }
     };
+    const onMove = (ev: PointerEvent) => {
+      if (!pointerDownRef.current) return;
+      if (!draggingRef.current) {
+        if (
+          Math.hypot(ev.clientX - dragStartPxRef.current.x, ev.clientY - dragStartPxRef.current.y) <
+          GRAB_DEADZONE_PX
+        ) {
+          return;
+        }
+        draggingRef.current = true;
+        transientSceneState.orbitLockedByDrag = true;
+        dom.style.cursor = 'grabbing';
+      }
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.24, 1.2);
+        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
+        localPosRef.current.set(x, BENCH_TOP_Y, z);
+        if (thermRootRef.current) {
+          thermRootRef.current.position.set(x, BENCH_TOP_Y + 0.08, z);
+          thermRootRef.current.rotation.set(0, 0, 0);
+        }
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      if (draggingRef.current) {
-        draggingRef.current = false;
-        transientSceneState.orbitLockedByDrag = false;
-      }
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+      finish(false);
     };
   }, [camera, gl, raycaster]);
 
@@ -210,12 +230,11 @@ export function AttachableProbes3D() {
     const hit = new THREE.Vector3();
     DRAG_PLANE.constant = -BENCH_TOP_Y;
     if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
-      draggingRef.current = true;
-      transientSceneState.orbitLockedByDrag = true;
+      pointerDownRef.current = true;
+      dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
       const curX = thermRootRef.current?.position.x ?? localPosRef.current.x;
       const curZ = thermRootRef.current?.position.z ?? localPosRef.current.z;
       dragOffsetRef.current.set(curX - hit.x, 0, curZ - hit.z);
-      gl.domElement.style.cursor = 'grabbing';
     }
   };
 
@@ -227,6 +246,11 @@ export function AttachableProbes3D() {
         visible={thermVisible}
         position={[-0.12, BENCH_TOP_Y + 0.012, 0.34]}
         onPointerDown={handleThermPointerDown}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          const p = thermRootRef.current?.position ?? localPosRef.current;
+          safeFocusCameraOnPoint([p.x, p.y + 0.04, p.z], 'Thermometer', 0.42);
+        }}
         onPointerOver={(e) => {
           e.stopPropagation();
           setThermHovered(true);

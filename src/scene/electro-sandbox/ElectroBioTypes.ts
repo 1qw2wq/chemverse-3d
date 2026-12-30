@@ -78,6 +78,8 @@ export interface ElectroBioLiveMetrics {
   gelCurrentMa: number;
   gelRunTimeMin: number;
   gelDyeFrontFraction: number;
+  leftConcM?: number;
+  rightConcM?: number;
 }
 
 export interface ElectroBioSandbox3DProps {
@@ -110,21 +112,21 @@ export interface ElectroBioSandbox3DProps {
 export function createDefaultElectroBioSandboxState(): ElectroBioSandboxState {
   return {
     cellMode: 'galvanic',
-    leftElectrode: 'Mg',
+    leftElectrode: 'Zn',
     rightElectrode: 'Cu',
     leftConcentrationM: 1.0,
     rightConcentrationM: 1.0,
     saltBridge: 'KCl',
     temperatureK: 298.15,
-    seriesCellCount: 1,
+    seriesCellCount: 2,
     platingAcceleration: 180, // Makes plating/corrosion visibly grow during lab demos
 
     powerMode: 'galvanic',
     dcSupplyVoltageV: 4.5,
-    seriesResistorOhm: 47,
+    seriesResistorOhm: 68,
     potentiometerOhm: 0,
     switchClosed: true,
-    ledForwardVoltageV: 2.0,
+    ledForwardVoltageV: 1.85,
     ledMaxCurrentMa: 35,
     ledColorHex: '#22c55e',
     burnedOutLedIds: [],

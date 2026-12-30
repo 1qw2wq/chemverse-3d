@@ -6,6 +6,7 @@ import {
   getEffectiveLaserPointer,
   getEffectiveSmokeGenerator,
   getExtendedStore,
+  safeFocusCameraOnPoint,
 } from '../vfx/sceneBridge';
 
 export function LaserPointer3D() {
@@ -104,7 +105,16 @@ export function LaserPointer3D() {
       </mesh>
 
       {/* Oriented laser housing barrel */}
-      <group ref={mountRef} position={[-0.92, 0.89, 0.34]} onClick={handleToggle}>
+      <group
+        ref={mountRef}
+        position={[-0.92, 0.89, 0.34]}
+        onClick={handleToggle}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          const lp = getEffectiveLaserPointer();
+          safeFocusCameraOnPoint(lp.origin, 'Laser Pointer', 0.44);
+        }}
+      >
         <mesh castShadow>
           <cylinderGeometry args={[0.011, 0.012, 0.082, 16]} />
           <meshStandardMaterial color="#0f172a" roughness={0.35} metalness={0.75} />

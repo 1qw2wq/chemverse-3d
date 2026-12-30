@@ -119,6 +119,7 @@ export function InventoryDrawer() {
   const fillBurette = useLabStore((s) => s.fillBurette);
   const spawnVessel = useLabStore((s) => s.spawnVessel);
   const spawnBenchItem = useLabStore((s) => s.spawnBenchItem);
+  const focusCameraOnPoint = useLabStore((s) => s.focusCameraOnPoint);
   const triggerPresetDemo = useLabStore((s) => s.triggerPresetDemo);
   const setMolecularModalOpen = useLabStore((s) => s.setMolecularModalOpen);
 
@@ -217,6 +218,31 @@ export function InventoryDrawer() {
       </button>
     );
   }
+
+  const handleSpawnAndFocus = (t: ToolCatalogItem) => {
+    const isVessel = t.spawnType === 'vessel' || (Boolean(t.kind) && t.spawnType !== 'bench_item');
+    const st = useLabStore.getState();
+    if (isVessel) {
+      const existing = st.vessels.find((v) => v.label === t.name);
+      const id = existing ? existing.id : spawnVessel(t.kind ?? 'beaker', t.name, t.capacityMl ?? 250);
+      const after = useLabStore.getState().vessels.find((v) => v.id === id);
+      if (after) focusCameraOnPoint([after.position[0], after.position[1] + 0.1, after.position[2]], after.label, 0.52);
+    } else {
+      const existing = st.benchItems.find((it) => it.toolId === t.id || it.name === t.name);
+      const id = existing
+        ? existing.id
+        : spawnBenchItem({
+            id: t.id,
+            name: t.name,
+            category: t.category,
+            itemModel: t.itemModel,
+            colorHex: t.colorHex,
+            actionHint: t.actionHint,
+          });
+      const after = useLabStore.getState().benchItems.find((it) => it.id === id);
+      if (after) focusCameraOnPoint([after.position[0], after.position[1] + 0.08, after.position[2]], after.name, 0.46);
+    }
+  };
 
   const handleSpawnTool = (t: ToolCatalogItem) => {
     if (t.spawnType === 'vessel' || (t.kind && t.spawnType !== 'bench_item')) {
@@ -487,7 +513,9 @@ export function InventoryDrawer() {
             return (
               <div
                 key={t.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-700/50 bg-slate-900/60 p-2"
+                onDoubleClick={() => handleSpawnAndFocus(t)}
+                title="Double-click to spawn & focus camera"
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-700/50 bg-slate-900/60 p-2 cursor-pointer hover:border-cyan-500/45"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <ToolThumbnail tool={t} />

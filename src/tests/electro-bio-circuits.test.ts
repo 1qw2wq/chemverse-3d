@@ -139,6 +139,28 @@ describe('Electrochemistry Solver (Nernst & Faraday)', () => {
       2
     );
   });
+
+  it('evolves half-cell concentrations and Nernst voltage dynamically during stepping', () => {
+    let state = createElectroCellState({
+      mode: 'galvanic',
+      leftElectrode: 'Zn',
+      rightElectrode: 'Cu',
+      leftConcentrationM: 1.0,
+      rightConcentrationM: 1.0,
+      halfCellVolumeMl: 250,
+      externalLoadOhm: 15,
+    });
+    const initialE = state.telemetry.nernstVoltageV;
+    // Pass identical configPatch (like useFrame does) to verify concentrations are NOT overwritten
+    for (let i = 0; i < 40; i++) {
+      state = stepElectroCell(state, 1, { ...state.config }, 1500);
+    }
+    expect(state.leftConcM).toBeGreaterThan(1.0);
+    expect(state.rightConcM).toBeLessThan(1.0);
+    expect(state.leftConcM).toBeLessThanOrEqual(5.0);
+    expect(state.rightConcM).toBeGreaterThanOrEqual(0.005);
+    expect(state.telemetry.nernstVoltageV).toBeLessThan(initialE);
+  });
 });
 
 describe('Biochemistry Solver (Michaelis-Menten, Assays & Gel)', () => {
@@ -326,6 +348,60 @@ describe('MNA Circuit Solver (mathjs)', () => {
     expect(res.leds.led_1?.burnedOut).toBe(false);
     expect(res.leds.led_1?.brightness).toBeGreaterThan(0.4);
     expect(res.ammeterReadingsMa.ammeter_1).toBeGreaterThan(5);
+  });
+
+  it('keeps a 1.85 V LED OFF on 1× Zn|Cu (1.10 V), but lights it cleanly on 2× Zn|Cu (2.20 V) with 68 Ω', () => {
+    const oneCell = evaluateElectroCell(
+      createDefaultElectroCellConfig({
+        leftElectrode: 'Zn',
+        rightElectrode: 'Cu',
+        seriesCellCount: 1,
+        saltBridge: 'KCl',
+      })
+    );
+    const oneRes = solveCircuitMNA(
+      createBreadboardNetlist({
+        powerMode: 'galvanic',
+        dcSupplyVoltageV: 0,
+        galvanicCellVoltageV: oneCell.openCircuitStackVoltageV,
+        galvanicInternalResistanceOhm: oneCell.internalResistanceOhm,
+        seriesResistorOhm: 68,
+        potentiometerOhm: 0,
+        switchClosed: true,
+        ledForwardVoltageV: 1.85,
+        ledMaxCurrentMa: 35,
+        ledColorHex: '#22c55e',
+      })
+    );
+    expect(oneRes.leds.led_1?.conducting).toBe(false);
+    expect(oneRes.leds.led_1?.brightness).toBe(0);
+
+    const twoCell = evaluateElectroCell(
+      createDefaultElectroCellConfig({
+        leftElectrode: 'Zn',
+        rightElectrode: 'Cu',
+        seriesCellCount: 2,
+        saltBridge: 'KCl',
+      })
+    );
+    const twoRes = solveCircuitMNA(
+      createBreadboardNetlist({
+        powerMode: 'galvanic',
+        dcSupplyVoltageV: 0,
+        galvanicCellVoltageV: twoCell.openCircuitStackVoltageV,
+        galvanicInternalResistanceOhm: twoCell.internalResistanceOhm,
+        seriesResistorOhm: 68,
+        potentiometerOhm: 0,
+        switchClosed: true,
+        ledForwardVoltageV: 1.85,
+        ledMaxCurrentMa: 35,
+        ledColorHex: '#22c55e',
+      })
+    );
+    expect(twoCell.openCircuitStackVoltageV).toBeCloseTo(2.2074, 3);
+    expect(twoRes.leds.led_1?.conducting).toBe(true);
+    expect(twoRes.leds.led_1?.burnedOut).toBe(false);
+    expect(twoRes.leds.led_1?.brightness).toBeGreaterThan(0.15);
   });
 
   it('keeps a 2.0 V LED OFF on a single Zn|Cu cell (1.10 V), but lights it with 2 series cells (2.20 V)', () => {

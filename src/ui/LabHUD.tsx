@@ -13,6 +13,7 @@ import {
   FlaskConical,
   Gauge,
   Grid3x3,
+  HelpCircle,
   Layers,
   Maximize2,
   Minus,
@@ -22,6 +23,7 @@ import {
   RotateCcw,
   Smartphone,
   Sparkles,
+  Snowflake,
   Sun,
   Thermometer,
   Timer,
@@ -38,14 +40,20 @@ import { Slider } from '@/components/ui/slider';
 import {
   CAMERA_PRESETS,
   getActiveVesselReactions,
+  getVesselThermalStatus,
   useLabStore,
   type DispenseToolMode,
+  type WorkspaceTab,
 } from '@/store/labStore';
+import { useTelemetryStore } from '@/store/telemetryStore';
+import { useReplayStore } from '@/store/replayStore';
+import { useCurriculumStore } from '@/store/curriculumStore';
 import type { CameraPresetId, LabLightingMode } from '@/engine/types';
 import { InventoryDrawer } from './InventoryDrawer';
 import { ReplayStudioBar } from './ReplayStudioBar';
 import { CurriculumHub } from './CurriculumHub';
 import { TelemetryDock } from './TelemetryDock';
+import { ElectroBioMicroView } from './ElectroBioMicroView';
 import { OfflineStatusBadge } from './OfflineManager';
 import { cn } from '@/lib/utils';
 
@@ -79,9 +87,10 @@ function shortVesselLabel(label: string): string {
 type MobileSheet = 'none' | 'tools' | 'inspect' | 'plots' | 'curriculum' | 'replay' | 'more';
 
 export function LabHUD() {
-  const appMode = useLabStore((s) => s.appMode);
+  const activeWorkspace = useLabStore((s) => s.activeWorkspace);
   const lightingMode = useLabStore((s) => s.lightingMode);
   const cameraPreset = useLabStore((s) => s.cameraPreset);
+  const cameraFocusLabel = useLabStore((s) => s.cameraFocusTarget?.label ?? null);
   const showGrid = useLabStore((s) => s.showGrid);
   const fpsEstimate = useLabStore((s) => s.fpsEstimate);
   const selectedVesselId = useLabStore((s) => s.selectedVesselId);
@@ -94,6 +103,7 @@ export function LabHUD() {
   const sandbox = useLabStore((s) => s.sandbox);
   const burner = useLabStore((s) => s.burner);
   const hotplate = useLabStore((s) => s.hotplate);
+  const lighter = useLabStore((s) => s.lighter);
   const burette = useLabStore((s) => s.burette);
   const probes = useLabStore((s) => s.probes);
   const standMountedVesselId = useLabStore((s) => s.standMountedVesselId);
@@ -101,13 +111,16 @@ export function LabHUD() {
   const laserPointer = useLabStore((s) => s.laserPointer);
   const benchItems = useLabStore((s) => s.benchItems);
   const stagedReagent = useLabStore((s) => s.stagedReagent);
+  const stagedReagents = useLabStore((s) => s.stagedReagents);
+  const activeStagedReagentId = useLabStore((s) => s.activeStagedReagentId);
   const solidParticles = useLabStore((s) => s.solidParticles);
   const mobileMode = useLabStore((s) => s.mobileMode);
   const zenMinimized = useLabStore((s) => s.zenMinimized);
 
-  const setAppMode = useLabStore((s) => s.setAppMode);
+  const selectWorkspace = useLabStore((s) => s.selectWorkspace);
   const setLightingMode = useLabStore((s) => s.setLightingMode);
   const setCameraPreset = useLabStore((s) => s.setCameraPreset);
+  const focusCameraOnPoint = useLabStore((s) => s.focusCameraOnPoint);
   const selectVessel = useLabStore((s) => s.selectVessel);
   const toggleGrid = useLabStore((s) => s.toggleGrid);
   const updateVesselParam = useLabStore((s) => s.updateVesselParam);
@@ -123,6 +136,10 @@ export function LabHUD() {
   const updateSandbox = useLabStore((s) => s.updateSandbox);
   const setBurner = useLabStore((s) => s.setBurner);
   const setHotplate = useLabStore((s) => s.setHotplate);
+  const setLighter = useLabStore((s) => s.setLighter);
+  const placeVesselOnHotplate = useLabStore((s) => s.placeVesselOnHotplate);
+  const placeVesselOverBurner = useLabStore((s) => s.placeVesselOverBurner);
+  const moveVesselOffHeat = useLabStore((s) => s.moveVesselOffHeat);
   const setBuretteMounted = useLabStore((s) => s.setBuretteMounted);
   const mountVesselOnStand = useLabStore((s) => s.mountVesselOnStand);
   const toggleThermometer = useLabStore((s) => s.toggleThermometer);
@@ -139,45 +156,89 @@ export function LabHUD() {
   const setStagedToolMode = useLabStore((s) => s.setStagedToolMode);
   const setStagedDispensing = useLabStore((s) => s.setStagedDispensing);
   const dispenseFromStaged = useLabStore((s) => s.dispenseFromStaged);
+  const selectStagedBottle = useLabStore((s) => s.selectStagedBottle);
   const dismissStagedBottle = useLabStore((s) => s.dismissStagedBottle);
 
-  const pourTimerRef = useRef<number | null>(null);
+  const pressStartMolRef = useRef<number>(0);
   const stopPourHold = () => {
-    if (pourTimerRef.current !== null) {
-      window.clearInterval(pourTimerRef.current);
-      pourTimerRef.current = null;
-    }
     setStagedDispensing(false);
   };
   const startPourHold = () => {
-    stopPourHold();
+    pressStartMolRef.current = useLabStore.getState().stagedReagent?.totalAddedMol ?? 0;
     setStagedDispensing(true);
-    dispenseFromStaged(0.015);
-    pourTimerRef.current = window.setInterval(() => {
-      useLabStore.getState().dispenseFromStaged(0.012);
-    }, 180);
   };
-  useEffect(() => () => stopPourHold(), []);
+  // Always release pour hold on window blur / unmount (single driver lives in ReagentDispenser3D useFrame)
+  useEffect(() => {
+    const onBlur = () => setStagedDispensing(false);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      setStagedDispensing(false);
+    };
+  }, [setStagedDispensing]);
 
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<'vessel' | 'equipment' | 'sandbox'>('vessel');
   const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [, setThermalTick] = useState(0);
 
-  // 'H' toggles Minimize All / Zen Mode; 'Delete'/'Backspace' deletes selected item or vessel
+  // Refresh live thermal readout at ~4 Hz while Vessel inspector is open (zero 60 Hz re-render storm)
+  useEffect(() => {
+    if (!inspectorOpen || inspectorTab !== 'vessel' || !selectedVesselId) return;
+    const id = window.setInterval(() => setThermalTick((n) => (n + 1) % 10000), 250);
+    return () => window.clearInterval(id);
+  }, [inspectorOpen, inspectorTab, selectedVesselId]);
+
+  const plotCount = useTelemetryStore((s) => s.plots.length);
+  const activeLabId = useCurriculumStore((s) => s.activeLabId);
+
+  // Clean up hold-to-pour state if bottle is dismissed, mode changes, or leaving Chem Lab workspace
+  useEffect(() => {
+    if (!stagedReagent || showElectroSandbox) {
+      stopPourHold();
+    }
+  }, [stagedReagent?.reagentId, stagedReagent?.toolMode, Boolean(stagedReagent), showElectroSandbox]);
+
+  // Global keyboard shortcuts (ignored when typing inside inputs/textareas/selects)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
       if (e.key === 'h' || e.key === 'H') {
         setZenMinimized(!useLabStore.getState().zenMinimized);
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         useLabStore.getState().deleteSelected();
+      } else if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
+        const lab = useLabStore.getState();
+        if (lab.molecularModalOpen) lab.setMolecularModalOpen(false);
+        else if (lab.offlineModalOpen) lab.setOfflineModalOpen(false);
+        else if (lab.stagedReagent) lab.dismissStagedBottle();
+        else if (lab.activeLeftPanel !== 'none') lab.setActiveLeftPanel('none');
+        else if (lab.telemetryOpen) lab.setTelemetryOpen(false);
+      } else if (e.key === ' ') {
+        const rep = useReplayStore.getState();
+        if (rep.keyframes.length >= 2) {
+          e.preventDefault();
+          if (rep.mode !== 'playback') rep.enterPlayback();
+          else rep.setIsPlaying(!rep.isPlaying);
+        }
+      } else if (e.key >= '1' && e.key <= '5') {
+        const preset = CAMERA_ORDER[parseInt(e.key, 10) - 1];
+        if (preset) useLabStore.getState().setCameraPreset(preset);
+      } else if (e.key === '?') {
+        setShortcutsOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setZenMinimized]);
+  }, [setZenMinimized, shortcutsOpen]);
 
   const selectedVessel = vessels.find((v) => v.id === selectedVesselId) ?? null;
 
@@ -218,6 +279,14 @@ export function LabHUD() {
                 <button
                   key={v.id}
                   onClick={() => selectVessel(v.id)}
+                  onDoubleClick={() =>
+                    focusCameraOnPoint(
+                      [v.position[0], v.position[1] + 0.1, v.position[2]],
+                      v.label,
+                      0.52
+                    )
+                  }
+                  title="Click to select • Double-click to focus camera"
                   className={cn(
                     'rounded-md border px-2 py-0.5 text-[10px] font-medium cursor-pointer',
                     v.id === selectedVesselId
@@ -277,20 +346,144 @@ export function LabHUD() {
                   updateVesselParam(selectedVessel.id, { stirRpm })
                 }
               />
-              <Slider
-                label="Thermal Heat"
-                displayValue={`${Math.round(selectedVessel.heatPower * 100)}%`}
-                min={0}
-                max={1}
-                step={0.02}
-                value={selectedVessel.heatPower}
-                onChange={(heatPower) =>
-                  updateVesselParam(selectedVessel.id, {
-                    heatPower,
-                    temperatureK: 295.15 + heatPower * 75,
-                  })
-                }
-              />
+              {(() => {
+                const liveVessel =
+                  useLabStore.getState().vessels.find((v) => v.id === selectedVessel.id) ??
+                  selectedVessel;
+                const thermal = getVesselThermalStatus(liveVessel, {
+                  hotplate,
+                  burner,
+                  lighter,
+                  benchItems,
+                });
+                const lighterActive =
+                  lighter.enabled && lighter.targetVesselId === selectedVessel.id;
+                const isHeated =
+                  thermal.source === 'hotplate' ||
+                  thermal.source === 'burner' ||
+                  thermal.source === 'lighter';
+                const badgeClass =
+                  thermal.source === 'burner'
+                    ? 'border-orange-400/50 bg-orange-500/20 text-orange-200'
+                    : thermal.source === 'hotplate'
+                      ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                      : thermal.source === 'lighter'
+                        ? 'border-yellow-400/50 bg-yellow-500/20 text-yellow-100'
+                        : thermal.source === 'ice_bath'
+                          ? 'border-sky-400/50 bg-sky-500/20 text-sky-200'
+                          : thermal.source === 'exothermic'
+                            ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                            : 'border-slate-600/50 bg-slate-800/70 text-slate-300';
+                const rateStr = thermal.isBoiling
+                  ? 'Boiling Plateau'
+                  : `${thermal.rateCPerSec >= 0 ? '+' : ''}${thermal.rateCPerSec.toFixed(1)} °C/s`;
+
+                return (
+                  <div
+                    className="space-y-1.5 rounded-lg border border-slate-700/50 bg-slate-950/65 p-2"
+                    data-testid="thermal-readout-card"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+                        {thermal.source === 'ice_bath' ? (
+                          <Snowflake className="h-3 w-3 text-sky-300" />
+                        ) : (
+                          <Flame className={cn('h-3 w-3', isHeated ? 'text-amber-400' : 'text-slate-500')} />
+                        )}
+                        Thermal Physics
+                      </span>
+                      <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-medium', badgeClass)}>
+                        {thermal.label}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between font-mono tabular-nums">
+                      <div className="text-xs font-semibold text-white">
+                        {(liveVessel.temperatureK - 273.15).toFixed(1)} °C{' '}
+                        <span className="text-[9.5px] font-normal text-slate-400">
+                          ({liveVessel.temperatureK.toFixed(1)} K)
+                        </span>
+                      </div>
+                      <span
+                        className={cn(
+                          'text-[10px] font-semibold',
+                          thermal.isBoiling
+                            ? 'text-cyan-300'
+                            : thermal.rateCPerSec > 0.05
+                              ? 'text-amber-300'
+                              : thermal.rateCPerSec < -0.05
+                                ? 'text-sky-300'
+                                : 'text-slate-400'
+                        )}
+                      >
+                        {rateStr}
+                      </span>
+                    </div>
+
+                    {(thermal.isBoiling || thermal.isSuperheating || thermal.isFreezing) && (
+                      <div
+                        className={cn(
+                          'rounded px-1.5 py-0.5 text-[9.5px] font-medium',
+                          thermal.isSuperheating
+                            ? 'bg-rose-500/20 text-rose-200 border border-rose-400/40'
+                            : thermal.isBoiling
+                              ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-400/35'
+                              : 'bg-sky-500/15 text-sky-200 border border-sky-400/35'
+                        )}
+                      >
+                        {thermal.isSuperheating
+                          ? `Superheating (sealed)! Pressure rising (${(liveVessel.pressurePa / 1000).toFixed(0)} kPa)`
+                          : thermal.isBoiling
+                            ? `Boiling at ${(thermal.boilingPointK - 273.15).toFixed(1)} °C — releasing steam`
+                            : 'Freezing point reached (≤ 0 °C)'}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-1 pt-0.5">
+                      <Button
+                        size="sm"
+                        variant={thermal.source === 'hotplate' ? 'default' : 'outline'}
+                        className="h-6 px-1.5 text-[9.5px]"
+                        onClick={() => placeVesselOnHotplate(selectedVessel.id)}
+                      >
+                        Put on Hotplate
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={thermal.source === 'burner' ? 'default' : 'outline'}
+                        className="h-6 px-1.5 text-[9.5px]"
+                        onClick={() => placeVesselOverBurner(selectedVessel.id)}
+                      >
+                        Place Over Burner
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={lighterActive ? 'default' : 'outline'}
+                        className="h-6 px-1.5 text-[9.5px]"
+                        onClick={() =>
+                          setLighter({
+                            enabled: !lighterActive,
+                            targetVesselId: !lighterActive ? selectedVessel.id : null,
+                          })
+                        }
+                      >
+                        {lighterActive ? 'Stop Lighter' : 'Hold Lighter'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-6 px-1.5 text-[9.5px]"
+                        onClick={() => moveVesselOffHeat(selectedVessel.id)}
+                      >
+                        Move Off Heat
+                      </Button>
+                    </div>
+                    <p className="text-[8.5px] leading-tight text-slate-500">
+                      Drag vessel onto the Hotplate or Burner tripod, or use controls above. Adjust appliance dial in Equipment tab.
+                    </p>
+                  </div>
+                );
+              })()}
               <Slider
                 label="Sediment"
                 displayValue={`${Math.round(selectedVessel.sedimentHeight * 100)}%`}
@@ -399,12 +592,21 @@ export function LabHUD() {
                                 </Badge>
                               </div>
                               <div className="font-mono text-[9px] text-cyan-200 break-words">{rxn.equation}</div>
+                              {rxn.ionicEquation && (
+                                <div className="font-mono text-[8.5px] text-violet-200/90 break-words">{rxn.ionicEquation}</div>
+                              )}
                               <div className="flex items-center justify-between text-[8.5px] text-slate-400">
                                 <span className="truncate">{rxn.visualSummary}</span>
                                 <span className="font-mono text-emerald-300 shrink-0 ml-1">
                                   {rxn.rate > 0 ? `${rxn.rate.toFixed(4)} M/s` : 'ready'}
                                 </span>
                               </div>
+                              {(rxn.limitingReagent || rxn.progressPct !== undefined) && (
+                                <div className="flex items-center justify-between text-[8px] font-mono text-slate-400">
+                                  <span>Limiting: <strong className="text-amber-300">{rxn.limitingReagent ?? 'n/a'}</strong></span>
+                                  <span>Progress: <strong className="text-cyan-300">{rxn.progressPct ?? 0}%</strong></span>
+                                </div>
+                              )}
                               <p className="text-[8.5px] leading-snug text-slate-300">{rxn.description}</p>
                             </div>
                           ))}
@@ -439,16 +641,21 @@ export function LabHUD() {
               })()}
             </>
           ) : vessels.length === 0 && benchItems.length === 0 && !showElectroSandbox ? (
-            <div className="rounded-xl border border-dashed border-slate-700/80 bg-slate-950/60 p-3 text-center space-y-2.5">
-              <p className="text-[11px] font-semibold text-slate-200">Bench is empty</p>
-              <p className="text-[10px] leading-relaxed text-slate-400">
-                Spawn glassware from Tools, try a Demo, or click a Course in AP / IB / A-Level to auto-setup the bench.
-              </p>
+            <div className="rounded-xl border border-dashed border-cyan-500/40 bg-slate-950/70 p-3 space-y-2.5">
+              <div className="text-center">
+                <p className="text-[11px] font-semibold text-white">Bench is ready</p>
+                <p className="text-[9.5px] text-slate-400">Follow 3 quick steps to start experimenting:</p>
+              </div>
+              <ol className="space-y-1 text-[9.5px] text-slate-300">
+                <li><strong className="text-cyan-300">1.</strong> Pick a Course or spawn glassware from Tools</li>
+                <li><strong className="text-cyan-300">2.</strong> Click <strong className="text-white">Bottle</strong> to Pour, Pipette, or Spoon reagents</li>
+                <li><strong className="text-cyan-300">3.</strong> Inspect Live Reactions &amp; plot custom graphs</li>
+              </ol>
               <div className="flex gap-1.5">
                 <Button size="sm" variant="outline" className="flex-1 text-[10px]" onClick={() => setInventoryOpen(true)}>
                   Browse Tools
                 </Button>
-                <Button size="sm" variant="uv" className="flex-1 text-[10px]" onClick={() => setCurriculumOpen(true)}>
+                <Button size="sm" variant="uv" className="flex-1 text-[10px]" onClick={() => selectWorkspace('courses')}>
                   Pick a Course
                 </Button>
               </div>
@@ -465,7 +672,7 @@ export function LabHUD() {
           <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-white">Hotplate &amp; Stirrer</span>
-              <Button size="sm" variant={hotplate.enabled ? 'destructive' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setHotplate({ enabled: !hotplate.enabled, vesselId: selectedVesselId })}>
+              <Button size="sm" variant={hotplate.enabled ? 'destructive' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setHotplate({ enabled: !hotplate.enabled })}>
                 {hotplate.enabled ? 'Off' : 'On'}
               </Button>
             </div>
@@ -476,7 +683,7 @@ export function LabHUD() {
               max={623.15}
               step={5}
               value={hotplate.targetTempK}
-              onChange={(targetTempK) => setHotplate({ targetTempK, enabled: true, vesselId: selectedVesselId })}
+              onChange={(targetTempK) => setHotplate({ targetTempK, enabled: true })}
             />
             <Slider
               label="Stir Speed"
@@ -485,7 +692,7 @@ export function LabHUD() {
               max={1200}
               step={20}
               value={hotplate.stirRpm}
-              onChange={(stirRpm) => setHotplate({ stirRpm, enabled: true, vesselId: selectedVesselId })}
+              onChange={(stirRpm) => setHotplate({ stirRpm, enabled: true })}
             />
           </div>
 
@@ -590,6 +797,14 @@ export function LabHUD() {
               {benchItems.map((it) => (
                 <div
                   key={it.id}
+                  onDoubleClick={() =>
+                    focusCameraOnPoint(
+                      [it.position[0], it.position[1] + 0.08, it.position[2]],
+                      it.name,
+                      0.46
+                    )
+                  }
+                  title="Double-click to focus camera on item"
                   className={cn(
                     'rounded-lg border p-2',
                     selectedBenchItemId === it.id
@@ -627,21 +842,25 @@ export function LabHUD() {
       {inspectorTab === 'sandbox' && (
         <div className="space-y-2.5 text-[11px]">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-white">3D Electro/Bio Rig</span>
+            <span className="font-semibold text-white">3D Electro / Bio / Circuits</span>
             <Button size="sm" variant={showElectroSandbox ? 'default' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setShowElectroSandbox(!showElectroSandbox)}>
               {showElectroSandbox ? 'Shown' : 'Show'}
             </Button>
           </div>
+
+          <ElectroBioMicroView />
+
           <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-700/50 bg-slate-950/60 p-2">
             <div>
-              <div className="text-[9px] text-slate-400">Cell EMF</div>
+              <div className="text-[9px] text-slate-400">Source EMF</div>
               <div className="font-mono text-xs text-cyan-300">{sandbox.cellVoltageV.toFixed(2)} V</div>
             </div>
             <div>
-              <div className="text-[9px] text-slate-400">Current</div>
+              <div className="text-[9px] text-slate-400">MNA Current</div>
               <div className="font-mono text-xs text-amber-300">{sandbox.cellCurrentMa.toFixed(1)} mA</div>
             </div>
           </div>
+
           <div className="flex items-center gap-1.5">
             <Button size="sm" variant={sandbox.switchClosed ? 'default' : 'secondary'} className="flex-1 text-[10px]" onClick={() => updateSandbox({ switchClosed: !sandbox.switchClosed })}>
               Switch: {sandbox.switchClosed ? 'Closed' : 'Open'}
@@ -650,19 +869,117 @@ export function LabHUD() {
               {sandbox.ledBurnedOut ? 'BURNT' : sandbox.ledBrightness > 0.05 ? `LED ${Math.round(sandbox.ledBrightness * 100)}%` : 'OFF'}
             </Badge>
           </div>
-          <Slider label="Load Resistor" displayValue={`${sandbox.resistorOhm} Ω`} min={10} max={1000} step={10} value={sandbox.resistorOhm} onChange={(resistorOhm) => updateSandbox({ resistorOhm })} />
+
+          {!sandbox.ledBurnedOut && sandbox.switchClosed && sandbox.cellVoltageV < sandbox.ledForwardVoltageV && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[9.5px] text-amber-200">
+              Source <strong>{sandbox.cellVoltageV.toFixed(2)} V</strong> &lt; LED forward voltage <strong>{sandbox.ledForwardVoltageV.toFixed(2)} V</strong>. Use <strong>2× / 3×</strong> cells in series or switch to DC Supply!
+            </div>
+          )}
+
           {sandbox.ledBurnedOut && (
-            <Button size="sm" variant="outline" className="w-full text-[10px]" onClick={() => updateSandbox({ ledBurnedOut: false, resistorOhm: 220 })}>
-              Replace Burned LED
+            <Button size="sm" variant="destructive" className="w-full text-[10px]" onClick={() => updateSandbox({ ledBurnedOut: false, resistorOhm: 220 })}>
+              Replace Burned LED (Set 220 Ω)
             </Button>
           )}
-          <div className="grid grid-cols-2 gap-1.5">
-            <select value={sandbox.anodeMetal} onChange={(e) => updateSandbox({ anodeMetal: e.target.value as typeof sandbox.anodeMetal })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
-              {['Mg', 'Zn', 'Fe', 'Cu', 'Ag', 'Pt', 'C'].map((m) => <option key={m} value={m}>Anode: {m}</option>)}
-            </select>
-            <select value={sandbox.cathodeMetal} onChange={(e) => updateSandbox({ cathodeMetal: e.target.value as typeof sandbox.cathodeMetal })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
-              {['Mg', 'Zn', 'Fe', 'Cu', 'Ag', 'Pt', 'C'].map((m) => <option key={m} value={m}>Cathode: {m}</option>)}
-            </select>
+
+          {/* Electro Controls */}
+          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-1.5">
+            <div className="text-[9.5px] font-semibold uppercase tracking-wider text-cyan-300">Electrochemistry</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select value={sandbox.anodeMetal} onChange={(e) => updateSandbox({ anodeMetal: e.target.value as typeof sandbox.anodeMetal })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
+                {['Mg', 'Zn', 'Fe', 'Cu', 'Ag', 'Pt', 'C'].map((m) => <option key={m} value={m}>Anode: {m}</option>)}
+              </select>
+              <select value={sandbox.cathodeMetal} onChange={(e) => updateSandbox({ cathodeMetal: e.target.value as typeof sandbox.cathodeMetal })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
+                {['Mg', 'Zn', 'Fe', 'Cu', 'Ag', 'Pt', 'C'].map((m) => <option key={m} value={m}>Cathode: {m}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center justify-between gap-1 text-[10px]">
+              <span className="text-slate-400">Series Cells:</span>
+              <div className="flex gap-1">
+                {([1, 2, 3] as const).map((n) => (
+                  <button key={n} onClick={() => updateSandbox({ seriesCellCount: n })} className={cn('rounded px-2 py-0.5 font-mono text-[9.5px] cursor-pointer', sandbox.seriesCellCount === n ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50' : 'bg-slate-800 text-slate-400')}>
+                    {n}×
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select value={sandbox.saltBridge} onChange={(e) => updateSandbox({ saltBridge: e.target.value as typeof sandbox.saltBridge })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
+                <option value="KCl">Bridge: KCl</option>
+                <option value="KNO3">Bridge: KNO₃</option>
+                <option value="none">Bridge: Removed</option>
+              </select>
+              <select value={sandbox.cellMode} onChange={(e) => updateSandbox({ cellMode: e.target.value as typeof sandbox.cellMode })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
+                <option value="galvanic">Galvanic</option>
+                <option value="electrolytic">Electrolytic</option>
+              </select>
+            </div>
+            <Slider label="Electrolyte Conc" displayValue={`${sandbox.electrolyteConcM.toFixed(2)} M`} min={0.05} max={2.5} step={0.05} value={sandbox.electrolyteConcM} onChange={(electrolyteConcM) => updateSandbox({ electrolyteConcM })} />
+          </div>
+
+          {/* Circuits Controls */}
+          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-1.5">
+            <div className="text-[9.5px] font-semibold uppercase tracking-wider text-amber-300">Circuits &amp; LED</div>
+            <div className="flex gap-1">
+              <button onClick={() => updateSandbox({ powerMode: 'galvanic' })} className={cn('flex-1 rounded py-1 text-[9.5px] font-medium cursor-pointer', sandbox.powerMode === 'galvanic' ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/40' : 'bg-slate-800 text-slate-400')}>Galvanic Cell</button>
+              <button onClick={() => updateSandbox({ powerMode: 'dc_supply' })} className={cn('flex-1 rounded py-1 text-[9.5px] font-medium cursor-pointer', sandbox.powerMode === 'dc_supply' ? 'bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/40' : 'bg-slate-800 text-slate-400')}>DC Supply</button>
+            </div>
+            {sandbox.powerMode === 'dc_supply' && (
+              <Slider label="DC Voltage" displayValue={`${sandbox.supplyVoltageV.toFixed(1)} V`} min={0} max={12} step={0.1} value={sandbox.supplyVoltageV} onChange={(supplyVoltageV) => updateSandbox({ supplyVoltageV })} />
+            )}
+            <div className="flex flex-wrap gap-1">
+              {[
+                { label: 'Red 1.85V', color: '#ef4444', vf: 1.85 },
+                { label: 'Green 1.85V', color: '#22c55e', vf: 1.85 },
+                { label: 'Amber 2.0V', color: '#f59e0b', vf: 2.0 },
+                { label: 'Blue 3.0V', color: '#3b82f6', vf: 3.0 },
+              ].map((led) => (
+                <button
+                  key={led.label}
+                  onClick={() => updateSandbox({ ledColorHex: led.color, ledForwardVoltageV: led.vf })}
+                  className={cn(
+                    'rounded border px-1.5 py-0.5 text-[9px] cursor-pointer',
+                    sandbox.ledColorHex === led.color ? 'border-white/70 bg-slate-800 text-white' : 'border-slate-700 bg-slate-950 text-slate-400'
+                  )}
+                >
+                  {led.label}
+                </button>
+              ))}
+            </div>
+            <Slider label="Load Resistor" displayValue={`${sandbox.resistorOhm} Ω`} min={10} max={1000} step={10} value={sandbox.resistorOhm} onChange={(resistorOhm) => updateSandbox({ resistorOhm })} />
+            <Slider label="Potentiometer" displayValue={`${sandbox.potentiometerOhm} Ω`} min={0} max={1000} step={10} value={sandbox.potentiometerOhm} onChange={(potentiometerOhm) => updateSandbox({ potentiometerOhm })} />
+          </div>
+
+          {/* Bio-Lab Controls */}
+          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-1.5">
+            <div className="text-[9.5px] font-semibold uppercase tracking-wider text-violet-300">Bio-Lab &amp; Gel</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select value={sandbox.enzymeId} onChange={(e) => updateSandbox({ enzymeId: e.target.value as typeof sandbox.enzymeId })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
+                <option value="catalase">Catalase</option>
+                <option value="amylase">Amylase</option>
+                <option value="lactase">Lactase</option>
+              </select>
+              <select value={sandbox.inhibitorType} onChange={(e) => updateSandbox({ inhibitorType: e.target.value as typeof sandbox.inhibitorType })} className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
+                <option value="none">No Inhibitor</option>
+                <option value="competitive">Competitive</option>
+                <option value="non_competitive">Non-Comp.</option>
+              </select>
+            </div>
+            <Slider label="Substrate [S]" displayValue={`${sandbox.substrateConcMm} mM`} min={1} max={100} step={1} value={sandbox.substrateConcMm} onChange={(substrateConcMm) => updateSandbox({ substrateConcMm })} />
+            <Slider label="Enzyme Temp" displayValue={`${sandbox.enzymeTempC} °C`} min={5} max={85} step={1} value={sandbox.enzymeTempC} onChange={(enzymeTempC) => updateSandbox({ enzymeTempC })} />
+            <Slider label="Buffer pH" displayValue={sandbox.enzymePh.toFixed(1)} min={2} max={12} step={0.1} value={sandbox.enzymePh} onChange={(enzymePh) => updateSandbox({ enzymePh })} />
+            <div className="flex items-center gap-1.5">
+              <select value={sandbox.assayId} onChange={(e) => updateSandbox({ assayId: e.target.value as typeof sandbox.assayId })} className="flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white">
+                <option value="benedicts">Benedict&apos;s (Sugar)</option>
+                <option value="biuret">Biuret (Protein)</option>
+                <option value="lugols">Lugol&apos;s (Starch)</option>
+                <option value="sudan_iii">Sudan III (Lipid)</option>
+              </select>
+              <Button size="sm" variant={sandbox.gelRunning ? 'default' : 'outline'} className="h-6 px-2 text-[9.5px]" onClick={() => updateSandbox({ gelRunning: !sandbox.gelRunning })}>
+                Gel: {sandbox.gelRunning ? 'Run' : 'Hold'}
+              </Button>
+            </div>
+            <Slider label="Gel Voltage" displayValue={`${sandbox.gelVoltageV} V`} min={50} max={200} step={10} value={sandbox.gelVoltageV} onChange={(gelVoltageV) => updateSandbox({ gelVoltageV })} />
           </div>
         </div>
       )}
@@ -819,27 +1136,41 @@ export function LabHUD() {
           </div>
         </div>
 
-        {/* Center Mode Switcher + Lighting */}
+        {/* Center Unified 5-Tab Workspace Switcher + Lighting */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="lab-glass pointer-events-auto flex items-center gap-1 rounded-xl p-1">
-            <button
-              onClick={() => setAppMode('sandbox')}
-              className={cn(
-                'rounded-lg px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer',
-                appMode === 'sandbox' ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/40' : 'text-slate-400 hover:text-slate-200'
-              )}
-            >
-              Free Sandbox
-            </button>
-            <button
-              onClick={() => setAppMode('curriculum')}
-              className={cn(
-                'rounded-lg px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer',
-                appMode === 'curriculum' ? 'bg-violet-500/20 text-violet-200 ring-1 ring-violet-400/40' : 'text-slate-400 hover:text-slate-200'
-              )}
-            >
-              Curriculum Labs
-            </button>
+          <div className="lab-glass pointer-events-auto flex items-center gap-0.5 rounded-xl p-1" role="tablist" aria-label="Workspace Switcher">
+            {(
+              [
+                { id: 'chem', label: 'Chem Lab' },
+                { id: 'courses', label: 'Courses' },
+                { id: 'electro', label: 'Electro' },
+                { id: 'biolab', label: 'Bio-Lab' },
+                { id: 'circuits', label: 'Circuits' },
+              ] as Array<{ id: WorkspaceTab; label: string }>
+            ).map((ws) => (
+              <button
+                key={ws.id}
+                role="tab"
+                aria-selected={activeWorkspace === ws.id}
+                onClick={() => {
+                  selectWorkspace(ws.id);
+                  if (ws.id === 'electro' || ws.id === 'biolab' || ws.id === 'circuits') {
+                    setInspectorTab('sandbox');
+                    setInspectorOpen(true);
+                  }
+                }}
+                className={cn(
+                  'rounded-lg px-2 py-1 text-[11px] font-medium transition-all cursor-pointer',
+                  activeWorkspace === ws.id && ws.id === 'courses'
+                    ? 'bg-violet-500/25 text-violet-100 ring-1 ring-violet-400/45'
+                    : activeWorkspace === ws.id
+                      ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/45'
+                      : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                {ws.label}
+              </button>
+            ))}
           </div>
 
           <div className="lab-glass pointer-events-auto flex items-center gap-1 rounded-xl p-1" role="group" aria-label="Lab Lighting Mode">
@@ -884,6 +1215,15 @@ export function LabHUD() {
               <Trash2 className="h-3.5 w-3.5 text-rose-400" />
             </Button>
           )}
+          <Button
+            variant={shortcutsOpen ? 'outline' : 'ghost'}
+            size="icon"
+            title="Controls & Keyboard Shortcuts (?)"
+            aria-label="Controls and Keyboard Shortcuts"
+            onClick={() => setShortcutsOpen((v) => !v)}
+          >
+            <HelpCircle className="h-3.5 w-3.5 text-cyan-300" />
+          </Button>
           <Button variant="ghost" size="icon" title="Switch to Mobile Mode" aria-label="Switch to Mobile Mode" onClick={() => setMobileMode(true)}>
             <Smartphone className="h-3.5 w-3.5 text-cyan-300" />
           </Button>
@@ -913,15 +1253,22 @@ export function LabHUD() {
         <div className="flex h-full items-start gap-2">
           <aside className="lab-glass pointer-events-auto hidden flex-col gap-1 rounded-2xl p-1.5 sm:flex">
             {[
-              { id: 'reagents', label: 'Reagents', icon: FlaskConical, active: inventoryOpen, onClick: () => setInventoryOpen(!inventoryOpen) },
+              {
+                id: 'reagents',
+                label: 'Tools',
+                icon: FlaskConical,
+                active: inventoryOpen,
+                badge: vessels.length + benchItems.length,
+                onClick: () => setInventoryOpen(!inventoryOpen),
+              },
               {
                 id: 'electro',
                 label: 'Electro',
                 icon: Zap,
-                active: showElectroSandbox && sandbox.activeTab === 'electro',
+                active: activeWorkspace === 'electro',
+                badge: 0,
                 onClick: () => {
-                  setShowElectroSandbox(true);
-                  updateSandbox({ activeTab: 'electro' });
+                  selectWorkspace('electro');
                   setInspectorTab('sandbox');
                   setInspectorOpen(true);
                 },
@@ -930,10 +1277,10 @@ export function LabHUD() {
                 id: 'biolab',
                 label: 'Bio-Lab',
                 icon: Layers,
-                active: showElectroSandbox && sandbox.activeTab === 'biolab',
+                active: activeWorkspace === 'biolab',
+                badge: 0,
                 onClick: () => {
-                  setShowElectroSandbox(true);
-                  updateSandbox({ activeTab: 'biolab' });
+                  selectWorkspace('biolab');
                   setInspectorTab('sandbox');
                   setInspectorOpen(true);
                 },
@@ -942,17 +1289,17 @@ export function LabHUD() {
                 id: 'circuits',
                 label: 'Circuits',
                 icon: Cpu,
-                active: showElectroSandbox && sandbox.activeTab === 'circuits',
+                active: activeWorkspace === 'circuits',
+                badge: 0,
                 onClick: () => {
-                  setShowElectroSandbox(true);
-                  updateSandbox({ activeTab: 'circuits' });
+                  selectWorkspace('circuits');
                   setInspectorTab('sandbox');
                   setInspectorOpen(true);
                 },
               },
-              { id: 'molecules', label: '3D Mol', icon: Atom, active: false, onClick: () => setMolecularModalOpen(true) },
-              { id: 'telemetry', label: 'Plots', icon: Timer, active: telemetryOpen, onClick: () => setTelemetryOpen(!telemetryOpen) },
-              { id: 'curriculum', label: 'AP / IB', icon: BookOpen, active: curriculumOpen, onClick: () => setCurriculumOpen(!curriculumOpen) },
+              { id: 'molecules', label: '3D Mol', icon: Atom, active: false, badge: 0, onClick: () => setMolecularModalOpen(true) },
+              { id: 'telemetry', label: 'Plots', icon: Timer, active: telemetryOpen, badge: plotCount, onClick: () => setTelemetryOpen(!telemetryOpen) },
+              { id: 'curriculum', label: 'Courses', icon: BookOpen, active: curriculumOpen, badge: activeLabId ? 1 : 0, onClick: () => setCurriculumOpen(!curriculumOpen) },
             ].map((mod) => {
               const Icon = mod.icon;
               return (
@@ -961,12 +1308,17 @@ export function LabHUD() {
                   onClick={mod.onClick}
                   title={mod.label}
                   className={cn(
-                    'flex h-11 w-11 flex-col items-center justify-center rounded-xl transition-all cursor-pointer',
+                    'relative flex h-11 w-11 flex-col items-center justify-center rounded-xl transition-all cursor-pointer',
                     mod.active ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/45' : 'text-slate-400 hover:bg-slate-800/75 hover:text-cyan-200'
                   )}
                 >
                   <Icon className="h-4 w-4" />
                   <span className="mt-0.5 text-[8px] font-medium tracking-tight">{mod.label}</span>
+                  {mod.badge > 0 && (
+                    <span className="absolute right-0.5 top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-cyan-500/90 px-1 text-[8px] font-bold text-slate-950">
+                      {mod.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1020,10 +1372,63 @@ export function LabHUD() {
         </aside>
       </div>
 
-      {/* Physical Dispenser Floating Bar (Pour / Pipette / Spoon) */}
-      {stagedReagent && (
-        <div className="pointer-events-none fixed bottom-16 left-1/2 z-30 -translate-x-1/2">
-          <div className="lab-glass-strong pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-cyan-500/45 px-3 py-2 shadow-2xl">
+      {/* ? Controls & Keyboard Shortcuts Popover */}
+      {shortcutsOpen && (
+        <div className="pointer-events-auto fixed right-3.5 top-14 z-40 w-72 rounded-2xl border border-slate-600/60 lab-glass-strong p-3 shadow-2xl space-y-2 text-[10.5px]">
+          <div className="flex items-center justify-between border-b border-slate-700/50 pb-1.5">
+            <span className="font-bold text-white">Controls &amp; Shortcuts</span>
+            <button onClick={() => setShortcutsOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="space-y-1 text-slate-300">
+            <div className="flex justify-between"><span>Camera Presets</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">1 – 5</kbd></div>
+            <div className="flex justify-between"><span>Toggle Zen / Hide UI</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">H</kbd></div>
+            <div className="flex justify-between"><span>Replay Play / Pause</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Space</kbd></div>
+            <div className="flex justify-between"><span>Delete Selected</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-rose-300">Del / ⌫</kbd></div>
+            <div className="flex justify-between"><span>Close Drawer / Bottle</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Esc</kbd></div>
+            <div className="flex justify-between"><span>Shortcuts Help</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">?</kbd></div>
+          </div>
+          <p className="border-t border-slate-700/40 pt-1.5 text-[9.5px] text-slate-400">
+            Drag vessels, thermometer, burette, or burner directly on the bench. Right-click any bench item to delete.
+          </p>
+        </div>
+      )}
+
+      {/* Physical Dispenser Floating Bar (Pour / Pipette / Spoon) — elevated cleanly above bottom bars, hidden in Electro/Bio/Circuits */}
+      {!showElectroSandbox && stagedReagent && (
+        <div className="pointer-events-none fixed bottom-[76px] inset-x-2 z-30 flex justify-center">
+          <div className="lab-glass-strong pointer-events-auto flex max-w-full flex-col items-center gap-1 rounded-2xl border border-cyan-500/45 px-2.5 py-1.5 shadow-2xl">
+            {stagedReagents.length > 1 && (
+              <div className="flex max-w-full flex-wrap items-center justify-center gap-1 border-b border-slate-700/50 pb-1">
+                {stagedReagents.map((b) => (
+                  <div
+                    key={b.id}
+                    className={cn(
+                      'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-medium cursor-pointer transition',
+                      b.id === activeStagedReagentId
+                        ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
+                        : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:text-white'
+                    )}
+                    onClick={() => selectStagedBottle(b.id)}
+                  >
+                    <span className="h-2 w-2 rounded-full border border-white/30" style={{ backgroundColor: b.colorHex }} />
+                    <span>{b.formula}</span>
+                    <button
+                      aria-label={`Put away ${b.formula}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        dismissStagedBottle(b.id);
+                      }}
+                      className="ml-0.5 text-slate-400 hover:text-rose-300 cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
             <div className="flex items-center gap-2 pr-1">
               <span
                 className="h-4 w-4 rounded-full border border-white/30 shrink-0"
@@ -1071,9 +1476,13 @@ export function LabHUD() {
                 onPointerDown={startPourHold}
                 onPointerUp={stopPourHold}
                 onPointerLeave={stopPourHold}
+                onPointerCancel={stopPourHold}
                 onClick={() => {
-                  // Also support single click for quick pour in touch/automated tests
-                  if (stagedReagent.totalAddedMol === 0) dispenseFromStaged(0.015);
+                  // Single short tap pours one 4.0 mL pulse if 3D hold loop didn't already dispense
+                  const curMol = useLabStore.getState().stagedReagent?.totalAddedMol ?? 0;
+                  if (Math.abs(curMol - pressStartMolRef.current) < 1e-6) {
+                    dispenseFromStaged();
+                  }
                 }}
               >
                 Hold to Pour
@@ -1114,37 +1523,48 @@ export function LabHUD() {
               aria-label="Put Away Bottle"
               onClick={() => {
                 stopPourHold();
-                dismissStagedBottle();
+                dismissStagedBottle(stagedReagent.id);
               }}
             >
               <X className="h-3.5 w-3.5" />
             </Button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Bottom Floating Dock: Camera Presets + Replay Studio Bar */}
+      {/* Bottom Floating Dock: Camera Presets + Focus Chip + Replay Studio Bar */}
       <footer className="flex flex-wrap items-end justify-between gap-2">
-        <div className="lab-glass pointer-events-auto flex items-center gap-1 rounded-2xl p-1">
-          <div className="flex items-center gap-1 px-1.5 text-[10px] font-medium uppercase text-slate-400">
-            <Camera className="h-3 w-3 text-cyan-400" />
-            <span className="hidden md:inline">View</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="lab-glass pointer-events-auto flex items-center gap-1 rounded-2xl p-1">
+            <div className="flex items-center gap-1 px-1.5 text-[10px] font-medium uppercase text-slate-400">
+              <Camera className="h-3 w-3 text-cyan-400" />
+              <span className="hidden md:inline">View</span>
+            </div>
+            {CAMERA_ORDER.map((id) => {
+              const preset = CAMERA_PRESETS[id];
+              return (
+                <button
+                  key={id}
+                  onClick={() => setCameraPreset(id)}
+                  className={cn(
+                    'rounded-lg px-2 py-1 text-[10px] font-medium transition-all cursor-pointer',
+                    cameraPreset === id && !cameraFocusLabel ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/45' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                  )}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
-          {CAMERA_ORDER.map((id) => {
-            const preset = CAMERA_PRESETS[id];
-            return (
-              <button
-                key={id}
-                onClick={() => setCameraPreset(id)}
-                className={cn(
-                  'rounded-lg px-2 py-1 text-[10px] font-medium transition-all cursor-pointer',
-                  cameraPreset === id ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/45' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
-                )}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
+          {cameraFocusLabel && (
+            <button
+              onClick={() => setCameraPreset('overview')}
+              className="lab-glass-strong pointer-events-auto rounded-full border border-cyan-400/45 px-2.5 py-1 text-[10px] font-medium text-cyan-100 cursor-pointer hover:border-cyan-300"
+            >
+              Focus: {cameraFocusLabel} · Reset [1]
+            </button>
+          )}
         </div>
 
         <ReplayStudioBar />

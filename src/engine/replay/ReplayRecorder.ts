@@ -55,6 +55,7 @@ export interface SerializedReplayData {
 }
 
 function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
   return v < min ? min : v > max ? max : v;
 }
 
@@ -215,29 +216,32 @@ export class ReplayRecorder {
   }
 
   public setLoopBounds(loopA: number | null, loopB: number | null): void {
-    if (loopA !== null && loopB !== null && loopB < loopA) {
-      this.loopA = loopB;
-      this.loopB = loopA;
+    const a = loopA !== null && Number.isFinite(loopA) ? loopA : null;
+    const b = loopB !== null && Number.isFinite(loopB) ? loopB : null;
+    if (a !== null && b !== null && b < a) {
+      this.loopA = b;
+      this.loopB = a;
     } else {
-      this.loopA = loopA;
-      this.loopB = loopB;
+      this.loopA = a;
+      this.loopB = b;
     }
   }
 
   /** Resolves a playback time respecting optional A-B loop bounds. */
   public resolveLoopTime(t: number): number {
     const { start, end } = this.getTimeRange();
+    const safeT = Number.isFinite(t) ? t : start;
     if (this.loopA !== null && this.loopB !== null && this.loopB > this.loopA) {
       const span = this.loopB - this.loopA;
-      if (t >= this.loopB) {
-        return this.loopA + ((t - this.loopA) % span);
+      if (safeT >= this.loopB) {
+        return this.loopA + ((safeT - this.loopA) % span);
       }
-      if (t < this.loopA) {
+      if (safeT < this.loopA) {
         return this.loopA;
       }
-      return t;
+      return safeT;
     }
-    return clamp(t, start, end);
+    return clamp(safeT, start, end);
   }
 
   public getTimeRange(): { start: number; end: number; duration: number } {
@@ -358,7 +362,7 @@ export class ReplayRecorder {
 
       // 2. Temperature rate spike (|dT/dt| > 2 °C/s)
       const prevT = this.prevTempByVessel.get(v.id);
-      if (prevT && t > prevT.t) {
+      if (prevT && t - prevT.t > 1e-6 && Number.isFinite(v.temperatureK) && Number.isFinite(prevT.tempK)) {
         const dt = t - prevT.t;
         const dTdt = Math.abs(v.temperatureK - prevT.tempK) / dt;
         if (dTdt > this.tempRateThreshold) {
@@ -368,7 +372,7 @@ export class ReplayRecorder {
 
       // 3. Drop impact (rapid vertical deceleration)
       const prevP = this.prevPosByVessel.get(v.id);
-      if (prevP && t > prevP.t) {
+      if (prevP && t - prevP.t > 1e-6) {
         const dt = t - prevP.t;
         const vy = (v.position[1] - prevP.y) / dt;
         if (prevP.vy < -this.dropVelocityThreshold && Math.abs(vy) < 0.25) {
@@ -435,6 +439,9 @@ export class ReplayRecorder {
     circuit?: CompactCircuitSnapshot,
     eventTag?: string
   ): ReplayEventMarker | null {
+    if (!Number.isFinite(t)) {
+      return null;
+    }
     const minInterval = 1 / this.sampleRateHz;
     const isForced = Boolean(eventTag);
     if (!isForced && t - this.lastSampleTime < minInterval - 1e-6) {
@@ -505,7 +512,7 @@ export class ReplayRecorder {
 
     const first = this.keyframes[0]!;
     const last = this.keyframes[n - 1]!;
-    if (t <= first.t) return cloneKeyframe(first);
+    if (!Number.isFinite(t) || t <= first.t) return cloneKeyframe(first);
     if (t >= last.t) return cloneKeyframe(last);
 
     // Binary search for bracketing keyframes
@@ -528,7 +535,18 @@ export class ReplayRecorder {
     const bMap = new Map<string, CompactVesselSnapshot>(b.vessels.map((v) => [v.id, v]));
     const vessels: CompactVesselSnapshot[] = a.vessels.map((va) => {
       const vb = bMap.get(va.id);
-      if (!vb) return cloneKeyframe(a).vessels.find((x) => x.id === va.id) ?? va;
+      if (!vb) {
+        return {
+          ...va,
+          position: [va.position[0], va.position[1], va.position[2]],
+          rotation: [va.rotation[0], va.rotation[1], va.rotation[2]],
+          plumes: va.plumes.map((p) => ({
+            ...p,
+            originLocal: [p.originLocal[0], p.originLocal[1], p.originLocal[2]],
+          })),
+          smokeEmissions: va.smokeEmissions.map((s) => ({ ...s })),
+        };
+      }
       return {
         id: va.id,
         position: lerpTuple3(va.position, vb.position, f),
@@ -633,12 +651,17 @@ export class ReplayRecorder {
     if (!Array.isArray(data.keyframes)) {
       throw new Error('Invalid replay payload: missing keyframes array.');
     }
-    this.keyframes = data.keyframes.map(cloneKeyframe);
+    this.keyframes = data.keyframes
+      .filter((kf) => kf && Number.isFinite(kf.t) && Array.isArray(kf.vessels))
+      .map(cloneKeyframe)
+      .sort((a, b) => a.t - b.t);
     this.markers = Array.isArray(data.markers)
-      ? data.markers.map((m) => ({ ...m }))
+      ? data.markers.filter((m) => m && Number.isFinite(m.t)).map((m) => ({ ...m }))
       : [];
-    this.loopA = typeof data.loopA === 'number' ? data.loopA : null;
-    this.loopB = typeof data.loopB === 'number' ? data.loopB : null;
+    const a = typeof data.loopA === 'number' && Number.isFinite(data.loopA) ? data.loopA : null;
+    const b = typeof data.loopB === 'number' && Number.isFinite(data.loopB) ? data.loopB : null;
+    this.setLoopBounds(a, b);
+    this.lastSampleTime = -Infinity;
     this.isRecording = false;
   }
 }

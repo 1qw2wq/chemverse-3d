@@ -474,4 +474,103 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     expect(blueSaltMetrics.speciesConcM['cuso4']).toBeGreaterThan(0);
     expect(blueSaltMetrics.speciesConcM['nacl']).toBeGreaterThan(0);
   });
+
+  it('passes strict JSON catalog integrity (zero duplicate IDs, zero broken references, valid hexes & numbers)', () => {
+    const reagents = getReagents();
+    const rules = getReactionRules();
+    const tools = getToolsCatalog();
+    const hexRe = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+    const reagentIds = new Set<string>();
+    for (const r of reagents) {
+      expect(reagentIds.has(r.id), `Duplicate reagent ID: ${r.id}`).toBe(false);
+      reagentIds.add(r.id);
+      expect(Number.isFinite(r.molarMass) && r.molarMass > 0, `Bad molarMass: ${r.id}`).toBe(true);
+      expect(Number.isFinite(r.density) && r.density > 0, `Bad density: ${r.id}`).toBe(true);
+      expect(Number.isFinite(r.heatCapacityCp) && r.heatCapacityCp > 0, `Bad Cp: ${r.id}`).toBe(true);
+      expect(hexRe.test(r.colorHex), `Bad colorHex: ${r.id}`).toBe(true);
+      for (const hk of ['flameColorHex', 'vaporColorHex', 'emitsGlowHex'] as const) {
+        if (r[hk] !== undefined) {
+          expect(hexRe.test(r[hk]!), `Bad ${hk} on ${r.id}`).toBe(true);
+        }
+      }
+    }
+
+    const ruleIds = new Set<string>();
+    for (const rx of rules) {
+      expect(ruleIds.has(rx.id), `Duplicate rule ID: ${rx.id}`).toBe(false);
+      ruleIds.add(rx.id);
+      for (const [rid, coeff] of Object.entries(rx.reactants)) {
+        expect(reagentIds.has(rid), `Rule ${rx.id} missing reactant ${rid}`).toBe(true);
+        expect(Number.isFinite(coeff) && coeff > 0).toBe(true);
+      }
+      for (const [pid, coeff] of Object.entries(rx.products)) {
+        expect(reagentIds.has(pid), `Rule ${rx.id} missing product ${pid}`).toBe(true);
+        expect(Number.isFinite(coeff) && coeff > 0).toBe(true);
+      }
+      for (const cid of rx.catalysts ?? []) {
+        expect(reagentIds.has(cid), `Rule ${rx.id} missing catalyst ${cid}`).toBe(true);
+      }
+      if (rx.smokeGasId) {
+        expect(reagentIds.has(rx.smokeGasId), `Rule ${rx.id} missing smokeGasId ${rx.smokeGasId}`).toBe(true);
+      }
+      for (const hk of ['plumeColorHex', 'precipitateColorHex', 'glowColorHex'] as const) {
+        if (rx[hk] !== undefined) {
+          expect(hexRe.test(rx[hk]!), `Bad ${hk} on rule ${rx.id}`).toBe(true);
+        }
+      }
+    }
+
+    const toolIds = new Set<string>();
+    for (const t of tools) {
+      expect(toolIds.has(t.id), `Duplicate tool ID: ${t.id}`).toBe(false);
+      toolIds.add(t.id);
+      if (t.colorHex !== undefined) {
+        expect(hexRe.test(t.colorHex), `Bad colorHex on tool ${t.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('prevents NaN/Infinity/negative propagation on edge-case inputs and handles calibration buffers', () => {
+    resetSimulationStateLocal();
+
+    // Empty vessel with volumeMl = 0
+    const empty = makeTestVessel({ contents: {}, volumeMl: 0 });
+    const stepEmpty = stepSimulationLocal([empty], 0.05, 298.15).vessels[0]!;
+    expect(Number.isFinite(stepEmpty.volumeMl)).toBe(true);
+    expect(stepEmpty.volumeMl).toBe(0);
+    expect(Number.isFinite(stepEmpty.pH)).toBe(true);
+    expect(Number.isFinite(stepEmpty.temperatureK)).toBe(true);
+    const emptyMetrics = computeVesselMetrics(empty);
+    expect(emptyMetrics.absorbanceAu).toBe(0);
+    expect(emptyMetrics.gasEvolvedMl).toBe(0);
+    expect(Number.isFinite(emptyMetrics.conductivityMsCm)).toBe(true);
+
+    // NaN / negative / Infinity moles & dt guards
+    let safe = addReagentToVesselLocal(empty, 'hcl', Number.NaN);
+    expect(safe.contents['hcl']).toBeUndefined();
+    safe = addReagentToVesselLocal(safe, 'hcl', -5);
+    expect(safe.contents['hcl']).toBeUndefined();
+    safe = addReagentToVesselLocal(safe, 'hcl', Number.POSITIVE_INFINITY);
+    expect(safe.contents['hcl']).toBeUndefined();
+
+    const corrupt = makeTestVessel({
+      contents: { h2o: 5.5, hcl: Number.NaN, naoh: -1 },
+      temperatureK: Number.NaN,
+      pressurePa: Number.NaN,
+      stirRpm: Number.NaN,
+      heatPower: Number.NaN,
+    });
+    const stepped = stepSimulationLocal([corrupt], Number.NaN, Number.NaN).vessels[0]!;
+    expect(Number.isFinite(stepped.temperatureK)).toBe(true);
+    expect(Number.isFinite(stepped.pressurePa)).toBe(true);
+    expect(Number.isFinite(stepped.pH)).toBe(true);
+    expect(stepped.contents['hcl']).toBeUndefined();
+    expect(stepped.contents['naoh']).toBeUndefined();
+
+    // Calibration buffers
+    expect(solveExactPH({ h2o: 5.55, ph4_buffer: 0.05 }, 100)).toBeCloseTo(4.0, 0);
+    expect(solveExactPH({ h2o: 5.55, ph7_buffer: 0.05 }, 100)).toBeCloseTo(7.0, 0);
+    expect(solveExactPH({ h2o: 5.55, ph10_buffer: 0.05 }, 100)).toBeCloseTo(10.0, 0);
+  });
 });

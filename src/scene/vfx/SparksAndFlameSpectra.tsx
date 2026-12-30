@@ -2,10 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
-import {
-  createGlowSpriteTexture,
-  transientSceneState,
-} from './sceneBridge';
+import { transientSceneState } from './sceneBridge';
 
 const MAX_SPARKS = 140;
 
@@ -20,35 +17,57 @@ interface SparkParticle {
 }
 
 const ELEMENT_EMISSION_COLORS: Record<string, string> = {
-  na: '#fbbf24', // sodium golden yellow
-  k: '#c084fc',  // potassium lilac
-  cu: '#10b981', // copper emerald
-  sr: '#ef4444', // strontium crimson
-  ba: '#a3e635', // barium apple green
-  mg: '#ffffff', // magnesium blinding HDR white
+  na: '#fbbf24',
+  k: '#c084fc',
+  cu: '#10b981',
+  sr: '#ef4444',
+  ba: '#a3e635',
+  mg: '#f8fafc',
   li: '#f43f5e',
 };
+
+function createStreakTexture(w = 32, h = 96): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.18, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h * 0.42, w * 0.28, h * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export function SparksAndFlameSpectra() {
   const { camera } = useThree();
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const cursorRef = useRef(0);
   const autoAccumRef = useRef(0);
+  const lastClearNonceRef = useRef(0);
 
-  const glowTex = useMemo(() => createGlowSpriteTexture(64), []);
+  const streakTex = useMemo(() => createStreakTexture(32, 96), []);
   const planeGeo = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const sparkMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: glowTex,
+        map: streakTex,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.9,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        toneMapped: false,
         side: THREE.DoubleSide,
       }),
-    [glowTex]
+    [streakTex]
   );
 
   const sparks = useMemo<SparkParticle[]>(
@@ -59,7 +78,7 @@ export function SparksAndFlameSpectra() {
         vel: new THREE.Vector3(),
         age: 0,
         life: 0.8,
-        size: 0.02,
+        size: 0.015,
         color: new THREE.Color('#fbbf24'),
       })),
     []
@@ -67,14 +86,21 @@ export function SparksAndFlameSpectra() {
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const tmpColor = useMemo(() => new THREE.Color(), []);
+  const hotCore = useMemo(() => new THREE.Color('#fff7ed'), []);
+  const coolEmber = useMemo(() => new THREE.Color('#c2410c'), []);
+  const screenVel = useMemo(() => new THREE.Vector3(), []);
+  const camRight = useMemo(() => new THREE.Vector3(), []);
+  const camUp = useMemo(() => new THREE.Vector3(), []);
+  const rollQ = useMemo(() => new THREE.Quaternion(), []);
+  const zAxis = useMemo(() => new THREE.Vector3(0, 0, 1), []);
 
   useEffect(
     () => () => {
       planeGeo.dispose();
       sparkMat.dispose();
-      glowTex.dispose();
+      streakTex.dispose();
     },
-    [planeGeo, sparkMat, glowTex]
+    [planeGeo, sparkMat, streakTex]
   );
 
   const spawnBurst = (
@@ -96,8 +122,8 @@ export function SparksAndFlameSpectra() {
         Math.sin(theta) * spd * 0.55
       );
       sp.age = 0;
-      sp.life = 0.45 + Math.random() * 0.55;
-      sp.size = (0.014 + Math.random() * 0.018) * (colorHex === '#ffffff' ? 1.45 : 1.0);
+      sp.life = 0.45 + Math.random() * 0.52;
+      sp.size = (0.011 + Math.random() * 0.014) * (colorHex === '#f8fafc' ? 1.35 : 1.0);
       sp.color.set(colorHex);
     }
   };
@@ -106,18 +132,29 @@ export function SparksAndFlameSpectra() {
     const inst = meshRef.current;
     if (!inst) return;
     const dt = Math.min(delta, 0.05);
+    const store = useLabStore.getState();
 
-    // Drain any queued bursts (from burner ignition, alkali metals, over-pressure shatter)
+    const clearNonce = (store as unknown as { clearVfxNonce?: number }).clearVfxNonce ?? 0;
+    if (clearNonce !== lastClearNonceRef.current) {
+      lastClearNonceRef.current = clearNonce;
+      for (let i = 0; i < MAX_SPARKS; i++) {
+        sparks[i]!.alive = false;
+      }
+      transientSceneState.sparkBurstQueue.length = 0;
+      inst.count = 0;
+      inst.instanceMatrix.needsUpdate = true;
+      return;
+    }
+
     while (transientSceneState.sparkBurstQueue.length > 0) {
       const b = transientSceneState.sparkBurstQueue.shift()!;
       spawnBurst(b.position, b.colorHex, b.kind === 'pop' ? 28 : 16, b.intensity);
     }
 
-    // Periodic alkali-metal / combustion sparks for vessels containing Na, K, or Mg with high heat
     autoAccumRef.current += dt;
     if (autoAccumRef.current > 0.14) {
       autoAccumRef.current = 0;
-      const vessels = useLabStore.getState().vessels;
+      const vessels = store.vessels;
       for (let i = 0; i < vessels.length; i++) {
         const v = vessels[i]!;
         if (v.shattered) continue;
@@ -128,13 +165,16 @@ export function SparksAndFlameSpectra() {
               [v.position[0], v.position[1] + 0.13, v.position[2]],
               colorHex,
               el === 'mg' ? 8 : 4,
-              el === 'mg' ? 1.35 : 0.85
+              el === 'mg' ? 1.3 : 0.85
             );
             break;
           }
         }
       }
     }
+
+    camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
     let visible = 0;
     for (let i = 0; i < MAX_SPARKS; i++) {
@@ -146,7 +186,6 @@ export function SparksAndFlameSpectra() {
         continue;
       }
 
-      // Gravity + drag
       sp.vel.y -= 2.4 * dt;
       sp.pos.addScaledVector(sp.vel, dt);
       if (sp.pos.y < BENCH_TOP_Y + 0.008) {
@@ -156,15 +195,32 @@ export function SparksAndFlameSpectra() {
         sp.vel.z *= 0.7;
       }
 
-      const fade = 1 - sp.age / sp.life;
+      const lifeFrac = sp.age / sp.life;
+      const fade = 1 - lifeFrac;
+
+      // Velocity-aligned streaked orientation in screen space
+      screenVel.copy(sp.vel);
+      const vx = screenVel.dot(camRight);
+      const vy = screenVel.dot(camUp);
+      const angle = Math.atan2(vy, vx) - Math.PI * 0.5;
+      const speedMag = Math.hypot(vx, vy);
+      const stretch = THREE.MathUtils.clamp(1.2 + speedMag * 2.8, 1.2, 4.2);
+
       dummy.position.copy(sp.pos);
       dummy.quaternion.copy(camera.quaternion);
-      dummy.scale.setScalar(sp.size * (0.4 + fade * 0.9));
+      rollQ.setFromAxisAngle(zAxis, angle);
+      dummy.quaternion.multiply(rollQ);
+      dummy.scale.set(sp.size * (0.45 + fade * 0.65), sp.size * stretch * (0.45 + fade * 0.65), 1);
       dummy.updateMatrix();
       inst.setMatrixAt(visible, dummy.matrix);
 
-      // Natural spark brightness (no blown-out neon blobs)
-      tmpColor.copy(sp.color).multiplyScalar(1.35 * fade);
+      // Realistic thermal cooling shift: white-hot core -> element emission color -> deep orange ember
+      if (lifeFrac < 0.22) {
+        tmpColor.copy(hotCore).lerp(sp.color, lifeFrac / 0.22);
+      } else {
+        tmpColor.copy(sp.color).lerp(coolEmber, (lifeFrac - 0.22) / 0.78 * 0.65);
+      }
+      tmpColor.multiplyScalar(1.35 * fade);
       inst.setColorAt(visible, tmpColor);
       visible++;
     }

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BENCH_TOP_Y } from '@/store/labStore';
+import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
 import {
   getEffectiveBurner,
   getExtendedStore,
+  GRAB_DEADZONE_PX,
+  safeFocusCameraOnPoint,
   transientSceneState,
   triggerTransientBurst,
 } from '../vfx/sceneBridge';
@@ -29,7 +31,9 @@ export function BunsenBurner3D() {
   const outerFlameRef = useRef<THREE.Mesh>(null);
   const innerFlameRef = useRef<THREE.Mesh>(null);
   const flameLightRef = useRef<THREE.PointLight>(null);
+  const tripodRef = useRef<THREE.Group>(null);
   const draggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
   const movedRef = useRef(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragOffsetRef = useRef(new THREE.Vector3());
@@ -67,44 +71,59 @@ export function BunsenBurner3D() {
   useEffect(() => () => flameGeo.dispose(), [flameGeo]);
   useEffect(() => () => innerGeo.dispose(), [innerGeo]);
 
-  // Global drag listeners so users can slide the burner under any stand-mounted flask/tube
+  // Global drag listeners with 6px deadzone, pointercancel & blur
   useEffect(() => {
     const dom = gl.domElement;
+    const finish = (commit: boolean) => {
+      const wasDragging = draggingRef.current;
+      pointerDownRef.current = false;
+      draggingRef.current = false;
+      if (!wasDragging) return;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+      if (commit && movedRef.current) {
+        const p = localPosRef.current;
+        getExtendedStore().setBurner?.({ position: [p.x, BENCH_TOP_Y, p.z] });
+      }
+    };
     const onMove = (ev: PointerEvent) => {
-      if (!draggingRef.current) return;
-      if (Math.hypot(ev.clientX - dragStartRef.current.x, ev.clientY - dragStartRef.current.y) > 4) {
+      if (!pointerDownRef.current) return;
+      if (
+        !movedRef.current &&
+        Math.hypot(ev.clientX - dragStartRef.current.x, ev.clientY - dragStartRef.current.y) <
+          GRAB_DEADZONE_PX
+      ) {
+        return;
+      }
+      if (!draggingRef.current) {
         movedRef.current = true;
+        draggingRef.current = true;
+        transientSceneState.orbitLockedByDrag = true;
+        dom.style.cursor = 'grabbing';
       }
       const rect = dom.getBoundingClientRect();
       const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
       if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
-        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.28, 1.24);
+        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.24, 1.2);
         const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
         localPosRef.current.set(x, BENCH_TOP_Y, z);
-        if (groupRef.current) groupRef.current.position.set(x, BENCH_TOP_Y, z);
+        if (groupRef.current) groupRef.current.position.set(x, BENCH_TOP_Y + 0.02, z);
       }
     };
-    const onUp = () => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      transientSceneState.orbitLockedByDrag = false;
-      dom.style.cursor = 'auto';
-      if (movedRef.current) {
-        const p = localPosRef.current;
-        getExtendedStore().setBurner?.({ position: [p.x, BENCH_TOP_Y, p.z] });
-      }
-    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      if (draggingRef.current) {
-        draggingRef.current = false;
-        transientSceneState.orbitLockedByDrag = false;
-      }
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+      finish(false);
     };
   }, [camera, gl, raycaster]);
 
@@ -118,6 +137,16 @@ export function BunsenBurner3D() {
     if (groupRef.current && !draggingRef.current) {
       groupRef.current.position.set(...burner.position);
       localPosRef.current.set(...burner.position);
+    }
+    if (tripodRef.current) {
+      const vessels = useLabStore.getState().vessels;
+      const hasVesselAbove = vessels.some(
+        (v) =>
+          !v.shattered &&
+          Math.hypot(v.position[0] - burner.position[0], v.position[2] - burner.position[2]) < 0.145 &&
+          v.position[1] > BENCH_TOP_Y + 0.09
+      );
+      tripodRef.current.visible = hasVesselAbove;
     }
     if (collarRef.current) {
       collarRef.current.rotation.y = collar * Math.PI * 0.65;
@@ -168,11 +197,9 @@ export function BunsenBurner3D() {
     DRAG_PLANE.constant = -BENCH_TOP_Y;
     const hit = new THREE.Vector3();
     if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
-      draggingRef.current = true;
-      transientSceneState.orbitLockedByDrag = true;
+      pointerDownRef.current = true;
       const cur = groupRef.current?.position ?? localPosRef.current;
       dragOffsetRef.current.set(cur.x - hit.x, 0, cur.z - hit.z);
-      gl.domElement.style.cursor = 'grabbing';
     }
   };
 
@@ -199,7 +226,16 @@ export function BunsenBurner3D() {
   };
 
   return (
-    <group ref={groupRef} position={[-0.98, 0.78, 0.18]} onPointerDown={handleBasePointerDown}>
+    <group
+      ref={groupRef}
+      position={[-0.98, 0.78, 0.18]}
+      onPointerDown={handleBasePointerDown}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const p = groupRef.current?.position ?? localPosRef.current;
+        safeFocusCameraOnPoint([p.x, p.y + 0.1, p.z], 'Bunsen Burner', 0.46);
+      }}
+    >
       <mesh position={[0, 0.01, 0]} castShadow receiveShadow onClick={handleToggle}>
         <cylinderGeometry args={[0.044, 0.052, 0.02, 24]} />
         <meshStandardMaterial color="#1e293b" roughness={0.55} metalness={0.72} />
@@ -245,6 +281,38 @@ export function BunsenBurner3D() {
         />
       </mesh>
       <pointLight ref={flameLightRef} position={[0, 0.19, 0]} intensity={0} distance={1.4} decay={2} color="#60a5fa" />
+
+      {/* Steel Tripod & Wire Gauze Support shown automatically whenever a vessel sits above the flame */}
+      <group ref={tripodRef} visible={false}>
+        <mesh position={[0, 0.151, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.068, 0.0042, 8, 24]} />
+          <meshStandardMaterial color="#475569" roughness={0.5} metalness={0.68} />
+        </mesh>
+        {/* Ceramic-center wire gauze pad */}
+        <mesh position={[0, 0.153, 0]}>
+          <boxGeometry args={[0.132, 0.003, 0.132]} />
+          <meshStandardMaterial color="#64748b" roughness={0.72} metalness={0.45} />
+        </mesh>
+        <mesh position={[0, 0.1548, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.045, 20]} />
+          <meshStandardMaterial color="#d6d3cb" roughness={0.92} />
+        </mesh>
+        {/* Three splayed tripod legs reaching benchtop */}
+        {[0, 1, 2].map((i) => {
+          const a = (i / 3) * Math.PI * 2 + 0.35;
+          return (
+            <mesh
+              key={i}
+              position={[Math.cos(a) * 0.072, 0.076, Math.sin(a) * 0.072]}
+              rotation={[Math.sin(a) * 0.1, 0, -Math.cos(a) * 0.1]}
+              castShadow
+            >
+              <cylinderGeometry args={[0.0042, 0.0048, 0.156, 8]} />
+              <meshStandardMaterial color="#334155" roughness={0.52} metalness={0.65} />
+            </mesh>
+          );
+        })}
+      </group>
     </group>
   );
 }

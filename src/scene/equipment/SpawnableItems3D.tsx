@@ -8,7 +8,14 @@ import {
   useLabStore,
   type SpawnedBenchItem,
 } from '@/store/labStore';
-import { transientSceneState } from '../vfx/sceneBridge';
+import {
+  getBenchItemRadius,
+  GRAB_DEADZONE_PX,
+  GRAB_LIFT_Y,
+  resolveLiveDragPosition,
+  safeFocusCameraOnPoint,
+  transientSceneState,
+} from '../vfx/sceneBridge';
 
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 
@@ -92,10 +99,13 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
   const phStripTipRef = useRef<THREE.Mesh>(null);
   const syringePlungerRef = useRef<THREE.Group>(null);
   const draggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const movedRef = useRef(false);
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
+  const dragTargetRef = useRef(new THREE.Vector3());
+  const livePosRef = useRef(new THREE.Vector3(...item.position));
   const pulseRef = useRef(0);
   const lastDrawRef = useRef(0);
 
@@ -169,50 +179,74 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
     };
   }, [mats, uvDisplay, waterBathDisplay, bottleLabel]);
 
-  // Global drag listeners
+  // Global drag listeners with 6px deadzone, collision separation, pointercancel & blur
   useEffect(() => {
     const dom = gl.domElement;
+    const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
+      const wasDragging = draggingRef.current;
+      pointerDownRef.current = false;
+      draggingRef.current = false;
+      if (!wasDown && !wasDragging) return;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+      if (!commit) return;
+      if (movedRef.current) {
+        const p = dragTargetRef.current;
+        const surfaceY = p.x > 0.42 && p.z < 0.22 ? FUME_HOOD_FLOOR_Y : BENCH_TOP_Y;
+        useLabStore.getState().moveBenchItem(item.id, [p.x, surfaceY, p.z]);
+      } else {
+        pulseRef.current = 1.0;
+        useLabStore.getState().interactBenchItem(item.id);
+      }
+    };
     const onMove = (ev: PointerEvent) => {
-      if (!draggingRef.current) return;
-      if (Math.hypot(ev.clientX - dragStartRef.current.x, ev.clientY - dragStartRef.current.y) > 4) {
+      if (!pointerDownRef.current) return;
+      if (
+        !movedRef.current &&
+        Math.hypot(ev.clientX - dragStartRef.current.x, ev.clientY - dragStartRef.current.y) <
+          GRAB_DEADZONE_PX
+      ) {
+        return;
+      }
+      if (!draggingRef.current) {
         movedRef.current = true;
+        draggingRef.current = true;
+        transientSceneState.orbitLockedByDrag = true;
+        dom.style.cursor = 'grabbing';
       }
       const rect = dom.getBoundingClientRect();
       const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
       if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
-        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.28, 1.24);
-        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
-        const inHood = x > 0.42 && z < 0.22;
-        const y = inHood ? FUME_HOOD_FLOOR_Y : BENCH_TOP_Y;
-        if (rootRef.current) rootRef.current.position.set(x, y, z);
+        const rawX = hitPointRef.current.x + dragOffsetRef.current.x;
+        const rawZ = hitPointRef.current.z + dragOffsetRef.current.z;
+        const res = resolveLiveDragPosition(
+          item.id,
+          rawX,
+          rawZ,
+          getBenchItemRadius(item.itemModel),
+          useLabStore.getState().showGrid,
+          false
+        );
+        dragTargetRef.current.set(res.position[0], res.position[1] + GRAB_LIFT_Y, res.position[2]);
       }
     };
-    const onUp = () => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      transientSceneState.orbitLockedByDrag = false;
-      dom.style.cursor = 'auto';
-      if (movedRef.current && rootRef.current) {
-        const p = rootRef.current.position;
-        useLabStore.getState().moveBenchItem(item.id, [p.x, p.y, p.z]);
-      } else {
-        pulseRef.current = 1.0;
-        useLabStore.getState().interactBenchItem(item.id);
-      }
-    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      if (draggingRef.current) {
-        draggingRef.current = false;
-        transientSceneState.orbitLockedByDrag = false;
-      }
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+      finish(false);
     };
-  }, [camera, gl, item.id, raycaster]);
+  }, [camera, gl, item.id, item.itemModel, raycaster]);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -220,9 +254,15 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
     const liveStore = useLabStore.getState();
     const liveItem = liveStore.benchItems.find((b) => b.id === item.id) ?? item;
 
-    if (!draggingRef.current && rootRef.current) {
-      rootRef.current.position.set(liveItem.position[0], liveItem.position[1], liveItem.position[2]);
-      rootRef.current.rotation.set(liveItem.rotation[0], liveItem.rotation[1], liveItem.rotation[2]);
+    if (rootRef.current) {
+      if (draggingRef.current) {
+        livePosRef.current.lerp(dragTargetRef.current, Math.min(1, dt * 18));
+        rootRef.current.position.copy(livePosRef.current);
+      } else {
+        livePosRef.current.set(liveItem.position[0], liveItem.position[1], liveItem.position[2]);
+        rootRef.current.position.copy(livePosRef.current);
+        rootRef.current.rotation.set(liveItem.rotation[0], liveItem.rotation[1], liveItem.rotation[2]);
+      }
     }
 
     // Subtle tactile click feedback pulse
@@ -335,10 +375,10 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
     DRAG_PLANE.constant = -item.position[1];
     const hit = new THREE.Vector3();
     if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
-      draggingRef.current = true;
-      transientSceneState.orbitLockedByDrag = true;
+      pointerDownRef.current = true;
       dragOffsetRef.current.set(item.position[0] - hit.x, 0, item.position[2] - hit.z);
-      gl.domElement.style.cursor = 'grabbing';
+      dragTargetRef.current.set(...item.position);
+      livePosRef.current.set(...item.position);
     }
   };
 
@@ -981,6 +1021,11 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       position={item.position}
       rotation={item.rotation}
       onPointerDown={handlePointerDown}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const p = rootRef.current?.position ?? livePosRef.current;
+        safeFocusCameraOnPoint([p.x, p.y + 0.08, p.z], item.name, 0.46);
+      }}
       onContextMenu={(e) => {
         e.stopPropagation();
         e.nativeEvent.preventDefault();

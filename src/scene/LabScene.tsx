@@ -20,6 +20,7 @@ import { useReplayStore } from '@/store/replayStore';
 import { LabEnvironment } from './LabEnvironment';
 import { BorosilicateVessel } from './glassware/BorosilicateVessel';
 import { BunsenBurner3D } from './equipment/BunsenBurner3D';
+import { LabLighter3D } from './equipment/LabLighter3D';
 import { MagneticHotplate3D } from './equipment/MagneticHotplate3D';
 import { BuretteStand3D } from './equipment/BuretteStand3D';
 import { SmokeGenerator3D } from './equipment/SmokeGenerator3D';
@@ -35,13 +36,15 @@ import { CrystalGrowth3D } from './vfx/CrystalGrowth3D';
 import { FoamEruption3D } from './vfx/FoamEruption3D';
 import { SparksAndFlameSpectra } from './vfx/SparksAndFlameSpectra';
 import { HeatShimmerAndPop } from './vfx/HeatShimmerAndPop';
-import { transientSceneState } from './vfx/sceneBridge';
+import { safeFocusCameraOnPoint, transientSceneState } from './vfx/sceneBridge';
 import {
   ElectroBioSandbox3D,
   type ElectroBioFocusModule,
+  type ElectroBioLiveMetrics,
   type ElectroBioSandboxState,
 } from './electro-sandbox/ElectroBioSandbox3D';
-import type { ElectrodeId } from '@/engine/electrochem/electrochemSolver';
+import type { ElectrodeId, SaltBridgeId } from '@/engine/electrochem/electrochemSolver';
+import { createDefaultGelConfig } from '@/engine/biochem/biochemSolver';
 
 // Enable fast BVH raycasting across Three.js geometries once
 let bvhInitialized = false;
@@ -67,16 +70,33 @@ function CameraRig({ mobileMode }: { mobileMode: boolean }) {
   const { camera } = useThree();
   const preset = useLabStore((s) => s.cameraPreset);
   const nonce = useLabStore((s) => s.cameraTransitionNonce);
+  const focusTarget = useLabStore(
+    (s) =>
+      (
+        s as unknown as {
+          cameraFocusTarget?: {
+            position: [number, number, number];
+            target: [number, number, number];
+            label: string;
+          } | null;
+        }
+      ).cameraFocusTarget ?? null
+  );
   const targetPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.position));
   const targetLook = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
   const transitioning = useRef(false);
 
   useEffect(() => {
-    const cfg = CAMERA_PRESETS[preset];
-    targetPos.current.set(...cfg.position);
-    targetLook.current.set(...cfg.target);
+    if (focusTarget) {
+      targetPos.current.set(...focusTarget.position);
+      targetLook.current.set(...focusTarget.target);
+    } else {
+      const cfg = CAMERA_PRESETS[preset];
+      targetPos.current.set(...cfg.position);
+      targetLook.current.set(...cfg.target);
+    }
     transitioning.current = true;
-  }, [preset, nonce]);
+  }, [preset, nonce, focusTarget]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
@@ -258,6 +278,7 @@ function EquipmentGroup() {
       {showHotplate && <MagneticHotplate3D />}
       {showBurette && <BuretteStand3D />}
       {showBurner && <BunsenBurner3D />}
+      <LabLighter3D />
       {showSmokeGen && <SmokeGenerator3D />}
       {showLaser && <LaserPointer3D />}
       {showBalance && <AnalyticalBalance3D />}
@@ -283,15 +304,43 @@ function VfxGroup() {
 }
 
 const VALID_ELECTRODES = new Set<ElectrodeId>(['Zn', 'Cu', 'Ag', 'Fe', 'Mg', 'Pt', 'C']);
+const VALID_BRIDGES = new Set<SaltBridgeId>(['KCl', 'KNO3', 'NaCl', 'NH4NO3', 'agar_kcl', 'none']);
+
+interface ExtendedSandboxFields {
+  seriesCellCount?: number;
+  saltBridge?: SaltBridgeId;
+  powerMode?: 'galvanic' | 'dc_supply';
+  potentiometerOhm?: number;
+  ledForwardVoltageV?: number;
+  temperatureK?: number;
+  platedMassMg?: number;
+  corrodedMassMg?: number;
+}
 
 function ElectroBioMount() {
   const lightingMode = useLabStore((s) => s.lightingMode);
   const sandbox = useLabStore((s) => s.sandbox);
+  const lastMetricsPushRef = useRef(0);
   const activeTab = sandbox.activeTab;
 
   const isVisible = activeTab !== 'none';
   const focusModule: ElectroBioFocusModule =
     activeTab === 'biolab' ? 'gel' : 'all';
+
+  const ext = sandbox as unknown as ExtendedSandboxFields;
+  const seriesCellCount = ext.seriesCellCount ?? 2;
+  const saltBridge: SaltBridgeId =
+    ext.saltBridge && VALID_BRIDGES.has(ext.saltBridge) ? ext.saltBridge : 'KCl';
+  const powerMode =
+    ext.powerMode ?? (sandbox.cellMode === 'galvanic' ? 'galvanic' : 'dc_supply');
+  const potentiometerOhm = ext.potentiometerOhm ?? 0;
+  const ledForwardVoltageV = ext.ledForwardVoltageV ?? 1.85;
+  const temperatureK = ext.temperatureK ?? 298.15;
+
+  const gelConfig = useMemo(() => {
+    const base = createDefaultGelConfig();
+    return { ...base, voltageV: sandbox.gelVoltageV };
+  }, [sandbox.gelVoltageV]);
 
   const stateOverrides: Partial<ElectroBioSandboxState> = useMemo(() => {
     const left = VALID_ELECTRODES.has(sandbox.anodeMetal)
@@ -306,11 +355,18 @@ function ElectroBioMount() {
       rightElectrode: right,
       leftConcentrationM: sandbox.electrolyteConcM,
       rightConcentrationM: sandbox.electrolyteConcM,
-      powerMode: sandbox.cellMode === 'galvanic' ? 'galvanic' : 'dc_supply',
+      seriesCellCount,
+      saltBridge,
+      temperatureK,
+      powerMode,
       dcSupplyVoltageV: sandbox.supplyVoltageV,
       seriesResistorOhm: sandbox.resistorOhm,
+      potentiometerOhm,
       switchClosed: sandbox.switchClosed,
+      ledForwardVoltageV,
       ledColorHex: sandbox.ledColorHex,
+      burnedOutLedIds: sandbox.ledBurnedOut ? ['led_1'] : [],
+      gelConfig,
       gelRunning: sandbox.gelRunning,
     };
   }, [
@@ -322,29 +378,60 @@ function ElectroBioMount() {
     sandbox.resistorOhm,
     sandbox.switchClosed,
     sandbox.ledColorHex,
+    sandbox.ledBurnedOut,
     sandbox.gelRunning,
+    seriesCellCount,
+    saltBridge,
+    temperatureK,
+    powerMode,
+    potentiometerOhm,
+    ledForwardVoltageV,
+    gelConfig,
   ]);
 
   if (!isVisible) return null;
 
+  const handleMetrics = (metrics: ElectroBioLiveMetrics) => {
+    const now = performance.now();
+    if (now - lastMetricsPushRef.current < 260) return;
+    lastMetricsPushRef.current = now;
+    const patch = {
+      cellVoltageV: Number(metrics.cellVoltageV.toFixed(3)),
+      cellCurrentMa: Number(metrics.cellCurrentMa.toFixed(2)),
+      ledBrightness: Number(metrics.ledBrightness.toFixed(2)),
+      ledBurnedOut: metrics.ledBurnedOut,
+      platedMassMg: Number((metrics.cathodePlatedMassG * 1000).toFixed(2)),
+      corrodedMassMg: Number((metrics.anodeCorrodedMassG * 1000).toFixed(2)),
+    };
+    useLabStore.getState().updateSandbox(patch as Partial<typeof sandbox>);
+  };
+
   return (
-    <ElectroBioSandbox3D
-      position={[-0.22, BENCH_TOP_Y + 0.002, 0.24]}
-      scale={0.95}
-      visible={isVisible}
-      lightingMode={lightingMode}
-      focusModule={focusModule}
-      stateOverrides={stateOverrides}
-      onToggleSwitch={(closed) => {
-        useLabStore.getState().updateSandbox({ switchClosed: closed });
+    <group
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        safeFocusCameraOnPoint([-0.22, BENCH_TOP_Y + 0.12, 0.24], 'Electro / Bio Rig', 0.85);
       }}
-      onPotentiometerChange={(ohm) => {
-        useLabStore.getState().updateSandbox({ resistorOhm: ohm });
-      }}
-      onLedBurnout={() => {
-        useLabStore.getState().updateSandbox({ ledBurnedOut: true });
-      }}
-    />
+    >
+      <ElectroBioSandbox3D
+        position={[-0.22, BENCH_TOP_Y + 0.002, 0.24]}
+        scale={0.95}
+        visible={isVisible}
+        lightingMode={lightingMode}
+        focusModule={focusModule}
+        stateOverrides={stateOverrides}
+        onToggleSwitch={(closed) => {
+          useLabStore.getState().updateSandbox({ switchClosed: closed });
+        }}
+        onPotentiometerChange={(ohm) => {
+          useLabStore.getState().updateSandbox({ potentiometerOhm: ohm } as Partial<typeof sandbox>);
+        }}
+        onLedBurnout={() => {
+          useLabStore.getState().updateSandbox({ ledBurnedOut: true });
+        }}
+        onMetricsUpdate={handleMetrics}
+      />
+    </group>
   );
 }
 

@@ -6,7 +6,12 @@ import {
   generateLabReportMarkdown,
   useCurriculumStore,
 } from '@/store/curriculumStore';
-import { getActiveVesselReactions, useLabStore } from '@/store/labStore';
+import {
+  getActiveVesselReactions,
+  getVesselThermalStatus,
+  resolveSafeBenchPos,
+  useLabStore,
+} from '@/store/labStore';
 import { useReplayStore } from '@/store/replayStore';
 import {
   findTitrationEquivalence,
@@ -86,6 +91,162 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     expect(cleared.burette.visible).toBe(false);
     expect(cleared.hotplate.enabled).toBe(false);
     expect(cleared.clearVfxNonce).toBeGreaterThan(beforeNonce);
+  });
+
+  it('enforces mutually exclusive left drawers, unified workspace switching, and safe vessel removal guards', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+
+    // Mutually exclusive left drawers
+    lab.setInventoryOpen(true);
+    expect(useLabStore.getState().inventoryOpen).toBe(true);
+    expect(useLabStore.getState().curriculumOpen).toBe(false);
+    expect(useLabStore.getState().activeLeftPanel).toBe('inventory');
+
+    lab.setCurriculumOpen(true);
+    expect(useLabStore.getState().curriculumOpen).toBe(true);
+    expect(useLabStore.getState().inventoryOpen).toBe(false);
+    expect(useLabStore.getState().activeLeftPanel).toBe('curriculum');
+
+    // Unified 5-tab workspace switcher
+    lab.selectWorkspace('electro');
+    expect(useLabStore.getState().activeWorkspace).toBe('electro');
+    expect(useLabStore.getState().showElectroSandbox).toBe(true);
+    expect(useLabStore.getState().activeLeftPanel).toBe('none');
+
+    lab.selectWorkspace('chem');
+    expect(useLabStore.getState().activeWorkspace).toBe('chem');
+    expect(useLabStore.getState().showElectroSandbox).toBe(false);
+
+    // Safe negative/NaN guards & deleting target vessel mid-pour clears solids and staged bottle
+    lab.stageReagentBottle('zn');
+    const vid = useLabStore.getState().vessels[0]!.id;
+    lab.dispenseFromStaged(0.02);
+    const volBefore = useLabStore.getState().vessels[0]!.volumeMl;
+    lab.addReagent(vid, 'hcl', -5);
+    lab.addReagent(vid, 'hcl', Number.NaN);
+    expect(useLabStore.getState().vessels[0]!.volumeMl).toBe(volBefore);
+
+    lab.removeVessel(vid);
+    expect(useLabStore.getState().vessels.length).toBe(0);
+    expect(useLabStore.getState().solidParticles.length).toBe(0);
+    expect(useLabStore.getState().stagedReagent).toBeNull();
+  });
+
+  it('prevents overlapping spawns / fume-hood wall clipping, blocks shattered vessels, and handles focusCameraOnPoint', () => {
+    // Collision solver separates overlapping circle & avoids fume-hood wall x in [0.365, 0.465] when z < 0.24
+    const separated = resolveSafeBenchPos(0.0, 0.1, 0.07, [{ x: 0.0, z: 0.1, r: 0.07 }], true);
+    expect(Math.hypot(separated[0] - 0.0, separated[2] - 0.1)).toBeGreaterThanOrEqual(0.14);
+
+    const clearOfWall = resolveSafeBenchPos(0.415, 0.05, 0.07, [], true);
+    expect(clearOfWall[0] <= 0.365 || clearOfWall[0] >= 0.465).toBe(true);
+
+    // Focus camera sets target and setCameraPreset clears it
+    const lab = useLabStore.getState();
+    lab.focusCameraOnPoint([-0.2, 0.88, 0.14], '250 mL Beaker', 0.5);
+    expect(useLabStore.getState().cameraFocusTarget?.label).toBe('250 mL Beaker');
+    lab.setCameraPreset('overview');
+    expect(useLabStore.getState().cameraFocusTarget).toBeNull();
+
+    // Shattered vessel blocks addReagent & mountVesselOnStand
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', 'Test Beaker', 100);
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) =>
+        v.id === vid ? { ...v, volumeMl: 95, shattered: true } : v
+      ),
+    }));
+    lab.addReagent(vid, 'hcl', 0.5);
+    expect(useLabStore.getState().vessels.find((v) => v.id === vid)?.volumeMl).toBe(95);
+    lab.mountVesselOnStand(vid);
+    expect(useLabStore.getState().standMountedVesselId).toBeNull();
+  });
+
+  it('uses real MNA + Nernst solver so 2x Zn/Cu lights LED while 1x Zn/Cu stays off', () => {
+    const lab = useLabStore.getState();
+    lab.updateSandbox({
+      anodeMetal: 'Zn',
+      cathodeMetal: 'Cu',
+      seriesCellCount: 2,
+      saltBridge: 'KCl',
+      powerMode: 'galvanic',
+      ledForwardVoltageV: 1.85,
+      resistorOhm: 68,
+      potentiometerOhm: 0,
+      switchClosed: true,
+      ledBurnedOut: false,
+    });
+    const twoCell = useLabStore.getState().sandbox;
+    expect(twoCell.cellVoltageV).toBeGreaterThan(2.0);
+    expect(twoCell.ledBrightness).toBeGreaterThan(0.1);
+    expect(twoCell.ledBurnedOut).toBe(false);
+
+    lab.updateSandbox({ seriesCellCount: 1 });
+    const oneCell = useLabStore.getState().sandbox;
+    expect(oneCell.cellVoltageV).toBeLessThan(1.3);
+    expect(oneCell.ledBrightness).toBe(0);
+  });
+
+  it('keeps stoichiometric H2O pour volume/moles exact, stops at capacityMl, spawns no blue plume, and manages multiple moveable bottles', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '400 mL Beaker', 400);
+    lab.stageReagentBottle('h2o', 'pour');
+
+    // Pour 3 pulses of 4.0 mL pure water
+    lab.dispenseFromStaged();
+    lab.dispenseFromStaged();
+    lab.dispenseFromStaged();
+
+    const vessel = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    const staged = useLabStore.getState().stagedReagent!;
+    expect(staged.totalAddedMl).toBeCloseTo(12.0, 2);
+    expect(vessel.volumeMl).toBeCloseTo(12.0, 2);
+    // 12 mL H2O @ ~1.0 g/mL / 18.015 g/mol ≈ 0.666 mol
+    expect(staged.totalAddedMol).toBeGreaterThan(0.65);
+    expect(staged.totalAddedMol).toBeLessThan(0.68);
+    // No copper-blue #1c7ca6 smudge in pure water
+    expect(vessel.plumes.some((p) => p.colorHex === '#1c7ca6')).toBe(false);
+
+    // Stopping cleanly at capacityMl without inflating counters
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) =>
+        v.id === vid ? { ...v, volumeMl: 398.5 } : v
+      ),
+    }));
+    const mlBefore = useLabStore.getState().stagedReagent!.totalAddedMl;
+    lab.dispenseFromStaged();
+    const vesselFull = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(vesselFull.volumeMl).toBe(400);
+    expect(useLabStore.getState().stagedReagent!.totalAddedMl).toBeCloseTo(mlBefore + 1.5, 2);
+
+    // Next pour is cleanly rejected without incrementing counters
+    lab.dispenseFromStaged();
+    expect(useLabStore.getState().stagedReagent!.totalAddedMl).toBeCloseTo(mlBefore + 1.5, 2);
+
+    // Multi-bottle staging & movement
+    lab.stageReagentBottle('ethanol', 'pour');
+    lab.stageReagentBottle('hcl', 'pour');
+    const bottles = useLabStore.getState().stagedReagents;
+    expect(bottles.length).toBe(3);
+
+    // All 3 bottles occupy distinct non-overlapping positions
+    for (let i = 0; i < bottles.length; i++) {
+      for (let j = i + 1; j < bottles.length; j++) {
+        const a = bottles[i]!;
+        const b = bottles[j]!;
+        expect(Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2])).toBeGreaterThan(0.09);
+      }
+    }
+
+    // Move ethanol bottle cleanly & dismiss only ethanol bottle
+    const etoh = bottles[1]!;
+    lab.moveStagedBottle(etoh.id, [-0.95, 0.78, 0.28]);
+    const moved = useLabStore.getState().stagedReagents.find((b) => b.id === etoh.id)!;
+    expect(moved.position[0]).toBeLessThan(-0.7);
+    lab.dismissStagedBottle(etoh.id);
+    expect(useLabStore.getState().stagedReagents.length).toBe(2);
+    expect(useLabStore.getState().stagedReagents.some((b) => b.id === etoh.id)).toBe(false);
   });
 
   it('contains all 13 guided practicals across AP (5), IB SL/HL (4), and A-Level (4)', () => {
@@ -242,5 +403,64 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     const after = useTelemetryStore.getState();
     expect(after.plots.some((p) => p.source === 'user')).toBe(true);
     expect(after.plots.some((p) => p.source === 'curriculum')).toBe(true);
+  });
+
+  it('simulates continuous thermal physics (Hotplate, Burner, Lighter, Newton cooling, boiling plateau) with no instant temp jump', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    lab.addReagent(vid, 'h2o', 5.55, undefined, 100); // 100 mL water @ 22 °C (295.15 K)
+
+    // Adjusting hotplate dial alone must NOT instantaneously jump vessel temperature
+    lab.setHotplate({ targetTempK: 533.15, enabled: true });
+    expect(useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK).toBeCloseTo(295.15, 2);
+
+    // Placing vessel on hotplate heats smoothly over advancePlumes ticks
+    lab.placeVesselOnHotplate(vid);
+    const startTemp = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
+    for (let i = 0; i < 60; i++) {
+      useLabStore.getState().advancePlumes(0.05); // 3.0 simulated seconds
+    }
+    const heatedOnPlate = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
+    expect(heatedOnPlate).toBeGreaterThan(startTemp + 4.0);
+    expect(heatedOnPlate).toBeLessThan(373.2);
+
+    // Moving vessel off heat cools smoothly toward ambient 295.15 K via Newton's Law of Cooling
+    lab.moveVesselOffHeat(vid);
+    const tempBeforeCool = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
+    const coolStatus = getVesselThermalStatus(
+      useLabStore.getState().vessels.find((v) => v.id === vid)!,
+      useLabStore.getState()
+    );
+    expect(coolStatus.source).toBe('ambient');
+    expect(coolStatus.rateCPerSec).toBeLessThan(0);
+    for (let i = 0; i < 120; i++) {
+      useLabStore.getState().advancePlumes(0.05); // 6.0 simulated seconds
+    }
+    const cooledTemp = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
+    expect(cooledTemp).toBeLessThan(tempBeforeCool);
+    expect(cooledTemp).toBeGreaterThan(295.1);
+
+    // Bunsen burner blue flame heats open water to its 373.15 K (100 °C) boiling plateau and emits steam
+    lab.setBurner({ gasFlow: 1.0, airCollarOpen: 1.0 });
+    lab.placeVesselOverBurner(vid);
+    for (let i = 0; i < 1200; i++) {
+      useLabStore.getState().advancePlumes(0.05); // 60 simulated seconds
+    }
+    const boilingVessel = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(boilingVessel.temperatureK).toBeCloseTo(373.15, 1);
+    expect(boilingVessel.smokeEmissions.some((e) => e.gasId === 'h2o_steam')).toBe(true);
+
+    // Portable hand lighter raises temperature on a cool vessel
+    lab.moveVesselOffHeat(vid);
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === vid ? { ...v, temperatureK: 295.15 } : v)),
+    }));
+    lab.setLighter({ enabled: true, targetVesselId: vid, flamePower: 0.9 });
+    for (let i = 0; i < 80; i++) {
+      useLabStore.getState().advancePlumes(0.05); // 4.0 simulated seconds
+    }
+    const lighterTemp = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
+    expect(lighterTemp).toBeGreaterThan(296.5);
   });
 });

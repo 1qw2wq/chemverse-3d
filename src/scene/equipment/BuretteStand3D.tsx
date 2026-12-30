@@ -6,6 +6,8 @@ import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
 import {
   getEffectiveBurette,
   getExtendedStore,
+  GRAB_DEADZONE_PX,
+  safeFocusCameraOnPoint,
   transientSceneState,
 } from '../vfx/sceneBridge';
 
@@ -43,6 +45,8 @@ export function BuretteStand3D() {
   const localOpenRef = useRef<boolean | null>(null);
   const lastEmitRef = useRef(0);
   const draggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const dragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
   const unmountedPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.08, BENCH_TOP_Y, 0.34));
@@ -78,30 +82,17 @@ export function BuretteStand3D() {
     );
   });
 
-  // Global drag listeners to grab/move the Long Burette Tube ON or OFF the Retort Stand
+  // Global drag listeners with 6px deadzone, pointercancel & blur
   useEffect(() => {
     const dom = gl.domElement;
-    const onMove = (ev: PointerEvent) => {
-      if (!draggingRef.current) return;
-      const rect = dom.getBoundingClientRect();
-      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
-        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.28, 1.24);
-        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
-        unmountedPosRef.current.set(x, BENCH_TOP_Y, z);
-        if (tubeGroupRef.current) {
-          tubeGroupRef.current.position.set(x, BENCH_TOP_Y + 0.015, z);
-        }
-      }
-    };
-    const onUp = () => {
-      if (!draggingRef.current) return;
+    const finish = (commit: boolean) => {
+      const wasDragging = draggingRef.current;
+      pointerDownRef.current = false;
       draggingRef.current = false;
+      if (!wasDragging) return;
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
-
+      if (!commit) return;
       const p = unmountedPosRef.current;
       const distToStand = Math.hypot(p.x - STAND_POS[0], p.z - STAND_POS[2]);
       const ext = useLabStore.getState() as unknown as ExtendedBuretteSlice;
@@ -111,15 +102,44 @@ export function BuretteStand3D() {
         ext.setBuretteMounted?.(false, [p.x, BENCH_TOP_Y, p.z]);
       }
     };
+    const onMove = (ev: PointerEvent) => {
+      if (!pointerDownRef.current) return;
+      if (!draggingRef.current) {
+        if (
+          Math.hypot(ev.clientX - dragStartPxRef.current.x, ev.clientY - dragStartPxRef.current.y) <
+          GRAB_DEADZONE_PX
+        ) {
+          return;
+        }
+        draggingRef.current = true;
+        transientSceneState.orbitLockedByDrag = true;
+        dom.style.cursor = 'grabbing';
+      }
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.24, 1.2);
+        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
+        unmountedPosRef.current.set(x, BENCH_TOP_Y, z);
+        if (tubeGroupRef.current) {
+          tubeGroupRef.current.position.set(x, BENCH_TOP_Y + 0.032, z);
+        }
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      if (draggingRef.current) {
-        draggingRef.current = false;
-        transientSceneState.orbitLockedByDrag = false;
-      }
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+      finish(false);
     };
   }, [camera, gl, raycaster]);
 
@@ -214,19 +234,24 @@ export function BuretteStand3D() {
     const hit = new THREE.Vector3();
     DRAG_PLANE.constant = -BENCH_TOP_Y;
     if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
-      draggingRef.current = true;
-      transientSceneState.orbitLockedByDrag = true;
+      pointerDownRef.current = true;
+      dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
       const curX = tubeGroupRef.current?.position.x ?? STAND_POS[0];
       const curZ = tubeGroupRef.current?.position.z ?? STAND_POS[2];
       dragOffsetRef.current.set(curX - hit.x, 0, curZ - hit.z);
-      gl.domElement.style.cursor = 'grabbing';
     }
   };
 
   return (
     <group>
       {/* Heavy Retort Stand (fixed at [-0.36, BENCH_TOP_Y, 0.14]) */}
-      <group position={STAND_POS}>
+      <group
+        position={STAND_POS}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          safeFocusCameraOnPoint([STAND_POS[0], STAND_POS[1] + 0.34, STAND_POS[2]], 'Retort Stand', 0.72);
+        }}
+      >
         <mesh position={[0, 0.008, -0.175]} castShadow receiveShadow>
           <boxGeometry args={[0.16, 0.016, 0.11]} />
           <meshStandardMaterial color="#1e293b" roughness={0.62} metalness={0.55} />
@@ -256,6 +281,11 @@ export function BuretteStand3D() {
           ref={tubeGroupRef}
           position={STAND_POS}
           onPointerDown={handleTubePointerDown}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            const p = tubeGroupRef.current?.position ?? unmountedPosRef.current;
+            safeFocusCameraOnPoint([p.x, p.y + (buretteMounted ? 0.36 : 0.04), p.z], '50 mL Burette', 0.56);
+          }}
           onPointerOver={(e) => {
             e.stopPropagation();
             setHovered(true);

@@ -79,7 +79,7 @@ export const ANTOINE_TABLE: Record<string, AntoineCoeffs> = {
  */
 export function antoineVaporPressurePa(reagentId: string, tempK: number): number {
   const coeff = ANTOINE_TABLE[reagentId];
-  if (!coeff) {
+  if (!coeff || !Number.isFinite(tempK)) {
     return 0;
   }
   const tempC = tempK - WATER_FREEZING_K;
@@ -98,11 +98,15 @@ export function antoineVaporPressurePa(reagentId: string, tempK: number): number
  * Positive rises buoyantly; negative sinks and cascades over vessel rims.
  */
 export function computeGasBuoyancyFactor(molarMassGPerMol: number, tempK: number): number {
+  if (!Number.isFinite(molarMassGPerMol) || !Number.isFinite(tempK) || molarMassGPerMol < 0) {
+    return 0;
+  }
   const safeT = Math.max(50, tempK);
   return (AIR_MOLAR_MASS_G_PER_MOL - (molarMassGPerMol * STANDARD_TEMP_K) / safeT) / AIR_MOLAR_MASS_G_PER_MOL;
 }
 
-/** Clamp helper */
+/** Clamp helper (safe against NaN/Infinity). */
 export function clamp(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
   return val < min ? min : val > max ? max : val;
 }

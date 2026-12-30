@@ -49,6 +49,36 @@ function createTileTexture(dark: boolean): THREE.CanvasTexture {
   return tex;
 }
 
+function createEpoxyGrainRoughnessTexture(size = 256): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const img = ctx.createImageData(size, size);
+    let seed = 88421;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < img.data.length; i += 4) {
+      // Subtle matte epoxy roughness micro-grain (~0.52..0.68)
+      const val = Math.round(134 + rand() * 38);
+      img.data[i] = val;
+      img.data[i + 1] = val;
+      img.data[i + 2] = val;
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 3.5);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: LabEnvironmentProps) {
   const shadowSize = mobileMode ? 512 : 1024;
   const isDay = lightingMode === 'daylight';
@@ -58,7 +88,9 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
   const fogHex = isDay ? '#cfdeee' : isUv ? '#090418' : '#0a1224';
 
   const tileTex = useMemo(() => createTileTexture(!isDay), [isDay]);
+  const epoxyRoughTex = useMemo(() => createEpoxyGrainRoughnessTexture(256), []);
   useEffect(() => () => tileTex.dispose(), [tileTex]);
+  useEffect(() => () => epoxyRoughTex.dispose(), [epoxyRoughTex]);
 
   const benchColor = isDay ? '#26303d' : isUv ? '#121221' : '#18212f';
   const accentLedColor = isUv ? '#6d28d9' : isDay ? '#e2e8f0' : '#cbd5e1';
@@ -160,7 +192,8 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
           <boxGeometry args={[2.85, 0.048, 1.18]} />
           <meshStandardMaterial
             color={benchColor}
-            roughness={0.58}
+            roughness={0.95}
+            roughnessMap={epoxyRoughTex}
             metalness={0.04}
           />
         </mesh>

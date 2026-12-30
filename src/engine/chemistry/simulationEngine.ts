@@ -63,11 +63,23 @@ export function resetSimulationStateLocal(): void {
 }
 
 function cloneVessel(v: VesselState): VesselState {
+  const cleanContents: Record<string, number> = {};
+  for (const [k, mol] of Object.entries(v.contents)) {
+    if (Number.isFinite(mol) && mol > 0) {
+      cleanContents[k] = mol;
+    }
+  }
   return {
     ...v,
+    capacityMl: Number.isFinite(v.capacityMl) && v.capacityMl > 0 ? v.capacityMl : 250,
+    volumeMl: Number.isFinite(v.volumeMl) && v.volumeMl >= 0 ? v.volumeMl : 0,
+    temperatureK: Number.isFinite(v.temperatureK) ? clamp(v.temperatureK, 63.15, 923.15) : STANDARD_TEMP_K,
+    pressurePa: Number.isFinite(v.pressurePa) && v.pressurePa > 0 ? v.pressurePa : STANDARD_PRESSURE_PA,
+    stirRpm: Number.isFinite(v.stirRpm) ? clamp(v.stirRpm, 0, 2000) : 0,
+    heatPower: Number.isFinite(v.heatPower) ? clamp(v.heatPower, 0, 1.5) : 0,
     position: [v.position[0], v.position[1], v.position[2]],
     rotation: [v.rotation[0], v.rotation[1], v.rotation[2]],
-    contents: { ...v.contents },
+    contents: cleanContents,
     layers: v.layers ? v.layers.map((l) => ({ ...l })) : undefined,
     plumes: v.plumes.map((p) => ({
       ...p,
@@ -126,8 +138,8 @@ export function addReagentToVesselLocal(
   originLocal?: [number, number, number]
 ): VesselState {
   const vessel = cloneVessel(inputVessel);
-  const safeMoles = Math.max(0, moles);
-  if (safeMoles <= 0) return vessel;
+  if (!Number.isFinite(moles) || moles <= 0) return vessel;
+  const safeMoles = moles;
 
   vessel.contents[reagentId] = (vessel.contents[reagentId] ?? 0) + safeMoles;
 
@@ -221,7 +233,10 @@ export function stepSimulationLocal(
   dtRaw: number,
   ambientTempK = STANDARD_TEMP_K
 ): StepSimulationResult {
-  const dt = clamp(dtRaw, 0, 0.25);
+  const dt = Number.isFinite(dtRaw) ? clamp(dtRaw, 0, 0.25) : 0;
+  const safeAmbientTempK = Number.isFinite(ambientTempK)
+    ? clamp(ambientTempK, 200, 400)
+    : STANDARD_TEMP_K;
   simClockSec += dt;
 
   const rules = getReactionRules();
@@ -478,7 +493,7 @@ export function stepSimulationLocal(
       heatCapacityJPerK,
       reactionHeatInJ,
       v.heatPower,
-      ambientTempK,
+      safeAmbientTempK,
       waterMoles,
       dt,
       v.sealed,
@@ -492,16 +507,16 @@ export function stepSimulationLocal(
       events.push({ vesselId: v.id, tag: 'boiling', severity: 'info' });
     }
 
-    const dTempPerSec = Math.abs(v.temperatureK - prevTempK) / Math.max(1e-4, dt);
-    if (dTempPerSec > 2.0) {
-      events.push({ vesselId: v.id, tag: 'temp_spike', severity: 'warning' });
+    if (dt > 0) {
+      const dTempPerSec = Math.abs(v.temperatureK - prevTempK) / dt;
+      if (dTempPerSec > 2.0) {
+        events.push({ vesselId: v.id, tag: 'temp_spike', severity: 'warning' });
+      }
     }
 
     // Update volume, exact pH, and optical visuals
     const nextVol = computeContentsVolumeMl(v.contents);
-    if (nextVol > 0) {
-      v.volumeMl = Number(Math.min(v.capacityMl * 1.15, nextVol).toFixed(2));
-    }
+    v.volumeMl = Number(Math.max(0, Math.min(v.capacityMl * 1.15, nextVol)).toFixed(2));
     v.pH = Number(solveExactPH(v.contents, v.volumeMl, v.temperatureK).toFixed(2));
     const visuals = computeLiquidVisuals(v.contents, v.pH);
     v.baseColorHex = visuals.baseColorHex;

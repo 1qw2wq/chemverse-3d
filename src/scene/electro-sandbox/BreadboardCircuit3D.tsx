@@ -25,6 +25,29 @@ export interface BreadboardCircuit3DProps {
 }
 
 const SMOKE_COUNT = 18;
+const WIRE_ELECTRON_COUNT = 24;
+
+function createGlowHaloTexture(colorHex: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const cx = 64;
+    const cy = 64;
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 62);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.18, colorHex);
+    grad.addColorStop(0.45, colorHex + 'aa');
+    grad.addColorStop(0.75, colorHex + '33');
+    grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function createBreadboardTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -143,63 +166,90 @@ export function BreadboardCircuit3D({
     [multimeterVoltageV, multimeterCurrentMa, ledBurnedOut]
   );
 
+  const haloTex = useMemo(() => createGlowHaloTexture(ledColorHex), [ledColorHex]);
+
   // Curved jumper wires connecting DC supply, breadboard, multimeter, and galvanic rail
-  const wireGeos = useMemo(() => {
-    const mkTube = (pts: [number, number, number][], r = 0.0022) =>
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))),
-        28,
-        r,
-        8,
-        false
-      );
+  const { wireGeos, wireCurves } = useMemo(() => {
+    const mkWire = (pts: [number, number, number][], r = 0.0022) => {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+      const geo = new THREE.TubeGeometry(curve, 28, r, 8, false);
+      return { curve, geo };
+    };
+    const psuPos = mkWire([
+      [-0.105, 0.036, -0.055],
+      [-0.125, 0.048, -0.015],
+      [-0.105, 0.022, 0.038],
+    ]);
+    const psuNeg = mkWire([
+      [-0.068, 0.036, -0.055],
+      [-0.075, 0.044, -0.018],
+      [-0.095, 0.022, 0.098],
+    ]);
+    const dmmPos = mkWire([
+      [0.062, 0.034, -0.052],
+      [0.078, 0.052, -0.005],
+      [0.065, 0.024, 0.062],
+    ]);
+    const dmmNeg = mkWire([
+      [0.105, 0.034, -0.052],
+      [0.122, 0.046, 0.012],
+      [0.098, 0.024, 0.098],
+    ]);
+    const galvFeedPos = mkWire([
+      [-0.195, 0.045, 0.02],
+      [-0.165, 0.06, 0.03],
+      [-0.118, 0.024, 0.042],
+    ]);
+    const galvFeedNeg = mkWire([
+      [-0.195, 0.032, 0.088],
+      [-0.16, 0.042, 0.098],
+      [-0.118, 0.024, 0.098],
+    ]);
+    const ledLoop = mkWire([
+      [-0.022, 0.026, 0.066],
+      [0.012, 0.034, 0.066],
+      [0.048, 0.026, 0.066],
+    ], 0.0018);
+
     return {
-      psuPos: mkTube([
-        [-0.105, 0.036, -0.055],
-        [-0.125, 0.048, -0.015],
-        [-0.105, 0.022, 0.038],
-      ]),
-      psuNeg: mkTube([
-        [-0.068, 0.036, -0.055],
-        [-0.075, 0.044, -0.018],
-        [-0.095, 0.022, 0.098],
-      ]),
-      dmmPos: mkTube([
-        [0.062, 0.034, -0.052],
-        [0.078, 0.052, -0.005],
-        [0.065, 0.024, 0.062],
-      ]),
-      dmmNeg: mkTube([
-        [0.105, 0.034, -0.052],
-        [0.122, 0.046, 0.012],
-        [0.098, 0.024, 0.098],
-      ]),
-      galvFeedPos: mkTube([
-        [-0.195, 0.045, 0.02],
-        [-0.165, 0.06, 0.03],
-        [-0.118, 0.024, 0.042],
-      ]),
-      galvFeedNeg: mkTube([
-        [-0.195, 0.032, 0.088],
-        [-0.16, 0.042, 0.098],
-        [-0.118, 0.024, 0.098],
-      ]),
-      ledLoop: mkTube([
-        [-0.022, 0.026, 0.066],
-        [0.012, 0.034, 0.066],
-        [0.048, 0.026, 0.066],
-      ], 0.0018),
+      wireGeos: {
+        psuPos: psuPos.geo,
+        psuNeg: psuNeg.geo,
+        dmmPos: dmmPos.geo,
+        dmmNeg: dmmNeg.geo,
+        galvFeedPos: galvFeedPos.geo,
+        galvFeedNeg: galvFeedNeg.geo,
+        ledLoop: ledLoop.geo,
+      },
+      wireCurves: {
+        psuPos: psuPos.curve,
+        psuNeg: psuNeg.curve,
+        dmmPos: dmmPos.curve,
+        dmmNeg: dmmNeg.curve,
+        galvFeedPos: galvFeedPos.curve,
+        galvFeedNeg: galvFeedNeg.curve,
+        ledLoop: ledLoop.curve,
+      },
     };
   }, []);
 
   useEffect(() => () => boardTex.dispose(), [boardTex]);
   useEffect(() => () => psuTex.dispose(), [psuTex]);
   useEffect(() => () => dmmTex.dispose(), [dmmTex]);
+  useEffect(() => () => haloTex.dispose(), [haloTex]);
   useEffect(() => {
     return () => {
       Object.values(wireGeos).forEach((g) => g.dispose());
     };
   }, [wireGeos]);
+
+  // Mutable refs for zero-re-render useFrame animation
+  const currentMaRef = useRef(multimeterCurrentMa);
+  currentMaRef.current = multimeterCurrentMa;
+  const electronMeshRef = useRef<THREE.InstancedMesh>(null);
+  const electronPhaseRef = useRef(0);
+  const haloSpriteRef = useRef<THREE.Sprite>(null);
+  const glowPulseRef = useRef(0);
 
   // Burnout smoke puff particle animation
   const smokeRef = useRef<THREE.InstancedMesh>(null);
@@ -216,9 +266,59 @@ export function BreadboardCircuit3D({
     []
   );
 
+  // Perceptual LED glow curve so 3.5–12 mA reads unmistakably in Daylight Lab & UV Darkroom
+  const ledLit = !ledBurnedOut && ledBrightness > 0.02;
+  const visualGlow = ledLit ? Math.min(1, Math.pow(ledBrightness, 0.5)) : 0;
+
   useFrame((_, delta) => {
-    if (!smokeRef.current) return;
     const dt = Math.min(delta, 0.05);
+
+    // 1. Subtle living glow halo pulse when LED is lit
+    if (haloSpriteRef.current && ledLit) {
+      glowPulseRef.current += dt * 4.5;
+      const baseScale = visualGlow * (isUv ? 0.145 : 0.105);
+      const pulse = 1 + Math.sin(glowPulseRef.current) * 0.055;
+      haloSpriteRef.current.scale.set(baseScale * pulse, baseScale * pulse, 1);
+    }
+
+    // 2. Animated electron beads along active breadboard jumper wires proportional to MNA current
+    if (electronMeshRef.current) {
+      const iMa = Math.abs(currentMaRef.current);
+      const active = !ledBurnedOut && switchClosed && iMa > 0.05;
+      if (active) {
+        const flowSpeed = Math.min(1.6, Math.max(0.16, iMa * 0.045));
+        electronPhaseRef.current = (electronPhaseRef.current + dt * flowSpeed) % 1;
+      }
+
+      const activeCurves =
+        powerMode === 'galvanic'
+          ? [wireCurves.galvFeedPos, wireCurves.ledLoop, wireCurves.dmmPos, wireCurves.galvFeedNeg]
+          : [wireCurves.psuPos, wireCurves.ledLoop, wireCurves.dmmPos, wireCurves.psuNeg];
+
+      const perWire = Math.floor(WIRE_ELECTRON_COUNT / activeCurves.length);
+      for (let i = 0; i < WIRE_ELECTRON_COUNT; i++) {
+        if (!active) {
+          dummy.scale.setScalar(0.0001);
+          dummy.updateMatrix();
+          electronMeshRef.current.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        const curveIdx = Math.min(activeCurves.length - 1, Math.floor(i / perWire));
+        const localIdx = i % perWire;
+        const rawT = (localIdx / perWire + electronPhaseRef.current) % 1;
+        // Return leg flows backward toward source to complete the closed loop
+        const t = curveIdx === activeCurves.length - 1 ? 1 - rawT : rawT;
+        const pt = activeCurves[curveIdx]!.getPointAt(t);
+        dummy.position.copy(pt);
+        dummy.scale.setScalar(0.0038);
+        dummy.updateMatrix();
+        electronMeshRef.current.setMatrixAt(i, dummy.matrix);
+      }
+      electronMeshRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    // 3. Burnout smoke puff particles
+    if (!smokeRef.current) return;
     if (!ledBurnedOut) {
       smokeAgeRef.current = 0;
       for (let i = 0; i < SMOKE_COUNT; i++) {
@@ -257,7 +357,9 @@ export function BreadboardCircuit3D({
   const effectiveLedColor = ledBurnedOut ? '#27272a' : ledColorHex;
   const ledEmissiveIntensity = ledBurnedOut
     ? 0
-    : ledBrightness * (isUv ? 4.2 : 3.2);
+    : ledLit
+      ? visualGlow * (isUv ? 4.8 : 3.4)
+      : 0;
 
   return (
     <group position={position} name="breadboard-circuit-station">
@@ -428,11 +530,31 @@ export function BreadboardCircuit3D({
           <meshStandardMaterial
             color={effectiveLedColor}
             emissive={effectiveLedColor}
-            emissiveIntensity={ledEmissiveIntensity * 0.45}
+            emissiveIntensity={ledEmissiveIntensity * 0.55}
             transparent={!ledBurnedOut}
-            opacity={ledBurnedOut ? 0.96 : 0.72}
+            opacity={ledBurnedOut ? 0.96 : 0.78}
           />
         </mesh>
+        {/* Bright Inner Diode Die Core (clearly visible inside translucent dome even in Daylight Lab) */}
+        {ledLit && (
+          <group position={[0, 0.025, 0]}>
+            <mesh>
+              <sphereGeometry args={[0.0052, 16, 12]} />
+              <meshBasicMaterial color="#ffffff" toneMapped={false} />
+            </mesh>
+            <mesh>
+              <sphereGeometry args={[0.0074, 16, 12]} />
+              <meshStandardMaterial
+                color={ledColorHex}
+                emissive={ledColorHex}
+                emissiveIntensity={visualGlow * (isUv ? 6.0 : 4.2)}
+                transparent
+                opacity={0.92}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
+        )}
         {/* LED Capsule Body + Dome */}
         <mesh position={[0, 0.025, 0]}>
           <cylinderGeometry args={[0.0102, 0.0102, 0.016, 20]} />
@@ -441,9 +563,10 @@ export function BreadboardCircuit3D({
             emissive={effectiveLedColor}
             emissiveIntensity={ledEmissiveIntensity}
             transparent={!ledBurnedOut}
-            opacity={ledBurnedOut ? 0.95 : 0.85}
+            opacity={ledBurnedOut ? 0.95 : ledLit ? 0.58 : 0.78}
             roughness={ledBurnedOut ? 0.85 : 0.12}
             toneMapped={false}
+            depthWrite={ledBurnedOut}
           />
         </mesh>
         <mesh position={[0, 0.033, 0]}>
@@ -453,22 +576,52 @@ export function BreadboardCircuit3D({
             emissive={effectiveLedColor}
             emissiveIntensity={ledEmissiveIntensity}
             transparent={!ledBurnedOut}
-            opacity={ledBurnedOut ? 0.95 : 0.88}
+            opacity={ledBurnedOut ? 0.95 : ledLit ? 0.62 : 0.82}
             roughness={ledBurnedOut ? 0.85 : 0.12}
             toneMapped={false}
+            depthWrite={ledBurnedOut}
           />
         </mesh>
-        {/* Local dynamic glow light illuminating breadboard when LED is ON */}
-        {!ledBurnedOut && ledBrightness > 0.05 && (
+        {/* Soft Additive Radial Glow Halo Billboard Sprite (shines unmistakably without Bloom!) */}
+        {ledLit && (
+          <sprite
+            ref={haloSpriteRef}
+            position={[0, 0.03, 0]}
+            scale={[visualGlow * (isUv ? 0.145 : 0.105), visualGlow * (isUv ? 0.145 : 0.105), 1]}
+          >
+            <spriteMaterial
+              map={haloTex}
+              color="#ffffff"
+              transparent
+              opacity={visualGlow * (isUv ? 0.95 : 0.82)}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </sprite>
+        )}
+        {/* Stronger local dynamic glow light illuminating white breadboard beneath LED */}
+        {ledLit && (
           <pointLight
-            position={[0, 0.038, 0]}
+            position={[0, 0.042, 0]}
             color={ledColorHex}
-            intensity={ledBrightness * (isUv ? 0.95 : 0.55)}
-            distance={0.42}
+            intensity={visualGlow * (isUv ? 2.4 : 1.35)}
+            distance={0.55}
             decay={2}
           />
         )}
       </group>
+
+      {/* Instanced Animated Electron Flow Beads on Breadboard Jumper Wires */}
+      <instancedMesh ref={electronMeshRef} args={[undefined, undefined, WIRE_ELECTRON_COUNT]}>
+        <sphereGeometry args={[1, 10, 10]} />
+        <meshStandardMaterial
+          color="#fde047"
+          emissive="#22d3ee"
+          emissiveIntensity={isUv ? 3.2 : 2.1}
+          toneMapped={false}
+        />
+      </instancedMesh>
 
       {/* Instanced LED Burnout Smoke Puff */}
       <instancedMesh ref={smokeRef} args={[undefined, undefined, SMOKE_COUNT]}>

@@ -54,7 +54,7 @@ function polyproticDissociationFraction(hPlus: number, kas: number[]): number {
     weightedNum += j * term;
   }
 
-  return denom > 0 ? weightedNum / denom : 0;
+  return Number.isFinite(denom) && denom > 0 ? weightedNum / denom : 0;
 }
 
 /**
@@ -81,17 +81,38 @@ export function solveExactPH(
   const weakBases: WeakBaseSpecies[] = [];
 
   // Track simple conjugate pair support (e.g., acetic_acid + na_acetate)
-  const acetateMoles = contents['na_acetate'] ?? 0;
-  const nh4Moles = contents['nh4cl'] ?? 0;
+  const rawAcetate = contents['na_acetate'] ?? 0;
+  const rawNh4 = contents['nh4cl'] ?? 0;
+  const acetateMoles = Number.isFinite(rawAcetate) && rawAcetate > 0 ? rawAcetate : 0;
+  const nh4Moles = Number.isFinite(rawNh4) && rawNh4 > 0 ? rawNh4 : 0;
 
   for (const [id, moles] of Object.entries(contents)) {
-    if (moles <= 1e-12) continue;
+    if (!Number.isFinite(moles) || moles <= 1e-12) continue;
     const reagent = getReagentById(id);
     if (!reagent || reagent.miscibilityGroup === 'nonpolar' || reagent.miscibilityGroup === 'solid') {
       continue;
     }
     // Skip pure water and indicators (trace concentration)
-    if (id === 'h2o' || reagent.category === 'indicator' || reagent.category === 'fluorophore') {
+    if (id === 'h2o' || id === 'd2o' || reagent.category === 'indicator' || reagent.category === 'fluorophore') {
+      continue;
+    }
+    // Handle calibration buffer solutions accurately
+    if (id === 'ph4_buffer') {
+      const conc = moles / volumeL;
+      weakAcids.push({ conc, kas: [Math.pow(10, -4.0)] });
+      weakBases.push({ conc, kbs: [Math.pow(10, -10.0)] });
+      continue;
+    }
+    if (id === 'ph7_buffer') {
+      const conc = moles / volumeL;
+      weakAcids.push({ conc, kas: [Math.pow(10, -7.0)] });
+      weakBases.push({ conc, kbs: [Math.pow(10, -7.0)] });
+      continue;
+    }
+    if (id === 'ph10_buffer') {
+      const conc = moles / volumeL;
+      weakAcids.push({ conc, kas: [Math.pow(10, -10.0)] });
+      weakBases.push({ conc, kbs: [Math.pow(10, -4.0)] });
       continue;
     }
     // Skip sodium acetate here since handled via conjugate base pair below

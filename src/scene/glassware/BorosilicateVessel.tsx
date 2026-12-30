@@ -18,10 +18,16 @@ import {
 } from './LiquidDiffusionMaterial';
 import {
   commitVesselPosition,
-  computeSnappedPosition,
+  getEffectiveBurner,
+  getEffectiveHotplate,
   getEffectivePour,
   getExtendedStore,
+  getVesselOuterRadius,
   getVesselSnapshotOrLive,
+  GRAB_DEADZONE_PX,
+  GRAB_LIFT_Y,
+  resolveLiveDragPosition,
+  safeFocusCameraOnPoint,
   transientSceneState,
 } from '../vfx/sceneBridge';
 
@@ -68,6 +74,14 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     s.vessels.find((v) => v.id === vesselId)
   );
   const isSelected = useLabStore((s) => s.selectedVesselId === vesselId);
+  const isDispenseTargetActive = useLabStore((s) => {
+    const staged = (
+      s as unknown as {
+        stagedReagent?: { targetVesselId?: string | null; isDispensing?: boolean } | null;
+      }
+    ).stagedReagent;
+    return Boolean(staged && staged.isDispensing && (staged.targetVesselId ?? s.selectedVesselId) === vesselId);
+  });
   const selectVessel = useLabStore((s) => s.selectVessel);
   const { camera, raycaster, gl } = useThree();
 
@@ -80,8 +94,15 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const pourStreamRef = useRef<THREE.Mesh>(null);
   const snapGhostRef = useRef<THREE.Mesh>(null);
   const draggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const dragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
+  const dragTargetPosRef = useRef(new THREE.Vector3());
+  const dragPrevPosRef = useRef(new THREE.Vector3());
+  const dragVelTiltRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 });
+  const pourTargetIdRef = useRef<string | null>(null);
+  const dragCollidedRef = useRef(false);
   const currentTiltRef = useRef(0);
   const currentPosRef = useRef(new THREE.Vector3());
   const scratchColor = useMemo(() => new THREE.Color(), []);
@@ -175,46 +196,57 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     [liquidMat, glassOuterMat, glassInnerMat]
   );
 
-  // Global pointer listeners during active vessel drag
+  // Global pointer listeners during active vessel drag (with 6px deadzone, collision, pour-drop, pointercancel & blur)
   useEffect(() => {
     const dom = gl.domElement;
 
-    const handleMove = (ev: PointerEvent) => {
-      if (!draggingRef.current) return;
-      const rect = dom.getBoundingClientRect();
-      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
-        const rawX = hitPointRef.current.x + dragOffsetRef.current.x;
-        const rawZ = hitPointRef.current.z + dragOffsetRef.current.z;
-        const snap = computeSnappedPosition(rawX, rawZ, useLabStore.getState().showGrid);
-        transientSceneState.activeSnapTarget = snap.snapTarget;
-        transientSceneState.dragWorldPos.set(...snap.position);
-        currentPosRef.current.set(...snap.position);
-        if (rootRef.current) {
-          rootRef.current.position.set(snap.position[0], snap.position[1], snap.position[2]);
-        }
-        if (snapGhostRef.current) {
-          snapGhostRef.current.visible = snap.snapTarget !== null;
-        }
-      }
-    };
-
-    const handleUp = () => {
-      if (!draggingRef.current) return;
+    const finishDrag = (commit: boolean) => {
+      const wasDragging = draggingRef.current;
+      pointerDownRef.current = false;
       draggingRef.current = false;
+      if (!wasDragging) return;
+
       transientSceneState.draggingVesselId = null;
       transientSceneState.orbitLockedByDrag = false;
-      const ext = getExtendedStore();
-      ext.setDraggingVessel?.(false);
+      transientSceneState.activeSnapTarget = null;
+      getExtendedStore().setDraggingVessel?.(false);
+      if (snapGhostRef.current) snapGhostRef.current.visible = false;
+      dom.style.cursor = 'auto';
+
+      const pourTargetId = pourTargetIdRef.current;
+      pourTargetIdRef.current = null;
+      dragCollidedRef.current = false;
+
+      if (!commit) return;
+
+      const store = useLabStore.getState();
+      const me = store.vessels.find((item) => item.id === vesselId);
+      if (pourTargetId && me && !me.shattered && me.volumeMl > 0.5) {
+        const extPour = getExtendedStore();
+        extPour.pourVessel?.(vesselId, pourTargetId, Math.min(35, me.volumeMl * 0.4));
+        return;
+      }
+
       const pos = transientSceneState.dragWorldPos;
       const extStand = getExtendedStore() as unknown as {
         standMountedVesselId?: string | null;
         mountVesselOnStand?: (id: string | null) => void;
+        setHotplate?: (patch: { vesselId?: string | null }) => void;
       };
+      const hp = getEffectiveHotplate();
+      const burner = getEffectiveBurner();
+      const distToHotplate = Math.hypot(pos.x - hp.position[0], pos.z - hp.position[2]);
+      const distToBurner = Math.hypot(pos.x - burner.position[0], pos.z - burner.position[2]);
       const distToStand = Math.hypot(pos.x - STAND_POS[0], pos.z - STAND_POS[2]);
-      if (STAND_MOUNTABLE_KINDS.has(kind) && distToStand <= 0.12) {
+
+      if (distToBurner <= 0.14) {
+        if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
+        commitVesselPosition(vesselId, [burner.position[0], BENCH_TOP_Y + 0.155, burner.position[2]], false);
+      } else if (distToHotplate <= 0.13) {
+        if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
+        extStand.setHotplate?.({ vesselId });
+        commitVesselPosition(vesselId, [hp.position[0], hp.position[1], hp.position[2]], false);
+      } else if (STAND_MOUNTABLE_KINDS.has(kind) && distToStand <= 0.12) {
         extStand.mountVesselOnStand?.(vesselId);
         commitVesselPosition(vesselId, [STAND_POS[0], BENCH_TOP_Y + 0.18, STAND_POS[2]], false);
       } else {
@@ -224,23 +256,83 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         const inHood = pos.x > 0.42 && pos.z < 0.22;
         commitVesselPosition(vesselId, [pos.x, inHood ? FUME_HOOD_FLOOR_Y : pos.y, pos.z], inHood);
       }
-      transientSceneState.activeSnapTarget = null;
-      if (snapGhostRef.current) snapGhostRef.current.visible = false;
-      dom.style.cursor = 'auto';
     };
+
+    const handleMove = (ev: PointerEvent) => {
+      if (!pointerDownRef.current) return;
+      if (!draggingRef.current) {
+        if (
+          Math.hypot(ev.clientX - dragStartPxRef.current.x, ev.clientY - dragStartPxRef.current.y) <
+          GRAB_DEADZONE_PX
+        ) {
+          return;
+        }
+        draggingRef.current = true;
+        transientSceneState.draggingVesselId = vesselId;
+        transientSceneState.orbitLockedByDrag = true;
+        getExtendedStore().setDraggingVessel?.(true);
+        dom.style.cursor = 'grabbing';
+      }
+
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const rawX = hitPointRef.current.x + dragOffsetRef.current.x;
+        const rawZ = hitPointRef.current.z + dragOffsetRef.current.z;
+        const itemR = getVesselOuterRadius(kind, capacityMl);
+        const res = resolveLiveDragPosition(
+          vesselId,
+          rawX,
+          rawZ,
+          itemR,
+          useLabStore.getState().showGrid,
+          true
+        );
+        transientSceneState.activeSnapTarget = res.snapTarget;
+        transientSceneState.dragWorldPos.set(...res.position);
+        dragTargetPosRef.current.set(res.position[0], res.position[1] + GRAB_LIFT_Y, res.position[2]);
+        pourTargetIdRef.current = res.pourTargetVesselId;
+        dragCollidedRef.current = res.collided;
+
+        if (snapGhostRef.current) {
+          snapGhostRef.current.visible = true;
+          const ringMat = snapGhostRef.current.material as THREE.MeshBasicMaterial;
+          const hp = getEffectiveHotplate();
+          const burner = getEffectiveBurner();
+          const nearHeat =
+            Math.hypot(res.position[0] - hp.position[0], res.position[2] - hp.position[2]) <= 0.13 ||
+            Math.hypot(res.position[0] - burner.position[0], res.position[2] - burner.position[2]) <= 0.14;
+          if (res.pourTargetVesselId) {
+            ringMat.color.set('#06b6d4'); // cyan = drop to pour!
+          } else if (nearHeat) {
+            ringMat.color.set('#f97316'); // warm orange = snap onto hotplate / burner tripod!
+          } else if (res.collided) {
+            ringMat.color.set('#f59e0b'); // amber = pushed by collision
+          } else {
+            ringMat.color.set('#10b981'); // emerald = clear / snapped
+          }
+          snapGhostRef.current.position.set(0, -GRAB_LIFT_Y + 0.004, 0);
+        }
+      }
+    };
+
+    const handleUp = () => finishDrag(true);
+    const handleCancel = () => finishDrag(false);
 
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleCancel);
+    window.addEventListener('blur', handleCancel);
     return () => {
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
-      if (draggingRef.current) {
-        draggingRef.current = false;
-        transientSceneState.draggingVesselId = null;
-        transientSceneState.orbitLockedByDrag = false;
-      }
+      window.removeEventListener('pointercancel', handleCancel);
+      window.removeEventListener('blur', handleCancel);
+      finishDrag(false);
     };
-  }, [camera, gl, raycaster, vesselId]);
+  }, [camera, capacityMl, gl, kind, raycaster, vesselId]);
 
   // Transient 60 Hz uniform & animation update loop — ZERO React re-renders!
   useFrame((state, delta) => {
@@ -248,15 +340,40 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     const v: VesselState | undefined = getVesselSnapshotOrLive(vesselId);
     if (!v || !rootRef.current) return;
 
-    // Sync transform smoothly when not dragging (supports stand clamping, replay scrubbing & store updates)
-    if (!draggingRef.current) {
+    // Spring-damped smooth drag following + velocity tilt (or sync live/replay transform)
+    const dt = Math.min(delta, 0.05);
+    if (draggingRef.current) {
+      dragPrevPosRef.current.copy(currentPosRef.current);
+      currentPosRef.current.lerp(dragTargetPosRef.current, Math.min(1, dt * 18));
+      const vx = (currentPosRef.current.x - dragPrevPosRef.current.x) / Math.max(dt, 0.008);
+      const vz = (currentPosRef.current.z - dragPrevPosRef.current.z) / Math.max(dt, 0.008);
+      dragVelTiltRef.current.z = THREE.MathUtils.lerp(
+        dragVelTiltRef.current.z,
+        THREE.MathUtils.clamp(-vx * 0.14, -0.18, 0.18),
+        Math.min(1, dt * 10)
+      );
+      dragVelTiltRef.current.x = THREE.MathUtils.lerp(
+        dragVelTiltRef.current.x,
+        THREE.MathUtils.clamp(vz * 0.14, -0.18, 0.18),
+        Math.min(1, dt * 10)
+      );
+      rootRef.current.position.copy(currentPosRef.current);
+      rootRef.current.rotation.set(dragVelTiltRef.current.x, 0, dragVelTiltRef.current.z);
+    } else {
+      dragVelTiltRef.current.x = THREE.MathUtils.lerp(dragVelTiltRef.current.x, 0, Math.min(1, dt * 12));
+      dragVelTiltRef.current.z = THREE.MathUtils.lerp(dragVelTiltRef.current.z, 0, Math.min(1, dt * 12));
       const extStand = store as unknown as { standMountedVesselId?: string | null };
       if (extStand.standMountedVesselId === vesselId) {
-        rootRef.current.position.set(STAND_POS[0], BENCH_TOP_Y + 0.18, STAND_POS[2]);
+        currentPosRef.current.set(STAND_POS[0], BENCH_TOP_Y + 0.18, STAND_POS[2]);
       } else {
-        rootRef.current.position.set(v.position[0], v.position[1], v.position[2]);
+        currentPosRef.current.set(v.position[0], v.position[1], v.position[2]);
       }
-      rootRef.current.rotation.set(v.rotation[0], v.rotation[1], v.rotation[2]);
+      rootRef.current.position.copy(currentPosRef.current);
+      rootRef.current.rotation.set(
+        v.rotation[0] + dragVelTiltRef.current.x,
+        v.rotation[1],
+        v.rotation[2] + dragVelTiltRef.current.z
+      );
     }
 
     // Tilt-to-pour animation
@@ -320,7 +437,9 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         const age = v.plumes[pi]!.ageSec;
         if (age < youngestPlume) youngestPlume = age;
       }
-      u.uSplash.value = youngestPlume < 1.2 ? THREE.MathUtils.clamp(1 - youngestPlume / 1.2, 0, 1) : 0;
+      const plumeSplash = youngestPlume < 1.2 ? THREE.MathUtils.clamp(1 - youngestPlume / 1.2, 0, 1) : 0;
+      const motionSplash = draggingRef.current ? 0.55 : currentTiltRef.current > 0.12 ? 0.45 : 0;
+      u.uSplash.value = Math.max(plumeSplash, motionSplash);
     }
 
     u.uLiquidMinY!.value = spec.liquidBaseY;
@@ -397,24 +516,32 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     e.stopPropagation();
     selectVessel(vesselMeta.id);
 
-    // Drag only on primary button with no modifier, or hold left-click and move
     if (e.button === 0 && !e.shiftKey) {
       const hit = new THREE.Vector3();
       DRAG_PLANE.constant = -vesselMeta.position[1];
       if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
-        draggingRef.current = true;
-        transientSceneState.draggingVesselId = vesselId;
-        transientSceneState.orbitLockedByDrag = true;
+        pointerDownRef.current = true;
+        dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
         dragOffsetRef.current.set(
           vesselMeta.position[0] - hit.x,
           0,
           vesselMeta.position[2] - hit.z
         );
+        dragTargetPosRef.current.set(...vesselMeta.position);
+        currentPosRef.current.set(...vesselMeta.position);
         transientSceneState.dragWorldPos.set(...vesselMeta.position);
-        getExtendedStore().setDraggingVessel?.(true);
-        gl.domElement.style.cursor = 'grabbing';
       }
     }
+  };
+
+  const handleDoubleClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    const pos = rootRef.current?.position ?? currentPosRef.current;
+    safeFocusCameraOnPoint(
+      [pos.x, pos.y + spec.height * vesselScale * 0.55, pos.z],
+      vesselMeta.label,
+      0.52
+    );
   };
 
   const labelHeight = spec.labelYTop - spec.labelYBottom;
@@ -443,6 +570,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       rotation={vesselMeta.rotation}
       scale={vesselScale}
       onPointerDown={handlePointerDown}
+      onDoubleClick={handleDoubleClick}
     >
       {/* Shattered Glass State */}
       {vesselMeta.shattered ? (
@@ -662,6 +790,19 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         </group>
       )}
 
+      {/* Crisp subtle contact grounding shadow ring directly under vessel (zero extra render pass) */}
+      {!vesselMeta.shattered && (
+        <mesh position={[0, 0.0012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[spec.outerRadius * 1.12, 24]} />
+          <meshBasicMaterial
+            color="#020617"
+            transparent
+            opacity={0.22}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
+
       {/* Holographic snap reticle while dragging onto an equipment pad */}
       <mesh
         ref={snapGhostRef}
@@ -691,8 +832,8 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         </mesh>
       )}
 
-      {/* Floating glass badge with inline 1-click Delete (✕) button when selected */}
-      {isSelected && (
+      {/* Floating glass badge with inline 1-click Delete (✕) button when selected (hidden while actively pouring into this vessel) */}
+      {isSelected && !isDispenseTargetActive && (
         <Html position={[0, spec.height + 0.055, 0]} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
           <div className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-400/40 bg-slate-950/85 px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-200 shadow-lg backdrop-blur-md">
             <span>

@@ -1,7 +1,11 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getEffectiveSmokeGenerator, getExtendedStore } from '../vfx/sceneBridge';
+import {
+  getEffectiveSmokeGenerator,
+  getExtendedStore,
+  safeFocusCameraOnPoint,
+} from '../vfx/sceneBridge';
 
 export function SmokeGenerator3D() {
   const groupRef = useRef<THREE.Group>(null);
@@ -48,7 +52,16 @@ export function SmokeGenerator3D() {
   };
 
   return (
-    <group ref={groupRef} position={[0.64, 0.805, -0.18]} onClick={handleToggle}>
+    <group
+      ref={groupRef}
+      position={[0.64, 0.805, -0.18]}
+      onClick={handleToggle}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const sg = getEffectiveSmokeGenerator();
+        safeFocusCameraOnPoint([sg.position[0], sg.position[1] + 0.06, sg.position[2]], 'Smoke Generator', 0.52);
+      }}
+    >
       {/* Main anodized emitter box */}
       <mesh position={[0, 0.048, 0]} castShadow receiveShadow>
         <boxGeometry args={[0.105, 0.096, 0.088]} />

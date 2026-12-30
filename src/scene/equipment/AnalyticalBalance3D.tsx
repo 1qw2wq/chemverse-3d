@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useLabStore } from '@/store/labStore';
-import { getEffectiveBalance } from '../vfx/sceneBridge';
+import { getEffectiveBalance, safeFocusCameraOnPoint } from '../vfx/sceneBridge';
 
 function createBalanceDisplay() {
   const canvas = document.createElement('canvas');
@@ -64,7 +64,15 @@ export function AnalyticalBalance3D() {
   });
 
   return (
-    <group ref={groupRef} position={[-1.14, 0.78, -0.08]}>
+    <group
+      ref={groupRef}
+      position={[-1.14, 0.78, -0.08]}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const bal = getEffectiveBalance();
+        safeFocusCameraOnPoint([bal.position[0], bal.position[1] + 0.08, bal.position[2]], 'Analytical Balance', 0.48);
+      }}
+    >
       {/* Main white/slate precision balance body */}
       <mesh position={[0, 0.024, 0.015]} castShadow receiveShadow>
         <boxGeometry args={[0.175, 0.048, 0.21]} />

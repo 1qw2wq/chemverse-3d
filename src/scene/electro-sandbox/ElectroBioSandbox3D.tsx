@@ -191,8 +191,12 @@ export function ElectroBioSandbox3D({
     };
 
     // Electron flow speed follows actual MNA breadboard current when powered by galvanic cell
-    currentMaRef.current =
-      effectiveState.powerMode === 'galvanic'
+    const circuitOpen =
+      effectiveState.saltBridge === 'none' ||
+      (effectiveState.powerMode === 'galvanic' && (!effectiveState.switchClosed || ledBurnedOut));
+    currentMaRef.current = circuitOpen
+      ? 0
+      : effectiveState.powerMode === 'galvanic'
         ? Math.max(0, mmCurrentMa)
         : nextElectro.telemetry.currentMa;
 
@@ -224,6 +228,8 @@ export function ElectroBioSandbox3D({
           gelCurrentMa: solvedSnapshot.gel.estimatedCurrentMa,
           gelRunTimeMin: gelTimeMinRef.current,
           gelDyeFrontFraction: solvedSnapshot.gel.dyeFrontFraction,
+          leftConcM: nextElectro.leftConcM,
+          rightConcM: nextElectro.rightConcM,
         };
         onMetricsUpdate(metrics);
       }
@@ -290,7 +296,8 @@ export function ElectroBioSandbox3D({
           anodeSide={solvedSnapshot.eTelemetry.anodeSide}
           cathodeSide={solvedSnapshot.eTelemetry.cathodeSide}
           electronDirection={
-            effectiveState.powerMode === 'galvanic' && !effectiveState.switchClosed
+            effectiveState.saltBridge === 'none' ||
+            (effectiveState.powerMode === 'galvanic' && !effectiveState.switchClosed)
               ? 'none'
               : solvedSnapshot.eTelemetry.electronDirection
           }

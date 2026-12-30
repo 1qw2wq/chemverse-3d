@@ -168,6 +168,32 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Full-System Audit, Upgrades & Final Verification Matrix (All Passed)
+### Static & Build Gates
+- **Zustand 5 Selector Audit (`src/`):** **0** unsafe object/array-returning selectors across the entire codebase.
+- **TypeScript Strict Check:** `tsc --noEmit` & `tsc --noEmit -p tsconfig.node.json` -> **exit 0 (0 errors)**.
+- **Vitest Full Suite (`npx vitest run`):** **4/4 files, 72/72 tests passed** (`Duration 7.30s`):
+  - `src/tests/chemistry.test.ts` — **32/32 passed** (data catalog integrity: 264 reagents / 91 reactions / 222 tools, 0 duplicate IDs, 0 broken refs, `NaN`/empty/buffer resilience)
+  - `src/tests/electro-bio-circuits.test.ts` — **20/20 passed** (Nernst dynamic concentration evolution, Faraday, Michaelis-Menten, gel migration, MNA `2× Zn|Cu` LED ON vs `1× Zn|Cu` LED OFF)
+  - `src/tests/curriculum.test.ts` — **15/15 passed** (13 enriched AP/IB/A-Level labs, custom pre/post plotting, empty startup & course spawn, multi-bottle dispenser stoichiometry, `resolveSafeBenchPos` collision & wall avoidance, thermal conduction/burner/cooling/boiling plateau, mutually exclusive drawers & 5-tab workspace switcher)
+  - `src/tests/replay.test.ts` — **5/5 passed** (ring buffer, pre-trigger, interpolation, inverted-loop/empty/unsorted-deserialize resilience)
+- **Production & PWA Builds:**
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (`3348 modules`, `/chemverse-3d/` base, `precache 27 entries / 16930.65 KiB`)
+  - Standard `npm run build` -> **exit 0** (`3348 modules`, `/` base for `http://127.0.0.1:4173/`, `precache 27 entries / 16930.47 KiB`)
+
+### End-to-End Headless Chromium Verification Matrix (0 Console / Page / WebGL / GLSL Errors)
+| Subsystem | Verification Check | Status |
+|---|---|---|
+| **Multi-Bottle & Fixed IK Pour** | 3 bottles (`H2O`, `C2H5OH`, `CuSO4`) staged simultaneously with grounded caps; tilted `C2H5OH`/`H2O` neck lands inside rim w/ delicate translucent parabolic stream into liquid surface; exact stoichiometry (`24.0 mL` = `0.4110 mol EtOH`); zero blue smudge in pure water; Dispenser Bar hidden outside Chem Lab | **PASS** |
+| **Real Thermal Physics** | Direct `Temp (°C)` slider removed; live Thermal Readout (`°C/K`, `°C/s`, heat source badge); `Place Over Burner` puts beaker on steel tripod + wire gauze (`+1.4°C/s` -> `+1.6°C/s` rising live); `Hold Lighter` 3D piezo torch; `Put on Hotplate`; `Move Off Heat` Newton's Law cooling; solvent boiling plateaus | **PASS** |
+| **3D LED Fix & Micro-Views** | `2× Zn/Cu` (`2.21 V`, `3.8 mA`) lights **3D Green LED (`LED 25%`)** visibly in BOTH **Daylight Lab** & **Dim Lab** (die core + radial halo + local pointLight + wire `e⁻` beads + half-cell `Zn²⁺`/`Cu²⁺`/`K⁺`/`Cl⁻` ion streams); `1× Zn/Cu` turns LED off w/ `V < Vf` note; `ElectroBioMicroView` live-synced across Electro / Circuits / Bio tabs | **PASS** |
+| **Bio-Lab Gel Tank** | Compact flat rim `− CATHODE` / `+ ANODE` markers (zero lid overlap), pixel-aligned bp ruler, glowing DNA bands, live Catalase kinetics + DNA gel micro-view | **PASS** |
+| **Particle Systems & Render** | Volumetric depth-lit FBM smoke shader (`Dry Ice Heavy Fog` `-10.0°C`, zero quad edges), Fresnel gas bubbles, crystalline solid variation, velocity-aligned streaked sparks, porous matte foam bump, matte epoxy benchtop micro-grain | **PASS** |
+| **UI Navigation & Focus** | 5-tab top workspace switcher (`Chem Lab / Courses / Electro / Bio-Lab / Circuits`), mutually exclusive left drawer, zero-overlap Dispenser Bar above `ReplayStudioBar`, `?` Shortcuts guide, `Esc` dismiss, double-click camera focus (`Focus:` chip), 1-click `Clear Table` back to spotless empty bench | **PASS** |
+| **Mobile `390×844`** | `innerWidth: 390, scrollWidth: 390` (`noHorizontalOverflow: true`), bottom touch bar, single slide-up sheet | **PASS** |
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

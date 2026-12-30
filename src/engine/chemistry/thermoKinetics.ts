@@ -23,7 +23,8 @@ export function computeArrheniusRateConstant(
   stirRpm: number,
   catalystPresent: boolean
 ): number {
-  const safeT = Math.max(150, tempK);
+  const safeT = Number.isFinite(tempK) ? Math.max(150, tempK) : 298.15;
+  const safeStir = Number.isFinite(stirRpm) ? stirRpm : 0;
   // Catalyst lowers activation energy by ~42%
   const effectiveEaKj = catalystPresent
     ? rule.activationEnergyKjPerMol * 0.58
@@ -34,8 +35,8 @@ export function computeArrheniusRateConstant(
   const kBase = effectiveA * Math.exp(exponent);
 
   // Stirring accelerates mass-transfer-limited reaction steps
-  const stirFactor = 1.0 + clamp(stirRpm / 600, 0, 2.5) * 1.1;
-  return kBase * stirFactor;
+  const stirFactor = 1.0 + clamp(safeStir / 600, 0, 2.5) * 1.1;
+  return Number.isFinite(kBase * stirFactor) ? kBase * stirFactor : 0;
 }
 
 /**
@@ -133,39 +134,47 @@ export function stepThermalEnergy(
   sealed: boolean,
   pressurePa: number
 ): ThermalStepResult {
-  const heaterJ = clamp(heatPowerNormalized, 0, 1.5) * MAX_HEATER_POWER_W * dt;
-  const coolingJ = -AMBIENT_HEAT_TRANSFER_W_PER_K * (currentTempK - ambientTempK) * dt;
-  const netQ = reactionHeatInJoules + heaterJ + coolingJ;
+  const safeCurrT = Number.isFinite(currentTempK) ? currentTempK : 298.15;
+  const safeAmbT = Number.isFinite(ambientTempK) ? ambientTempK : 298.15;
+  const safeCp = Number.isFinite(heatCapacityJPerK) ? Math.max(40, heatCapacityJPerK) : 40;
+  const safeRxnJ = Number.isFinite(reactionHeatInJoules) ? reactionHeatInJoules : 0;
+  const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+  const safeWater = Number.isFinite(waterMoles) ? Math.max(0, waterMoles) : 0;
+  const safePressure = Number.isFinite(pressurePa) ? pressurePa : 101325;
+
+  const heaterJ = clamp(heatPowerNormalized, 0, 1.5) * MAX_HEATER_POWER_W * safeDt;
+  const coolingJ = -AMBIENT_HEAT_TRANSFER_W_PER_K * (safeCurrT - safeAmbT) * safeDt;
+  const netQ = safeRxnJ + heaterJ + coolingJ;
 
   // Approximate pressure-elevated boiling point (Clausius-Clapeyron shift when sealed)
   const boilingPointK = sealed
-    ? WATER_BOILING_K + Math.max(0, (pressurePa - 101325) / 101325) * 20.0
+    ? WATER_BOILING_K + Math.max(0, (safePressure - 101325) / 101325) * 20.0
     : WATER_BOILING_K;
 
-  let nextTempK = currentTempK + netQ / Math.max(40, heatCapacityJPerK);
+  let nextTempK = safeCurrT + netQ / safeCp;
   let isBoiling = false;
   let isFreezing = false;
   let evaporatedWaterMol = 0;
 
   // Boiling plateau clamp for aqueous vessels
-  if (waterMoles > 0.05 && nextTempK >= boilingPointK) {
-    const excessJ = (nextTempK - boilingPointK) * heatCapacityJPerK;
+  if (safeWater > 0.05 && nextTempK >= boilingPointK) {
+    const excessJ = (nextTempK - boilingPointK) * safeCp;
     // Latent heat of vaporization of water = 40660 J/mol
-    evaporatedWaterMol = Math.min(waterMoles * 0.02, Math.max(0, excessJ / 40660));
+    evaporatedWaterMol = Math.min(safeWater * 0.02, Math.max(0, excessJ / 40660));
     nextTempK = boilingPointK;
     isBoiling = true;
   }
 
   // Freezing plateau clamp (pure water arrests briefly at 0 °C unless strongly supercooled by endothermic salts)
   if (
-    waterMoles > 0.05 &&
-    currentTempK > WATER_FREEZING_K &&
+    safeWater > 0.05 &&
+    safeCurrT > WATER_FREEZING_K &&
     nextTempK < WATER_FREEZING_K &&
-    reactionHeatInJoules >= -500
+    safeRxnJ >= -500
   ) {
     nextTempK = WATER_FREEZING_K;
     isFreezing = true;
-  } else if (waterMoles > 0.05 && nextTempK <= WATER_FREEZING_K) {
+  } else if (safeWater > 0.05 && nextTempK <= WATER_FREEZING_K) {
     isFreezing = true;
   }
 

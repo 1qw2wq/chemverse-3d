@@ -37,11 +37,20 @@ function hexLuminance(hex: string): number {
  * electrical conductivity (mS/cm), and top species molarities (mol/L).
  */
 export function computeVesselMetrics(vessel: VesselState): VesselMetrics {
-  const volumeL = computeAqueousVolumeL(vessel.contents, vessel.volumeMl);
-  const conductivityMsCm = computeConductivityMsPerCm(vessel.contents, volumeL);
+  const safeVolMl = Number.isFinite(vessel.volumeMl) && vessel.volumeMl > 0 ? vessel.volumeMl : 0;
+  const safePH = Number.isFinite(vessel.pH) ? clamp(vessel.pH, 0, 14) : 7.0;
+  const safeContents: Record<string, number> = {};
+  for (const [id, moles] of Object.entries(vessel.contents)) {
+    if (Number.isFinite(moles) && moles > 0) {
+      safeContents[id] = moles;
+    }
+  }
+
+  const volumeL = computeAqueousVolumeL(safeContents, Math.max(1, safeVolMl));
+  const conductivityMsCm = computeConductivityMsPerCm(safeContents, volumeL);
 
   // Beer-Lambert absorbance estimated from computed optical transmittance & path opacity
-  const visuals = computeLiquidVisuals(vessel.contents, vessel.pH);
+  const visuals = computeLiquidVisuals(safeContents, safePH);
   const luma = hexLuminance(visuals.baseColorHex);
   const clearBaseline = 0.88;
   const relTransmittance = clamp(
@@ -49,21 +58,30 @@ export function computeVesselMetrics(vessel: VesselState): VesselMetrics {
     0.004,
     1.0
   );
-  const absorbanceAu = Number(clamp(-Math.log10(relTransmittance), 0, 2.5).toFixed(4));
+  const absorbanceAu =
+    Object.keys(safeContents).length === 0
+      ? 0
+      : Number(clamp(-Math.log10(relTransmittance), 0, 2.5).toFixed(4));
 
   // Ideal gas volume (mL) for active emissions (per second rate) + trapped gas species
-  const pressurePa = Math.max(STANDARD_PRESSURE_PA * 0.5, vessel.pressurePa);
-  const tempK = Math.max(77, vessel.temperatureK);
+  const pressurePa =
+    Number.isFinite(vessel.pressurePa) && vessel.pressurePa > 0
+      ? Math.max(STANDARD_PRESSURE_PA * 0.5, vessel.pressurePa)
+      : STANDARD_PRESSURE_PA;
+  const tempK =
+    Number.isFinite(vessel.temperatureK) && vessel.temperatureK > 0
+      ? Math.max(77, vessel.temperatureK)
+      : 298.15;
   let gasMolesTotal = 0;
 
   for (let i = 0; i < vessel.smokeEmissions.length; i++) {
     const em = vessel.smokeEmissions[i];
-    if (!em) continue;
+    if (!em || !Number.isFinite(em.rateMolPerSec)) continue;
     gasMolesTotal += Math.max(0, em.rateMolPerSec);
   }
 
   const speciesEntries: Array<[string, number]> = [];
-  for (const [id, moles] of Object.entries(vessel.contents)) {
+  for (const [id, moles] of Object.entries(safeContents)) {
     if (moles <= 1e-8) continue;
     const reagent = getReagentById(id);
     if (reagent?.phase === 'gas') {

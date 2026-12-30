@@ -6,6 +6,41 @@ import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import { getVesselSnapshotOrLive } from './sceneBridge';
 
 const MAX_BUBBLES = 220;
+const MOBILE_MAX_BUBBLES = 64;
+
+const BUBBLE_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+
+  void main() {
+    vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vNormalWorld = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+    vViewDir = normalize(cameraPosition - worldPos.xyz);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const BUBBLE_FRAGMENT_SHADER = /* glsl */ `
+  precision mediump float;
+
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+
+  void main() {
+    vec3 N = normalize(vNormalWorld);
+    vec3 V = normalize(vViewDir);
+    float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+    float rim = pow(max(1.0 - ndotv, 0.0), 2.2);
+
+    vec3 lightDir = normalize(vec3(0.45, 0.85, 0.55));
+    vec3 H = normalize(lightDir + V);
+    float spec = pow(max(dot(N, H), 0.0), 28.0);
+
+    vec3 col = mix(vec3(0.76, 0.84, 0.89), vec3(0.95, 0.98, 1.0), rim * 0.7 + spec * 0.5);
+    float alpha = clamp(0.08 + rim * 0.58 + spec * 0.42, 0.05, 0.78);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
 
 interface BubbleItem {
   alive: boolean;
@@ -30,8 +65,6 @@ function getBounds(kind: string) {
   return SPEC_CACHE[kind]!;
 }
 
-const MOBILE_MAX_BUBBLES = 64;
-
 export function BubblesSystem() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const spawnAccumRef = useRef(0);
@@ -51,13 +84,13 @@ export function BubblesSystem() {
     []
   );
 
-  const sphereGeo = useMemo(() => new THREE.SphereGeometry(1, 8, 8), []);
+  const sphereGeo = useMemo(() => new THREE.SphereGeometry(1, 10, 8), []);
   const bubbleMat = useMemo(
     () =>
-      new THREE.MeshBasicMaterial({
-        color: '#cbd5e1',
+      new THREE.ShaderMaterial({
+        vertexShader: BUBBLE_VERTEX_SHADER,
+        fragmentShader: BUBBLE_FRAGMENT_SHADER,
         transparent: true,
-        opacity: 0.36,
         depthWrite: false,
       }),
     []
@@ -79,6 +112,7 @@ export function BubblesSystem() {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     const store = useLabStore.getState();
+
     const clearNonce = (store as unknown as { clearVfxNonce?: number }).clearVfxNonce ?? 0;
     if (clearNonce !== lastClearNonceRef.current) {
       lastClearNonceRef.current = clearNonce;
@@ -95,10 +129,10 @@ export function BubblesSystem() {
     const vessels = store.vessels;
 
     spawnAccumRef.current += dt;
-    if (spawnAccumRef.current > 0.035) {
+    if (spawnAccumRef.current > 0.032) {
       spawnAccumRef.current = 0;
 
-      // Dense effervescent micro-bubble streams rising directly from submerged reacting solidParticles
+      // Dense effervescent micro-bubble streams rising from submerged reacting solidParticles
       const solids = (store as unknown as {
         solidParticles?: Array<{
           vesselId: string;
@@ -123,12 +157,12 @@ export function BubblesSystem() {
           b.alive = true;
           b.vesselId = sv.id;
           b.localOffset.set(
-            (sp.localPos[0] + (Math.random() - 0.5) * 0.08) * sb.radius * svScale,
+            (sp.localPos[0] + (Math.random() - 0.5) * 0.09) * sb.radius * svScale,
             (sb.baseY + Math.max(0.02, sp.localPos[1]) * sSpanY) * svScale,
-            (sp.localPos[2] + (Math.random() - 0.5) * 0.08) * sb.radius * svScale
+            (sp.localPos[2] + (Math.random() - 0.5) * 0.09) * sb.radius * svScale
           );
           b.speed = 0.14 + Math.random() * 0.16;
-          b.radius = 0.0014 + Math.random() * 0.0018;
+          b.radius = 0.0014 + Math.random() * 0.0019;
           b.phase = Math.random() * 6.28;
         }
       }
@@ -139,7 +173,7 @@ export function BubblesSystem() {
         const isBoiling = v.temperatureK > 362;
         const hasGasRxn = v.smokeEmissions.length > 0 || v.foamExpansion > 0.02;
         const rateSum = Object.values(v.activeReactionRates).reduce((a, b) => a + b, 0);
-        const intensity = isBoiling ? 1.0 : hasGasRxn ? 0.7 : rateSum > 0.003 ? 0.35 : 0;
+        const intensity = isBoiling ? 1.0 : hasGasRxn ? 0.72 : rateSum > 0.003 ? 0.36 : 0;
         if (intensity <= 0) continue;
 
         const bounds = getBounds(v.kind);
@@ -181,14 +215,17 @@ export function BubblesSystem() {
         continue;
       }
 
-      const wobbleX = Math.sin(t * 7.5 + b.phase) * 0.0024;
-      const wobbleZ = Math.cos(t * 6.8 + b.phase) * 0.0024;
+      // Helical wobble + slight meniscus expansion right before popping
+      const heightFrac = b.localOffset.y / Math.max(topY, 0.01);
+      const popScale = heightFrac > 0.88 ? 1.0 + (heightFrac - 0.88) * 3.8 : 1.0;
+      const wobbleX = Math.sin(t * 7.8 + b.phase + b.localOffset.y * 28.0) * 0.0026;
+      const wobbleZ = Math.cos(t * 6.9 + b.phase + b.localOffset.y * 25.0) * 0.0026;
       dummy.position.set(
         v.position[0] + b.localOffset.x + wobbleX,
         v.position[1] + b.localOffset.y,
         v.position[2] + b.localOffset.z + wobbleZ
       );
-      dummy.scale.setScalar(b.radius);
+      dummy.scale.setScalar(b.radius * popScale);
       dummy.updateMatrix();
       inst.setMatrixAt(visible++, dummy.matrix);
     }

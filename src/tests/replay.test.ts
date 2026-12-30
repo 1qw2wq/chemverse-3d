@@ -154,4 +154,43 @@ describe('ChemVerse 3D — ReplayRecorder', () => {
     const interp = restored.interpolateKeyframe(0.45);
     expect(interp!.vessels[0]!.temperatureK).toBeCloseTo(302.5, 1);
   });
+
+  it('handles empty buffer, single keyframe, A>B swap, NaN inputs, out-of-range seek, and unsorted deserialize', () => {
+    const rec = new ReplayRecorder({ sampleRateHz: 30 });
+    expect(rec.interpolateKeyframe(0)).toBeNull();
+    expect(rec.resolveLoopTime(5)).toBe(0);
+    expect(rec.recordTick(Number.NaN, [makeVessel()])).toBeNull();
+
+    // Single frame
+    rec.startRecording('manual', 2.0);
+    rec.recordTick(2.0, [makeVessel({ temperatureK: 301 })], { a: 1 });
+    expect(rec.interpolateKeyframe(0)?.vessels[0]?.temperatureK).toBe(301);
+    expect(rec.interpolateKeyframe(99)?.vessels[0]?.temperatureK).toBe(301);
+    expect(rec.interpolateKeyframe(Number.NaN)?.vessels[0]?.temperatureK).toBe(301);
+
+    // Inverted loop bounds auto-swap & NaN bounds normalize to null
+    rec.setLoopBounds(5.0, 2.0);
+    expect(rec.getLoopBounds()).toEqual({ loopA: 2.0, loopB: 5.0 });
+    rec.setLoopBounds(Number.NaN, Number.POSITIVE_INFINITY);
+    expect(rec.getLoopBounds()).toEqual({ loopA: null, loopB: null });
+
+    // Unsorted deserialize auto-sorts keyframes & filters malformed entries
+    const unsortedPayload = JSON.stringify({
+      version: 1,
+      keyframes: [
+        { t: 2.0, vessels: [makeVessel({ temperatureK: 320 })], telemetry: {}, prngSeed: 2 },
+        { t: Number.NaN, vessels: [], telemetry: {}, prngSeed: 99 },
+        { t: 0.0, vessels: [makeVessel({ temperatureK: 300 })], telemetry: {}, prngSeed: 1 },
+      ],
+      markers: [{ t: 1.0, tag: 'ok', reason: 'manual' }],
+      loopA: 2.0,
+      loopB: 0.0,
+    });
+    rec.deserialize(unsortedPayload);
+    expect(rec.getKeyframeCount()).toBe(2);
+    expect(rec.getLoopBounds()).toEqual({ loopA: 0.0, loopB: 2.0 });
+    expect(rec.interpolateKeyframe(1.0)?.vessels[0]?.temperatureK).toBeCloseTo(310, 2);
+    expect(rec.resolveLoopTime(-10)).toBe(0.0);
+    expect(rec.resolveLoopTime(Number.NaN)).toBe(0.0);
+  });
 });

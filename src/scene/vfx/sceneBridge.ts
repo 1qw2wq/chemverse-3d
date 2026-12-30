@@ -517,6 +517,212 @@ export function commitVesselPosition(
   }));
 }
 
+export const GRAB_DEADZONE_PX = 6;
+export const GRAB_LIFT_Y = 0.032;
+
+const VESSEL_BASE_RADIUS: Record<string, number> = {
+  beaker: 0.072,
+  erlenmeyer: 0.085,
+  round_bottom: 0.092,
+  pressure_flask: 0.096,
+  graduated_cylinder: 0.052,
+  volumetric_flask: 0.074,
+  separatory_funnel: 0.068,
+  test_tube: 0.022,
+  burette: 0.02,
+  smoke_chamber: 0.098,
+};
+
+const BENCH_ITEM_RADIUS: Record<string, number> = {
+  crucible: 0.042,
+  evaporating_dish: 0.058,
+  petri_dish: 0.056,
+  buchner_funnel: 0.062,
+  mortar_pestle: 0.064,
+  reagent_bottle: 0.046,
+  dropper_pipette: 0.068,
+  test_tube_rack: 0.112,
+  condenser: 0.078,
+  ice_bath: 0.102,
+  centrifuge: 0.098,
+  uv_vis_spec: 0.112,
+  wash_bottle: 0.046,
+  ph_strip_pack: 0.042,
+  spatula: 0.085,
+  stir_rod: 0.088,
+  crucible_tongs: 0.088,
+  calorimeter_cup: 0.062,
+  gas_syringe: 0.108,
+  water_bath: 0.116,
+  distillation_rig: 0.132,
+  kipp_generator: 0.068,
+  pipette_pump: 0.042,
+};
+
+export function getBenchItemRadius(model: string): number {
+  return BENCH_ITEM_RADIUS[model] ?? 0.075;
+}
+
+export function getVesselOuterRadius(kind: string, capacityMl: number): number {
+  const base = VESSEL_BASE_RADIUS[kind] ?? 0.072;
+  const safe = Math.max(10, capacityMl || 250);
+  const scale =
+    safe <= 250
+      ? THREE.MathUtils.clamp(Math.pow(safe / 250, 0.23), 0.6, 1.0)
+      : THREE.MathUtils.clamp(Math.pow(safe / 250, 0.215), 1.0, 1.38);
+  return base * scale;
+}
+
+export function safeFocusCameraOnPoint(
+  targetPos: [number, number, number],
+  label: string,
+  distance = 0.52
+): void {
+  const s = useLabStore.getState() as unknown as {
+    focusCameraOnPoint?: (pos: [number, number, number], lbl: string, dist?: number) => void;
+  };
+  if (typeof s.focusCameraOnPoint === 'function') {
+    s.focusCameraOnPoint(targetPos, label, distance);
+  }
+}
+
+export function resolveLiveDragPosition(
+  dragId: string,
+  rawX: number,
+  rawZ: number,
+  itemRadius: number,
+  snapToGrid: boolean,
+  allowPourTarget = false
+): {
+  position: [number, number, number];
+  collided: boolean;
+  snapTarget: SnapTarget | null;
+  pourTargetVesselId: string | null;
+  inFumeHood: boolean;
+} {
+  let x = THREE.MathUtils.clamp(Number.isFinite(rawX) ? rawX : 0, -1.24, 1.2);
+  let z = THREE.MathUtils.clamp(Number.isFinite(rawZ) ? rawZ : 0.1, -0.44, 0.44);
+  let collided = false;
+  let pourTargetVesselId: string | null = null;
+  let snapTarget: SnapTarget | null = null;
+
+  const store = useLabStore.getState() as unknown as {
+    vessels: VesselState[];
+    benchItems?: Array<{ id: string; itemModel: string; position: [number, number, number] }>;
+    stagedReagents?: Array<{ id: string; position: [number, number, number]; phase?: string }>;
+  };
+
+  // Detect drag-to-pour target when dragging a vessel directly over another intact vessel
+  if (allowPourTarget) {
+    for (let i = 0; i < store.vessels.length; i++) {
+      const v = store.vessels[i]!;
+      if (v.id === dragId || v.shattered) continue;
+      const otherR = getVesselOuterRadius(v.kind, v.capacityMl);
+      const dist = Math.hypot(x - v.position[0], z - v.position[2]);
+      if (dist < (itemRadius + otherR) * 0.68) {
+        pourTargetVesselId = v.id;
+        break;
+      }
+    }
+  }
+
+  // Check equipment pad snap targets if not currently hovering to pour
+  if (!pourTargetVesselId) {
+    for (let i = 0; i < EQUIPMENT_SNAP_TARGETS.length; i++) {
+      const target = EQUIPMENT_SNAP_TARGETS[i]!;
+      const dx = x - target.position[0];
+      const dz = z - target.position[2];
+      if (Math.hypot(dx, dz) <= target.radius) {
+        x = target.position[0];
+        z = target.position[2];
+        snapTarget = target;
+        break;
+      }
+    }
+  }
+
+  // Collect obstacle circles from live vessels & bench items (excluding self & active pour target)
+  const obstacles: Array<{ x: number; z: number; r: number }> = [];
+  for (let i = 0; i < store.vessels.length; i++) {
+    const v = store.vessels[i]!;
+    if (v.id === dragId || v.id === pourTargetVesselId || v.shattered) continue;
+    obstacles.push({
+      x: v.position[0],
+      z: v.position[2],
+      r: getVesselOuterRadius(v.kind, v.capacityMl),
+    });
+  }
+  if (store.benchItems) {
+    for (let i = 0; i < store.benchItems.length; i++) {
+      const it = store.benchItems[i]!;
+      if (it.id === dragId) continue;
+      obstacles.push({
+        x: it.position[0],
+        z: it.position[2],
+        r: getBenchItemRadius(it.itemModel),
+      });
+    }
+  }
+  if (store.stagedReagents) {
+    for (let i = 0; i < store.stagedReagents.length; i++) {
+      const b = store.stagedReagents[i]!;
+      if (b.id === dragId) continue;
+      obstacles.push({
+        x: b.position[0],
+        z: b.position[2],
+        r: b.phase === 'solid' ? 0.052 : 0.046,
+      });
+    }
+  }
+
+  // 6-pass circle separation + fume hood left wall exclusion + bench clamp
+  if (!pourTargetVesselId) {
+    for (let pass = 0; pass < 6; pass++) {
+      for (let i = 0; i < obstacles.length; i++) {
+        const ob = obstacles[i]!;
+        const dx = x - ob.x;
+        const dz = z - ob.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = itemRadius + ob.r + 0.012;
+        if (dist < minDist) {
+          collided = true;
+          const nx = dist > 0.001 ? dx / dist : 1;
+          const nz = dist > 0.001 ? dz / dist : 0;
+          const push = minDist - dist;
+          x += nx * push;
+          z += nz * push;
+        }
+      }
+      // Forbid clipping the fume-hood left wall (x in [0.365, 0.465] when z < 0.24)
+      if (z < 0.24 && x > 0.365 - itemRadius && x < 0.465 + itemRadius) {
+        if (x >= 0.365 && x <= 0.465) {
+          collided = true;
+          x = x < 0.415 ? 0.365 - itemRadius : 0.465 + itemRadius;
+        }
+      }
+      x = THREE.MathUtils.clamp(x, -1.24, 1.2);
+      z = THREE.MathUtils.clamp(z, -0.44, 0.44);
+    }
+  }
+
+  const inHood = x > 0.42 && z < 0.22;
+  const surfaceY = inHood ? FUME_HOOD_FLOOR_Y : BENCH_TOP_Y;
+
+  if (snapToGrid && !snapTarget && !collided && !pourTargetVesselId) {
+    const step = 0.06;
+    x = Math.round(x / step) * step;
+    z = Math.round(z / step) * step;
+  }
+
+  return {
+    position: [x, surfaceY, z],
+    collided,
+    snapTarget,
+    pourTargetVesselId,
+    inFumeHood: inHood,
+  };
+}
+
 /**
  * Finds the best snap position for a dragged vessel (equipment pad first, then
  * 0.06 m bench grid when grid overlay is enabled).

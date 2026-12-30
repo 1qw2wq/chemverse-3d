@@ -55,6 +55,7 @@ export function CrystalGrowth3D() {
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const tmpColor = useMemo(() => new THREE.Color(), []);
+  const smoothProgRef = useRef<Record<string, number>>({});
 
   useEffect(
     () => () => {
@@ -64,15 +65,19 @@ export function CrystalGrowth3D() {
     [crystalGeo, crystalMat]
   );
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const inst = meshRef.current;
     if (!inst) return;
+    const dt = Math.min(delta, 0.05);
     const vessels = useLabStore.getState().vessels;
 
     let count = 0;
     for (let vi = 0; vi < vessels.length; vi++) {
       const v = getVesselSnapshotOrLive(vessels[vi]!.id) ?? vessels[vi]!;
-      const prog = THREE.MathUtils.clamp(v.crystalProgress, 0, 1);
+      const targetProg = THREE.MathUtils.clamp(v.crystalProgress, 0, 1);
+      const prev = smoothProgRef.current[v.id] ?? 0;
+      const prog = THREE.MathUtils.lerp(prev, targetProg, Math.min(1, dt * 2.2));
+      smoothProgRef.current[v.id] = prog;
       if (prog < 0.015 || v.shattered) continue;
 
       const isSilver = Boolean(v.contents['agno3']);

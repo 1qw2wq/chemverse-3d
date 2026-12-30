@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getEffectiveHotplate, getExtendedStore } from '../vfx/sceneBridge';
+import {
+  getEffectiveHotplate,
+  getExtendedStore,
+  safeFocusCameraOnPoint,
+} from '../vfx/sceneBridge';
 
 const STIR_STEPS = [0, 300, 600, 900, 1200];
 
@@ -95,7 +99,15 @@ export function MagneticHotplate3D() {
   });
 
   return (
-    <group ref={groupRef} position={[-0.36, 0.779, 0.14]}>
+    <group
+      ref={groupRef}
+      position={[-0.36, 0.779, 0.14]}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const hp = getEffectiveHotplate();
+        safeFocusCameraOnPoint([hp.position[0], hp.position[1] + 0.04, hp.position[2]], 'Magnetic Hotplate', 0.48);
+      }}
+    >
       <mesh position={[0, -0.022, 0.015]} castShadow receiveShadow>
         <boxGeometry args={[0.21, 0.036, 0.24]} />
         <meshStandardMaterial color="#1e293b" roughness={0.42} metalness={0.62} />

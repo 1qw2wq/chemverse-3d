@@ -357,6 +357,11 @@ function safeConc(c: number): number {
   return Math.max(1e-7, Math.min(20, c));
 }
 
+/** Clamp evolving half-cell molarity safely within realistic physical limits [0.005 M, 5.0 M] */
+function clampEvolvingConc(c: number): number {
+  return Math.max(0.005, Math.min(5.0, c));
+}
+
 /**
  * Faraday's First Law of Electrolysis:
  * mass (g) = (I * t * M) / (n * F)
@@ -567,7 +572,7 @@ export function createDefaultElectroCellConfig(
     temperatureK: STANDARD_TEMP_K,
     saltBridge: 'KCl',
     appliedVoltageV: 4.5,
-    halfCellVolumeMl: 100,
+    halfCellVolumeMl: 250,
     externalLoadOhm: 100,
     seriesCellCount: 1,
     electrodeAreaCm2: 12,
@@ -613,19 +618,29 @@ export function stepElectroCell(
   accelerationFactor = 1.0
 ): ElectroCellState {
   const nextConfig = configPatch ? { ...state.config, ...configPatch } : state.config;
-  const resetConcs =
-    configPatch &&
-    (configPatch.leftElectrode !== undefined && configPatch.leftElectrode !== state.config.leftElectrode);
-  const resetRightConcs =
-    configPatch &&
-    (configPatch.rightElectrode !== undefined && configPatch.rightElectrode !== state.config.rightElectrode);
+  const leftElectrodeChanged =
+    configPatch?.leftElectrode !== undefined &&
+    configPatch.leftElectrode !== state.config.leftElectrode;
+  const rightElectrodeChanged =
+    configPatch?.rightElectrode !== undefined &&
+    configPatch.rightElectrode !== state.config.rightElectrode;
+  const leftConcPatched =
+    configPatch?.leftConcentrationM !== undefined &&
+    Math.abs(configPatch.leftConcentrationM - state.config.leftConcentrationM) > 1e-9;
+  const rightConcPatched =
+    configPatch?.rightConcentrationM !== undefined &&
+    Math.abs(configPatch.rightConcentrationM - state.config.rightConcentrationM) > 1e-9;
 
-  let leftConcM = resetConcs
+  let leftConcM = leftElectrodeChanged
     ? (configPatch?.leftConcentrationM ?? ELECTRODE_SPECS[nextConfig.leftElectrode].defaultConcentrationM)
-    : (configPatch?.leftConcentrationM ?? state.leftConcM);
-  let rightConcM = resetRightConcs
+    : leftConcPatched
+      ? configPatch!.leftConcentrationM!
+      : state.leftConcM;
+  let rightConcM = rightElectrodeChanged
     ? (configPatch?.rightConcentrationM ?? ELECTRODE_SPECS[nextConfig.rightElectrode].defaultConcentrationM)
-    : (configPatch?.rightConcentrationM ?? state.rightConcM);
+    : rightConcPatched
+      ? configPatch!.rightConcentrationM!
+      : state.rightConcM;
 
   const telemetryBefore = evaluateElectroCell(nextConfig, leftConcM, rightConcM);
   const effDt = Math.max(0, dt) * Math.max(1, accelerationFactor);
@@ -645,17 +660,17 @@ export function stepElectroCell(
   if (!anodeSpec.inert && anodeSpec.molarMassGPerMol > 0) {
     const molOxidized = dAnodeMassG / anodeSpec.molarMassGPerMol;
     if (telemetryBefore.anodeSide === 'left') {
-      leftConcM = safeConc(leftConcM + molOxidized / volL);
+      leftConcM = clampEvolvingConc(leftConcM + molOxidized / volL);
     } else {
-      rightConcM = safeConc(rightConcM + molOxidized / volL);
+      rightConcM = clampEvolvingConc(rightConcM + molOxidized / volL);
     }
   }
   if (!cathodeSpec.inert && cathodeSpec.molarMassGPerMol > 0) {
     const molReduced = dCathodeMassG / cathodeSpec.molarMassGPerMol;
     if (telemetryBefore.cathodeSide === 'left') {
-      leftConcM = safeConc(leftConcM - molReduced / volL);
+      leftConcM = clampEvolvingConc(leftConcM - molReduced / volL);
     } else {
-      rightConcM = safeConc(rightConcM - molReduced / volL);
+      rightConcM = clampEvolvingConc(rightConcM - molReduced / volL);
     }
   }
 

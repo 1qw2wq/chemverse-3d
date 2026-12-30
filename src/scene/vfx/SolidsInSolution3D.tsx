@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useLabStore } from '@/store/labStore';
-import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
+import {
+  buildVesselSpec,
+  getVesselScale,
+  type VesselGeometrySpec,
+} from '../glassware/glassGeometries';
 import { getVesselSnapshotOrLive } from './sceneBridge';
 
 export interface VesselSolidChunk {
@@ -10,7 +14,7 @@ export interface VesselSolidChunk {
   vesselId: string;
   reagentId: string;
   colorHex: string;
-  localPos: [number, number, number]; // x, z normalized in -1..1, y in 0..1.15
+  localPos: [number, number, number];
   velY: number;
   size: number;
   remainingFrac: number;
@@ -24,28 +28,32 @@ interface ExtendedSolidsStore {
 }
 
 const MAX_SOLIDS = 180;
-const BOUNDS_CACHE: Record<string, { baseY: number; maxY: number; radius: number }> = {};
+const SPEC_CACHE: Record<string, VesselGeometrySpec> = {};
 
-function getBounds(kind: string) {
-  if (!BOUNDS_CACHE[kind]) {
-    const s = buildVesselSpec(kind as 'beaker');
-    BOUNDS_CACHE[kind] = {
-      baseY: s.liquidBaseY + 0.006,
-      maxY: s.liquidMaxY,
-      radius: Math.max(0.015, s.innerRadiusAtY(s.liquidBaseY + 0.025) * 0.72),
-    };
+function getSpec(kind: string): VesselGeometrySpec {
+  if (!SPEC_CACHE[kind]) {
+    SPEC_CACHE[kind] = buildVesselSpec(kind as 'beaker');
   }
-  return BOUNDS_CACHE[kind]!;
+  return SPEC_CACHE[kind]!;
+}
+
+function hashId(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967295;
 }
 
 /**
  * Renders falling, sinking, swirling, dissolving, and surface-skittering
- * solid reagent chunks/crystals inside vessels via a single matte InstancedMesh
- * (zero React re-renders inside useFrame).
+ * solid reagent chunks/crystals with per-particle crystalline shape variation
+ * (prism / granule / flake) via a single matte InstancedMesh.
  */
 export function SolidsInSolution3D() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const geo = useMemo(() => new THREE.DodecahedronGeometry(0.0048, 0), []);
+  const geo = useMemo(() => new THREE.DodecahedronGeometry(0.0046, 0), []);
   const mat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -85,22 +93,34 @@ export function SolidsInSolution3D() {
       const v = getVesselSnapshotOrLive(p.vesselId);
       if (!v || v.shattered) continue;
 
-      const bounds = getBounds(v.kind);
+      const spec = getSpec(v.kind);
       const vScale = getVesselScale(v.capacityMl);
       const fillFrac = THREE.MathUtils.clamp(v.volumeMl / Math.max(v.capacityMl, 1), 0.04, 0.96);
-      const topY = THREE.MathUtils.lerp(bounds.baseY, bounds.maxY, fillFrac);
-      const spanY = Math.max(0.02, topY - bounds.baseY);
+      const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
+      const spanY = Math.max(0.02, topY - spec.liquidBaseY);
+      const localY = spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
+      // Exact wall containment for tapered flasks (Erlenmeyer, round-bottom, etc.)
+      const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.78);
 
-      const lx = p.localPos[0] * bounds.radius * vScale;
-      const lz = p.localPos[2] * bounds.radius * vScale;
-      const ly = (bounds.baseY + Math.max(0, p.localPos[1]) * spanY) * vScale;
+      const lx = p.localPos[0] * innerR * vScale;
+      const lz = p.localPos[2] * innerR * vScale;
+      const ly = localY * vScale;
 
       dummy.position.set(v.position[0] + lx, v.position[1] + ly, v.position[2] + lz);
-      // Gentle tumbling when falling or floating alkali metal skittering
-      const spin = p.floating ? t * 4.5 + i : t * (v.stirRpm > 40 ? 2.4 : 0.4) + i * 1.1;
+      const spin = p.floating ? t * 4.5 + i : t * (v.stirRpm > 40 ? 2.4 : 0.38) + i * 1.1;
       dummy.rotation.set(spin * 0.7, spin, spin * 0.4);
-      const sc = THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.35, 2.4) * Math.min(1.25, vScale);
-      dummy.scale.setScalar(sc);
+
+      // Realistic per-particle crystalline shape variation: prism, granule, or flake
+      const seed = hashId(p.id);
+      const baseScale = THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.35, 2.2) * Math.min(1.2, vScale);
+      const shapeKind = Math.floor(seed * 3);
+      if (shapeKind === 0) {
+        dummy.scale.set(baseScale * 0.65, baseScale * 1.65, baseScale * 0.65); // prism crystal
+      } else if (shapeKind === 1) {
+        dummy.scale.set(baseScale * 1.45, baseScale * 0.48, baseScale * 1.2); // flake
+      } else {
+        dummy.scale.set(baseScale * 1.05, baseScale * 0.92, baseScale * 0.98); // chunky granule
+      }
       dummy.updateMatrix();
       inst.setMatrixAt(visible, dummy.matrix);
 

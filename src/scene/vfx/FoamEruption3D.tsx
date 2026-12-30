@@ -25,6 +25,38 @@ function getDims(kind: string) {
   return HEIGHT_CACHE[kind]!;
 }
 
+function createPorousFoamBumpTexture(size = 128): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#c8c8c8';
+    ctx.fillRect(0, 0, size, size);
+    let seed = 31337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 240; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 1.5 + rand() * 4.5;
+      const shade = Math.round(90 + rand() * 90);
+      ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function FoamEruption3D() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const trayRef = useRef<THREE.InstancedMesh>(null);
@@ -43,15 +75,18 @@ export function FoamEruption3D() {
     }));
   }, []);
 
-  const lobeGeo = useMemo(() => new THREE.SphereGeometry(0.032, 14, 12), []);
+  const foamBumpTex = useMemo(() => createPorousFoamBumpTexture(128), []);
+  const lobeGeo = useMemo(() => new THREE.SphereGeometry(0.032, 12, 10), []);
   const foamMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         color: '#e3d6b4',
+        bumpMap: foamBumpTex,
+        bumpScale: 0.004,
         roughness: 0.94,
         metalness: 0.0,
       }),
-    []
+    [foamBumpTex]
   );
 
   const trayGeo = useMemo(() => new THREE.CylinderGeometry(0.145, 0.132, 0.012, 32), []);
@@ -67,22 +102,25 @@ export function FoamEruption3D() {
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const tmpColor = useMemo(() => new THREE.Color(), []);
+  const smoothExpRef = useRef<Record<string, number>>({});
 
   useEffect(
     () => () => {
       lobeGeo.dispose();
       foamMat.dispose();
+      foamBumpTex.dispose();
       trayGeo.dispose();
       trayMat.dispose();
     },
-    [lobeGeo, foamMat, trayGeo, trayMat]
+    [lobeGeo, foamMat, foamBumpTex, trayGeo, trayMat]
   );
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const inst = meshRef.current;
     const trays = trayRef.current;
     if (!inst || !trays) return;
     const t = state.clock.elapsedTime;
+    const dt = Math.min(delta, 0.05);
     const vessels = useLabStore.getState().vessels;
 
     let count = 0;
@@ -90,7 +128,10 @@ export function FoamEruption3D() {
 
     for (let vi = 0; vi < vessels.length; vi++) {
       const v = getVesselSnapshotOrLive(vessels[vi]!.id) ?? vessels[vi]!;
-      const exp = THREE.MathUtils.clamp(v.foamExpansion, 0, 1.5);
+      const targetExp = THREE.MathUtils.clamp(v.foamExpansion, 0, 1.5);
+      const prev = smoothExpRef.current[v.id] ?? 0;
+      const exp = THREE.MathUtils.lerp(prev, targetExp, Math.min(1, dt * 2.4));
+      smoothExpRef.current[v.id] = exp;
       if (exp < 0.02 || v.shattered) continue;
 
       const dims = getDims(v.kind);
