@@ -6,6 +6,7 @@ import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import {
   getEffectiveSmokeGenerator,
   getVesselSnapshotOrLive,
+  transientSceneState,
   type SmokeMode,
 } from './sceneBridge';
 
@@ -298,9 +299,32 @@ export function VolumetricSmokeSystem() {
       );
     }
 
-    // 2. Emit from vessels with smokeEmissions or vigorous boiling
+    // 2. Emit delicate wispy wake steam directly off skittering alkali-metal origins + vessels
     if (emitAccumRef.current > 0.07) {
       emitAccumRef.current = 0;
+
+      const wakeOrigins = transientSceneState.activeReactiveOrigins;
+      for (let oi = 0; oi < wakeOrigins.length; oi++) {
+        const ro = wakeOrigins[oi]!;
+        if (ro.element !== 'na' && ro.element !== 'k' && ro.element !== 'li') continue;
+        spawnParticle(
+          ro.x + (Math.random() - 0.5) * 0.008,
+          ro.y + 0.006,
+          ro.z + (Math.random() - 0.5) * 0.008,
+          '#e2e8f0',
+          0.72,
+          0.2,
+          0.032 + Math.random() * 0.016,
+          ro.x > 0.42,
+          (Math.random() - 0.5) * 0.025,
+          0.08 + Math.random() * 0.06,
+          (Math.random() - 0.5) * 0.025,
+          0.02,
+          ro.y,
+          1.8
+        );
+      }
+
       for (let i = 0; i < store.vessels.length; i++) {
         const live = store.vessels[i]!;
         const v = getVesselSnapshotOrLive(live.id) ?? live;

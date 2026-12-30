@@ -85,17 +85,20 @@ export interface TelemetryStoreState {
   lastSampleTime: number;
   isLogging: boolean;
   plots: UserPlotConfig[];
+  preferredTab: string | null;
 
   recordSample: (
     simTime: number,
     vessel: VesselState | undefined,
     circuit?: { voltageV: number; currentMa: number; powerMw: number },
-    extra?: ExtraVesselMetrics
+    extra?: ExtraVesselMetrics,
+    explicitTitrationMl?: number
   ) => void;
   flushPoints: () => void;
   getPoints: () => TelemetryPoint[];
   setUiSubscribed: (subscribed: boolean) => void;
   setLogging: (logging: boolean) => void;
+  setPreferredTab: (tab: string | null) => void;
   clearTelemetry: () => void;
   exportCsv: () => string;
 
@@ -180,11 +183,15 @@ export const useTelemetryStore = create<TelemetryStoreState>((set, get) => ({
   lastSampleTime: -1,
   isLogging: true,
   plots: [],
+  preferredTab: null,
 
-  recordSample: (simTime, vessel, circuit, extra) => {
+  setPreferredTab: (preferredTab) => set({ preferredTab }),
+
+  recordSample: (simTime, vessel, circuit, extra, explicitTitrationMl) => {
     const state = get();
     if (!state.isLogging || !vessel) return;
     if (
+      explicitTitrationMl === undefined &&
       rawLastSampleTime >= 0 &&
       simTime - rawLastSampleTime < MIN_INTERVAL_SEC
     ) {
@@ -197,7 +204,8 @@ export const useTelemetryStore = create<TelemetryStoreState>((set, get) => ({
     );
 
     const naohMol = vessel.contents['naoh'] ?? 0;
-    const titrationBaseMl = naohMol * 1000;
+    const titrationBaseMl =
+      explicitTitrationMl !== undefined ? explicitTitrationMl : naohMol * 1000;
     const metrics = extra ?? estimateFallbackMetrics(vessel);
 
     const point: TelemetryPoint = {
@@ -224,9 +232,13 @@ export const useTelemetryStore = create<TelemetryStoreState>((set, get) => ({
     }
     rawLastSampleTime = simTime;
 
-    // Publish to React only for initial few samples (tests/bootstrap) or <=1.5 Hz while TelemetryDock is open
+    // Publish to React only for initial few samples, explicit titration drops, or <=1.5 Hz while TelemetryDock is open
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (rawPoints.length <= 5 || (uiSubscribed && now - lastUiPublishMs >= UI_PUBLISH_INTERVAL_MS)) {
+    if (
+      explicitTitrationMl !== undefined ||
+      rawPoints.length <= 5 ||
+      (uiSubscribed && now - lastUiPublishMs >= UI_PUBLISH_INTERVAL_MS)
+    ) {
       lastUiPublishMs = now;
       set({
         points: rawPoints.slice(),

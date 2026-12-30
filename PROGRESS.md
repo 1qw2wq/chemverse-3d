@@ -262,6 +262,31 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 8 — Real Particle Physics, Turbulent Flame VFX, Professional Titration Engine, Burner/Boiling & UI Cleanup (Verified)
+- **Real Particle Physics & Dense `PbI₂` Golden Rain (`@ui-curriculum` & `@scene-vfx`):**
+  - `src/store/labStore.ts`: Pairwise soft-sphere repulsion, varied natural `3–6` alkali globules darting independently across `r <= 0.86`, real gravity settling (`0 RPM` on floor; `stirRpm > 250` lifts into swirling orbits), `MAX_SOLID_PARTICLES = 420`; `case 'pbi2_precipitate'` now seeds `110` swirling `#d19b12` `PbI₂` micro-flocs with `stirRpm: 280`.
+  - `src/scene/vfx/SolidsInSolution3D.tsx`: Raised `MAX_PLATELETS = 420` / `MAX_FLOCS = 420` with shimmering hexagonal `PbI₂` mica spangles (`r=0.0020`, `metalness: 0.62`, `roughness: 0.22`), velocity-coupled tumbling, and exact Rankine vortex surface placement.
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts`: Replaced flat opaque sediment band with uneven granular settling bed (`sedMound` + `sedGrain`/`sedFine`, `alpha 0.62–0.88`) and tapered boiling rim waves (`edgeDamp`).
+- **Turbulent Flame Wisps, Burner Clamping & Removal of Fake Halo Rings (`@scene-vfx`):**
+  - `src/scene/vfx/SparksAndFlameSpectra.tsx` & `BubblesSystem.tsx`: Replaced rigid teardrop cone with billboarded GLSL turbulent flame wisps (`MAX_FLAME_WISPS = 12`) + wake steam from `activeReactiveOrigins`; replaced opaque meniscus polka-dots with refractive Fresnel micro-foam bubbles (`150` desktop / `48` mobile).
+  - `src/scene/vfx/HeatShimmerAndPop.tsx`: Removed all hard rising `TorusGeometry` ghost halo rings (`shimmerRef`, `ringGeo`, `shimmerMat`); thermal steam/vapor is now rendered solely by `VolumetricSmokeSystem`'s soft FBM shader.
+  - `src/scene/equipment/BunsenBurner3D.tsx`: Tripod/gauze aligned to `TRIPOD_TOP_Y = 0.185`, flame strictly clamped beneath gauze (`0.182`), flickering radial underside halo, dimmed soft `flameLightRef`.
+- **Professional Titration Engine & UI Cleanup (`@ui-curriculum` & `@scene-vfx`):**
+  - `src/scene/equipment/BuretteStand3D.tsx`: Added Class A `0–50 mL` `CanvasTexture` graduation scale, removed stale `localOpenRef`, scaled drop interval (`0.48s` -> `0.12s`), live liquid surface impact alignment.
+  - `src/store/labStore.ts`, `src/store/telemetryStore.ts`, `src/ui/LabHUD.tsx`, `src/ui/TelemetryDock.tsx`: Removed editable `Sediment`/`Luminescence` sliders and fake cheat buttons (`Indicator`, `PbI₂`, `Clock`, `Luminol`, `Clear Plumes`); added real `Seal Stopper`/`Unseal` toggle; centered `Focus:` pill at `top-[58px]`; stacked Titration Control Strip cleanly with `Plot Curve` jumping straight to the `'titration'` (`pH`) S-curve tab; lifted desktop `TelemetryDock` dynamically (`bottom-[124px]` / `bottom-[178px]` when strips are active) for zero overlap.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 79/79 passed** (`Duration 6.82s`: `chemistry` 34/34, `electro-bio-circuits` 20/20, `curriculum` 20/20, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (`3348 modules`, `precache 27 entries / 17001.50 KiB`)
+  - Local `npm run build` (`/` base in `dist/`) -> **exit 0** (`3348 modules`, `precache 27 entries / 17001.31 KiB`)
+  - Headless Chromium (**0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**):
+    - `s8-01-boiling-burner.png`: Clean `100 mL Beaker` over Bunsen tripod/gauze (`42.3 °C`, `+10.4 °C/s`), zero ghost rings, zero neon floor flood, no fake sliders/cheat buttons, `Focus:` pill centered at `top: 58`.
+    - `s8-02-titration-strip-curve.png`: Class A 50 mL burette dropping into `250 mL Erlenmeyer (HCl)` (`Delivered: 25.30 mL`, `pH 10.86`), full Titration Strip visible, `Telemetry Plots` auto-opened on `pH` tab (`Equivalence pH 10.09` @ `25.05 mL`) with **zero overlap** against Left Rail, Inspector, or Titration Strip.
+    - `s8-03-pbi2-dense-rain.png`: Vivid swirling golden `PbI₂` hexagonal platelets filling `400 mL Beaker` above uneven granular settling bed.
+    - `s8-04-na-turbulent-flame.png`: Non-overlapping gleaming molten `Na` globules skittering at `1200 RPM`, organic GLSL turbulent flame wisps, refractive fizz wake, rising steam, crisp blackbody sparks (`73.5 °C`, `pH 12.39`, `ΔH -368 kJ`).
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

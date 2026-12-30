@@ -5,10 +5,10 @@ import { useLabStore } from '@/store/labStore';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import { getVesselSnapshotOrLive, transientSceneState } from './sceneBridge';
 
-const MAX_BUBBLES = 360;
-const MOBILE_MAX_BUBBLES = 96;
-const MAX_FOAM_COLLAR = 120;
-const MOBILE_MAX_FOAM_COLLAR = 40;
+const MAX_BUBBLES = 380;
+const MOBILE_MAX_BUBBLES = 100;
+const MAX_FOAM_COLLAR = 150;
+const MOBILE_MAX_FOAM_COLLAR = 48;
 
 const BUBBLE_VERTEX_SHADER = /* glsl */ `
   varying vec3 vNormalWorld;
@@ -91,25 +91,13 @@ export function BubblesSystem() {
   );
 
   const sphereGeo = useMemo(() => new THREE.SphereGeometry(1, 10, 8), []);
-  const collarGeo = useMemo(() => new THREE.SphereGeometry(1, 7, 6), []);
+  const collarGeo = useMemo(() => new THREE.SphereGeometry(1, 8, 6), []);
   const bubbleMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: BUBBLE_VERTEX_SHADER,
         fragmentShader: BUBBLE_FRAGMENT_SHADER,
         transparent: true,
-        depthWrite: false,
-      }),
-    []
-  );
-  const collarMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#eef4f8',
-        transparent: true,
-        opacity: 0.42,
-        roughness: 0.35,
-        metalness: 0.0,
         depthWrite: false,
       }),
     []
@@ -122,9 +110,8 @@ export function BubblesSystem() {
       sphereGeo.dispose();
       collarGeo.dispose();
       bubbleMat.dispose();
-      collarMat.dispose();
     },
-    [sphereGeo, collarGeo, bubbleMat, collarMat]
+    [sphereGeo, collarGeo, bubbleMat]
   );
 
   useFrame((state, delta) => {
@@ -157,25 +144,24 @@ export function BubblesSystem() {
     if (spawnAccumRef.current > 0.025) {
       spawnAccumRef.current = 0;
 
-      // 1. Dense fine micro-bubble fizz tails nucleating directly off live activeReactiveOrigins
+      // 1. Dense ultra-fine effervescence micro-bubble streams (0.5-1.3 mm) trailing behind activeReactiveOrigins
       const origins = transientSceneState.activeReactiveOrigins;
       for (let oi = 0; oi < origins.length; oi++) {
         const ro = origins[oi]!;
         const v = getVesselSnapshotOrLive(ro.vesselId);
         if (!v || v.shattered || v.volumeMl < 1) continue;
-        for (let k = 0; k < 2; k++) {
+        for (let k = 0; k < 3; k++) {
           const b = bubbles[cursorRef.current % MAX_BUBBLES]!;
           cursorRef.current = (cursorRef.current + 1) % MAX_BUBBLES;
           b.alive = true;
           b.vesselId = v.id;
-          b.radius = 0.0009 + Math.random() * 0.0014;
-          // Stokes-law rise speed proportional to r^2 (scaled into visually legible lab timescale)
-          b.speed = 0.06 + (b.radius / 0.0025) * (b.radius / 0.0025) * 0.22;
+          b.radius = 0.0005 + Math.random() * 0.0008;
+          b.speed = 0.055 + (b.radius / 0.0022) * (b.radius / 0.0022) * 0.2;
           b.phase = Math.random() * 6.283;
           b.localOffset.set(
-            ro.x - v.position[0] + (Math.random() - 0.5) * ro.radius * 2.2,
-            Math.max(0.01, ro.y - v.position[1]),
-            ro.z - v.position[2] + (Math.random() - 0.5) * ro.radius * 2.2
+            ro.x - v.position[0] + (Math.random() - 0.5) * ro.radius * 3.0,
+            Math.max(0.01, ro.y - v.position[1] - Math.random() * 0.008),
+            ro.z - v.position[2] + (Math.random() - 0.5) * ro.radius * 3.0
           );
         }
       }
@@ -296,11 +282,32 @@ export function BubblesSystem() {
     inst.count = visible;
     inst.instanceMatrix.needsUpdate = true;
 
-    // Secondary surface effervescence foam collar clinging along liquid top meniscus during vigorous gas evolution
+    // Secondary refractive Fresnel micro-foam bubbles (NO opaque white polka-dots!):
+    // Clustered organically around skittering reactive metal wakes + delicate capillary rim edge
     const collarInst = collarRef.current;
     if (collarInst) {
       const maxCollar = isMobile ? MOBILE_MAX_FOAM_COLLAR : MAX_FOAM_COLLAR;
       let cCount = 0;
+
+      // Wake micro-foam around moving activeReactiveOrigins globules
+      const wakeOrigins = transientSceneState.activeReactiveOrigins;
+      for (let oi = 0; oi < wakeOrigins.length && cCount < maxCollar; oi++) {
+        const ro = wakeOrigins[oi]!;
+        const rv = getVesselSnapshotOrLive(ro.vesselId);
+        if (!rv || rv.shattered || rv.volumeMl < 1) continue;
+        for (let k = 0; k < 12 && cCount < maxCollar; k++) {
+          const a = (k / 12) * Math.PI * 2 + Math.sin(t * 2.3 + k * 1.9 + oi) * 0.45;
+          const dist = ro.radius * (0.9 + ((k * 37) % 10) * 0.22);
+          const pop = 0.45 + 0.55 * Math.max(0, Math.sin(t * 6.5 + k * 2.7 + oi));
+          const rad = (0.0007 + (k % 3) * 0.00045) * pop;
+          dummy.position.set(ro.x + Math.cos(a) * dist, ro.y + 0.0008, ro.z + Math.sin(a) * dist);
+          dummy.scale.set(rad, rad * 0.72, rad);
+          dummy.updateMatrix();
+          collarInst.setMatrixAt(cCount++, dummy.matrix);
+        }
+      }
+
+      // Organic scattered surface micro-bubbles (ZERO rigid donut ring, ZERO opaque white dots!)
       for (let vi = 0; vi < vessels.length && cCount < maxCollar; vi++) {
         const v = getVesselSnapshotOrLive(vessels[vi]!.id) ?? vessels[vi]!;
         if (v.shattered || v.volumeMl < 2) continue;
@@ -312,21 +319,24 @@ export function BubblesSystem() {
         const vScale = getVesselScale(v.capacityMl);
         const fillFrac = THREE.MathUtils.clamp(v.volumeMl / Math.max(v.capacityMl, 1), 0.04, 0.96);
         const topY = THREE.MathUtils.lerp(bounds.baseY, bounds.maxY, fillFrac) * vScale;
-        const rimR = bounds.radius * vScale * 1.06;
-        const perVessel = isBoiling ? 28 : 20;
-        const swirl = v.stirRpm > 20 ? t * Math.min(2.6, v.stirRpm / 420) : 0;
+        const maxR = bounds.radius * vScale * 1.15;
+        const perVessel = isBoiling ? 24 : 16;
+        const swirl = v.stirRpm > 20 ? t * Math.min(2.2, v.stirRpm / 480) : 0;
 
         for (let k = 0; k < perVessel && cCount < maxCollar; k++) {
-          const angle = (k / perVessel) * Math.PI * 2 + swirl + Math.sin(k * 3.1) * 0.14;
-          const rJit = rimR * (0.78 + (k % 5) * 0.055);
-          const pop = 0.65 + 0.35 * Math.sin(t * 7.2 + k * 2.3);
-          const rad = (0.0018 + (k % 3) * 0.001) * pop * Math.min(1.2, vScale);
+          // Golden-angle spiral + deterministic radial jitter across the ENTIRE liquid surface
+          const h1 = ((Math.sin(k * 12.9898 + vi * 78.233) * 43758.5453) % 1 + 1) % 1;
+          const h2 = ((Math.sin(k * 41.231 + vi * 19.19) * 19283.412) % 1 + 1) % 1;
+          const angle = k * 2.39996 + swirl + Math.sin(t * 1.1 + k) * 0.18;
+          const rJit = maxR * Math.sqrt(0.08 + h1 * 0.88);
+          const pop = 0.35 + 0.65 * Math.max(0, Math.sin(t * (5.2 + h2 * 3.8) + k * 2.3));
+          const rad = (0.0007 + h2 * 0.0012) * pop * Math.min(1.1, vScale);
           dummy.position.set(
             v.position[0] + Math.cos(angle) * rJit,
             v.position[1] + topY + 0.0012,
             v.position[2] + Math.sin(angle) * rJit
           );
-          dummy.scale.set(rad * 1.12, rad * 0.62, rad * 1.12);
+          dummy.scale.set(rad * 1.05, rad * 0.68, rad * 1.05);
           dummy.updateMatrix();
           collarInst.setMatrixAt(cCount++, dummy.matrix);
         }
@@ -346,7 +356,7 @@ export function BubblesSystem() {
       />
       <instancedMesh
         ref={collarRef}
-        args={[collarGeo, collarMat, MAX_FOAM_COLLAR]}
+        args={[collarGeo, bubbleMat, MAX_FOAM_COLLAR]}
         frustumCulled={false}
         renderOrder={7}
       />

@@ -188,8 +188,16 @@ export function TelemetryDock() {
   const open = useLabStore((s) => s.telemetryOpen);
   const setOpen = useLabStore((s) => s.setTelemetryOpen);
   const mobileMode = useLabStore((s) => s.mobileMode);
+  const hasTitrationStrip = useLabStore(
+    (s) => !s.showElectroSandbox && s.burette.visible && s.burette.mountedOnStand
+  );
+  const hasDispenserBar = useLabStore(
+    (s) => !s.showElectroSandbox && s.stagedReagent !== null
+  );
   const points = useTelemetryStore((s) => s.points);
   const plots = useTelemetryStore((s) => s.plots);
+  const preferredTab = useTelemetryStore((s) => s.preferredTab);
+  const setPreferredTab = useTelemetryStore((s) => s.setPreferredTab);
   const clearTelemetry = useTelemetryStore((s) => s.clearTelemetry);
   const exportCsv = useTelemetryStore((s) => s.exportCsv);
   const addPlot = useTelemetryStore((s) => s.addPlot);
@@ -203,6 +211,13 @@ export function TelemetryDock() {
   const replayMode = useReplayStore((s) => s.mode);
 
   const [tab, setTab] = useState<PlotTab>('temp');
+
+  useEffect(() => {
+    if (preferredTab) {
+      setTab(preferredTab as PlotTab);
+      setPreferredTab(null);
+    }
+  }, [preferredTab, setPreferredTab]);
   const [minimized, setMinimized] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -407,7 +422,11 @@ export function TelemetryDock() {
         'lab-glass-strong pointer-events-auto z-30 flex flex-col overflow-hidden rounded-2xl border border-slate-600/50',
         mobileMode
           ? 'max-h-[54vh] w-full'
-          : 'fixed bottom-16 right-3.5 max-h-[70vh] w-[min(92vw,560px)]'
+          : hasTitrationStrip && hasDispenserBar
+            ? 'fixed bottom-[178px] left-[72px] right-[324px] mx-auto max-h-[34vh] w-auto max-w-[580px]'
+            : hasTitrationStrip || hasDispenserBar
+              ? 'fixed bottom-[124px] left-[72px] right-[324px] mx-auto max-h-[36vh] w-auto max-w-[580px]'
+              : 'fixed bottom-[76px] left-[72px] right-[324px] mx-auto max-h-[42vh] w-auto max-w-[580px]'
       )}
     >
       <div className="flex items-center justify-between border-b border-slate-700/60 px-3 py-2">

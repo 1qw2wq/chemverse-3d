@@ -42,24 +42,27 @@ const VERTEX_SHADER = /* glsl */ `
       float vortexRipple = sin(rDist * 96.0 - uTime * 8.5) * 0.00055 * min(s, 1.2);
       pos.y += (meniscusLift - vortexDepth + vortexRipple) * isTop;
 
+      // Smooth radial edge taper so the outer meniscus contact ring NEVER breaks into jagged polygons!
+      float edgeDamp = smoothstep(1.0, 0.72, rNorm);
+
       // Concentric surface splash ripple when drops/solids enter
       if (uSplash > 0.01) {
         float phase = rDist * 165.0 - uTime * 21.0;
-        float env = exp(-rDist * 26.0);
+        float env = exp(-rDist * 26.0) * edgeDamp;
         float splashRing = sin(phase) * env;
-        pos.y += splashRing * 0.0026 * uSplash * isTop;
-        waveGrad += rDir * cos(phase) * env * 0.35 * uSplash;
+        pos.y += splashRing * 0.002 * uSplash * isTop;
+        waveGrad += rDir * cos(phase) * env * 0.3 * uSplash;
       }
 
-      // Thermal shimmer + vigorous boiling surface agitation
+      // Thermal shimmer + organic boiling surface agitation (damped smoothly toward glass wall!)
       if (uConvection > 0.05 || uBoiling > 0.01) {
         float gx = cos(pos.x * 68.0 + uTime * 6.8) * cos(pos.z * 66.0 - uTime * 6.0);
         float gz = -sin(pos.x * 68.0 + uTime * 6.8) * sin(pos.z * 66.0 - uTime * 6.0);
-        float gentle = sin(pos.x * 68.0 + uTime * 6.8) * cos(pos.z * 66.0 - uTime * 6.0) * 0.0012 * uConvection;
-        float boilA = sin(pos.x * 130.0 + uTime * 18.0) * cos(pos.z * 124.0 - uTime * 16.5);
-        float boilB = sin(rDist * 172.0 - uTime * 22.0 + pos.x * 76.0) * 0.6;
-        pos.y += (gentle + (boilA + boilB) * 0.0042 * uBoiling) * isTop;
-        waveGrad += vec2(gx, gz) * (0.08 * uConvection + 0.38 * uBoiling);
+        float gentle = sin(pos.x * 68.0 + uTime * 6.8) * cos(pos.z * 66.0 - uTime * 6.0) * 0.0009 * uConvection;
+        float boilA = sin(pos.x * 96.0 + uTime * 15.0) * cos(pos.z * 92.0 - uTime * 13.5);
+        float boilB = sin(rDist * 124.0 - uTime * 17.5 + pos.x * 58.0) * 0.45;
+        pos.y += (gentle + (boilA + boilB) * 0.0022 * uBoiling) * edgeDamp * isTop;
+        waveGrad += vec2(gx, gz) * (0.08 * uConvection + 0.34 * uBoiling) * edgeDamp;
       }
     }
 
@@ -275,13 +278,20 @@ const FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
-    // Settled precipitate sediment floor (completely matte powdery solid)
+    // Settled precipitate sediment floor: uneven granular settling haze so suspended
+    // golden platelets & crystals remain visible rather than hidden behind a flat opaque band.
     if (uSedimentHeight > 0.004) {
-      float sedNoise = (noise3(pNorm * 14.0) - 0.5) * 0.03;
-      float sedMask = 1.0 - smoothstep(uSedimentHeight - 0.022, uSedimentHeight + 0.03, yNorm + sedNoise);
-      col = mix(col, uSedimentColor * (0.78 + 0.2 * tendrilField), sedMask * 0.96);
-      alpha = mix(alpha, 0.98, sedMask);
-      matteMask = max(matteMask, sedMask);
+      float sedMound = (fbm(vec3(pNorm.x * 5.5, 0.2, pNorm.z * 5.5)) - 0.5) * 0.09;
+      float sedGrain = noise3(pNorm * 26.0);
+      float sedFine = noise3(pNorm * 52.0);
+      float sedEdge = sedMound + (sedGrain - 0.5) * 0.035;
+      float sedMask = 1.0 - smoothstep(uSedimentHeight * 0.35, uSedimentHeight * 0.96 + 0.035, yNorm + sedEdge);
+      float denseBottom = 1.0 - smoothstep(0.0, uSedimentHeight * 0.55 + 0.015, yNorm + sedEdge * 0.5);
+      float speckle = 0.72 + 0.22 * sedGrain + 0.14 * sedFine;
+      vec3 sedCol = uSedimentColor * speckle * (0.85 + 0.18 * tendrilField);
+      col = mix(col, sedCol, sedMask * 0.78);
+      alpha = mix(alpha, mix(0.62, 0.88, denseBottom), sedMask * 0.86);
+      matteMask = max(matteMask, sedMask * 0.72);
     }
 
     // Boiling froth (matte white)

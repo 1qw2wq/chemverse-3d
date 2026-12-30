@@ -268,7 +268,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
 
       if (distToBurner <= 0.14) {
         if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
-        commitVesselPosition(vesselId, [burner.position[0], BENCH_TOP_Y + 0.155, burner.position[2]], false);
+        commitVesselPosition(vesselId, [burner.position[0], BENCH_TOP_Y + 0.185, burner.position[2]], false);
       } else if (distToHotplate <= 0.13) {
         if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
         extStand.setHotplate?.({ vesselId });
@@ -465,8 +465,12 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         if (age < youngestPlume) youngestPlume = age;
       }
       const plumeSplash = youngestPlume < 1.2 ? THREE.MathUtils.clamp(1 - youngestPlume / 1.2, 0, 1) : 0;
+      const hasGasOrRxn =
+        v.smokeEmissions.length > 0 ||
+        Object.keys(v.activeReactionRates).length > 0;
+      const rxnAgitation = hasGasOrRxn ? 0.42 : 0;
       const motionSplash = draggingRef.current ? 0.55 : currentTiltRef.current > 0.12 ? 0.45 : 0;
-      u.uSplash.value = Math.max(plumeSplash, motionSplash);
+      u.uSplash.value = Math.max(plumeSplash, rxnAgitation, motionSplash);
     }
 
     u.uLiquidMinY!.value = spec.liquidBaseY;
@@ -893,7 +897,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
 
       {/* Floating glass badge with inline 1-click Delete (✕) button when selected (hidden while actively pouring into this vessel) */}
       {isSelected && !isDispenseTargetActive && (
-        <Html position={[0, spec.height + 0.055, 0]} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, spec.height + 0.055, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
           <div className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-400/40 bg-slate-950/85 px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-200 shadow-lg backdrop-blur-md">
             <span>
               {vesselMeta.shattered ? 'SHATTERED · ' : ''}

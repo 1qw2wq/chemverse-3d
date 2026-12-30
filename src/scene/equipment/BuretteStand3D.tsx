@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
+import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import {
   getEffectiveBurette,
   getExtendedStore,
@@ -10,6 +11,62 @@ import {
   safeFocusCameraOnPoint,
   transientSceneState,
 } from '../vfx/sceneBridge';
+
+function createBuretteScaleTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    const stroke = 'rgba(235, 245, 255, 0.88)';
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = stroke;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    const cx = w * 0.5;
+    const padY = 24;
+    const usableH = h - padY * 2;
+    // Class A Burette: 0 mL at top, 50 mL at bottom
+    for (let ml = 0; ml <= 50; ml += 1) {
+      const frac = ml / 50;
+      const py = padY + frac * usableH;
+      const isMajor = ml % 10 === 0;
+      const isMed = ml % 5 === 0;
+      ctx.lineWidth = isMajor ? 3 : isMed ? 2 : 1;
+      const len = isMajor ? 30 : isMed ? 20 : 11;
+      ctx.beginPath();
+      ctx.moveTo(cx - len * 0.5, py);
+      ctx.lineTo(cx + len * 0.5, py);
+      ctx.stroke();
+      if (isMajor) {
+        ctx.font = '700 20px ui-monospace, monospace';
+        ctx.fillText(`${ml}`, cx + len * 0.65, py);
+      }
+    }
+    ctx.font = '600 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('CLASS A  50 mL', cx, h - 8);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const BURETTE_SPEC_CACHE: Record<string, { liquidBaseY: number; liquidMaxY: number }> = {};
+function getTargetLiquidY(kind: string, capacityMl: number, volumeMl: number, baseYWorld: number): number {
+  if (!BURETTE_SPEC_CACHE[kind]) {
+    const s = buildVesselSpec(kind as 'beaker');
+    BURETTE_SPEC_CACHE[kind] = { liquidBaseY: s.liquidBaseY, liquidMaxY: s.liquidMaxY };
+  }
+  const sp = BURETTE_SPEC_CACHE[kind]!;
+  const frac = THREE.MathUtils.clamp(volumeMl / Math.max(capacityMl, 1), 0.04, 0.96);
+  return baseYWorld + THREE.MathUtils.lerp(sp.liquidBaseY, sp.liquidMaxY, frac) * getVesselScale(capacityMl);
+}
 
 const DROP_COUNT = 5;
 const STAND_POS: [number, number, number] = [-0.36, BENCH_TOP_Y, 0.14];
@@ -42,8 +99,9 @@ export function BuretteStand3D() {
   const liquidColRef = useRef<THREE.Mesh>(null);
   const dropRefs = useRef<Array<THREE.Mesh | null>>([]);
   const dropPhaseRef = useRef<number[]>([0, 0.2, 0.4, 0.6, 0.8]);
-  const localOpenRef = useRef<boolean | null>(null);
   const lastEmitRef = useRef(0);
+  const scaleTex = useMemo(() => createBuretteScaleTexture(), []);
+  useEffect(() => () => scaleTex.dispose(), [scaleTex]);
   const draggingRef = useRef(false);
   const pointerDownRef = useRef(false);
   const dragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -144,12 +202,15 @@ export function BuretteStand3D() {
   }, [camera, gl, raycaster]);
 
   useFrame((state, delta) => {
-    const extStore = useLabStore.getState() as unknown as ExtendedBuretteSlice;
+    const store = useLabStore.getState();
+    const extStore = store as unknown as ExtendedBuretteSlice;
     const burette = getEffectiveBurette();
     const mounted = extStore.burette?.mountedOnStand ?? true;
+    const openVal = extStore.burette?.stopcockOpen ?? burette.stopcockOpen;
     const isOpen =
       mounted &&
-      (localOpenRef.current ?? (burette.dropping || burette.stopcockOpen > 0.05));
+      (Boolean(extStore.burette?.dropping) || openVal > 0.05) &&
+      burette.volumeMl > 0.01;
 
     // Position the Long Burette Tube (clamped upright on stand vs resting horizontally on bench)
     if (tubeGroupRef.current && !draggingRef.current) {
@@ -165,7 +226,7 @@ export function BuretteStand3D() {
     }
 
     if (stopcockRef.current) {
-      const targetRot = isOpen ? Math.PI * 0.48 * Math.max(0.45, burette.stopcockOpen) : 0;
+      const targetRot = isOpen ? Math.PI * 0.48 * Math.max(0.45, openVal) : 0;
       stopcockRef.current.rotation.z = THREE.MathUtils.lerp(
         stopcockRef.current.rotation.z,
         targetRot,
@@ -174,15 +235,25 @@ export function BuretteStand3D() {
     }
 
     if (liquidColRef.current) {
-      const frac = THREE.MathUtils.clamp(burette.volumeMl / Math.max(burette.capacityMl, 1), 0.06, 0.96);
+      const frac = THREE.MathUtils.clamp(burette.volumeMl / Math.max(burette.capacityMl, 1), 0.02, 0.98);
+      const colH = frac * 0.33;
       liquidColRef.current.scale.y = frac;
-      liquidColRef.current.position.y = 0.28 + frac * 0.165;
+      liquidColRef.current.position.y = 0.28 + colH * 0.5;
       const mat = liquidColRef.current.material as THREE.MeshPhysicalMaterial;
       mat.color.set(extStore.burette?.colorHex ?? burette.colorHex ?? '#dce7ee');
     }
 
-    // Falling 0.05 mL droplets when mounted & open
-    const speed = isOpen ? 1.8 + burette.stopcockOpen * 2.2 : 0;
+    // Compute live landing height inside target flask below nozzle tip (local y = 0.238)
+    const targetId = burette.targetVesselId ?? store.selectedVesselId;
+    const targetVessel = store.vessels.find((v) => v.id === targetId);
+    const dropSpan = targetVessel
+      ? Math.max(
+          0.04,
+          0.238 - (getTargetLiquidY(targetVessel.kind, targetVessel.capacityMl, targetVessel.volumeMl, targetVessel.position[1]) - STAND_POS[1])
+        )
+      : 0.135;
+
+    const speed = isOpen ? 1.6 + openVal * 2.8 : 0;
     const pulseActive = mounted && transientSceneState.buretteDropPulse > 0;
     if (pulseActive) {
       transientSceneState.buretteDropPulse = Math.max(0, transientSceneState.buretteDropPulse - delta);
@@ -194,7 +265,7 @@ export function BuretteStand3D() {
       if (isOpen || (i === 0 && pulseActive)) {
         dropPhaseRef.current[i] = (dropPhaseRef.current[i]! + delta * Math.max(speed, 2.2)) % 1.0;
         const p = dropPhaseRef.current[i]!;
-        mesh.position.y = 0.238 - p * p * 0.135;
+        mesh.position.y = 0.238 - p * p * dropSpan;
         mesh.scale.set(0.85 + p * 0.15, 1.15 + p * 0.45, 0.85 + p * 0.15);
         (mesh.material as THREE.MeshPhysicalMaterial).color.set(
           extStore.burette?.colorHex ?? burette.colorHex ?? '#e2ebf1'
@@ -205,16 +276,14 @@ export function BuretteStand3D() {
       }
     }
 
-    if (isOpen && state.clock.elapsedTime - lastEmitRef.current > 0.65) {
+    // Scale real drop interval smoothly with stopcockOpen (0.45s at 0.25 -> 0.12s at 1.0)
+    const emitInterval = THREE.MathUtils.lerp(0.48, 0.12, THREE.MathUtils.clamp(openVal, 0, 1));
+    if (isOpen && state.clock.elapsedTime - lastEmitRef.current > emitInterval) {
       lastEmitRef.current = state.clock.elapsedTime;
       if (typeof extStore.dispenseBuretteDrop === 'function') {
         extStore.dispenseBuretteDrop();
-      } else {
-        const targetId =
-          burette.targetVesselId ?? useLabStore.getState().selectedVesselId ?? 'vessel-erlenmeyer-1';
-        useLabStore
-          .getState()
-          .spawnPlume(targetId, 'diffusion', extStore.burette?.colorHex ?? '#c41e68', [0.02, 0.88, 0.0]);
+      } else if (targetId) {
+        store.spawnPlume(targetId, 'diffusion', extStore.burette?.colorHex ?? '#c41e68', [0.02, 0.88, 0.0]);
       }
     }
   });
@@ -222,10 +291,9 @@ export function BuretteStand3D() {
   const toggleStopcock = (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
     const burette = getEffectiveBurette();
-    const next = !(localOpenRef.current ?? (burette.dropping || burette.stopcockOpen > 0.05));
-    localOpenRef.current = next;
+    const next = !(burette.dropping || burette.stopcockOpen > 0.05);
     transientSceneState.buretteDropPulse = 0.45;
-    getExtendedStore().setBurette?.({ dropping: next, stopcockOpen: next ? 0.65 : 0 });
+    getExtendedStore().setBurette?.({ dropping: next, stopcockOpen: next ? 0.5 : 0 });
   };
 
   const handleTubePointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -305,6 +373,17 @@ export function BuretteStand3D() {
               clearcoatRoughness={0.18}
               envMapIntensity={0.32}
               depthWrite={false}
+            />
+          </mesh>
+          {/* Printed Class A 0–50 mL graduation scale along burette tube */}
+          <mesh position={[0, 0.445, 0]} rotation={[0, Math.PI, 0]} renderOrder={5}>
+            <cylinderGeometry args={[0.0114, 0.0114, 0.33, 20, 1, true]} />
+            <meshBasicMaterial
+              map={scaleTex}
+              transparent
+              opacity={0.92}
+              depthWrite={false}
+              side={THREE.FrontSide}
             />
           </mesh>
           {/* Liquid titrant column colored by loaded reagent */}

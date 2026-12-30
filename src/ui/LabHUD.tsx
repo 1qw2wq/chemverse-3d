@@ -4,9 +4,7 @@ import {
   Atom,
   BookOpen,
   Camera,
-  CloudRain,
   Cpu,
-  Droplets,
   Eye,
   EyeOff,
   Flame,
@@ -15,6 +13,7 @@ import {
   Grid3x3,
   HelpCircle,
   Layers,
+  Lock,
   Maximize2,
   Minus,
   Monitor,
@@ -28,8 +27,8 @@ import {
   Thermometer,
   Timer,
   Trash2,
+  Unlock,
   Video,
-  Waves,
   X,
   Zap,
 } from 'lucide-react';
@@ -124,8 +123,6 @@ export function LabHUD() {
   const selectVessel = useLabStore((s) => s.selectVessel);
   const toggleGrid = useLabStore((s) => s.toggleGrid);
   const updateVesselParam = useLabStore((s) => s.updateVesselParam);
-  const spawnPlume = useLabStore((s) => s.spawnPlume);
-  const clearPlumes = useLabStore((s) => s.clearPlumes);
   const resetBench = useLabStore((s) => s.resetBench);
   const setInventoryOpen = useLabStore((s) => s.setInventoryOpen);
   const setTelemetryOpen = useLabStore((s) => s.setTelemetryOpen);
@@ -140,7 +137,10 @@ export function LabHUD() {
   const placeVesselOnHotplate = useLabStore((s) => s.placeVesselOnHotplate);
   const placeVesselOverBurner = useLabStore((s) => s.placeVesselOverBurner);
   const moveVesselOffHeat = useLabStore((s) => s.moveVesselOffHeat);
+  const setBurette = useLabStore((s) => s.setBurette);
   const setBuretteMounted = useLabStore((s) => s.setBuretteMounted);
+  const refillBurette = useLabStore((s) => s.refillBurette);
+  const setupTitrationBench = useLabStore((s) => s.setupTitrationBench);
   const mountVesselOnStand = useLabStore((s) => s.mountVesselOnStand);
   const toggleThermometer = useLabStore((s) => s.toggleThermometer);
   const moveThermometer = useLabStore((s) => s.moveThermometer);
@@ -561,76 +561,70 @@ export function LabHUD() {
                   </div>
                 );
               })()}
-              <Slider
-                label="Sediment"
-                displayValue={`${Math.round(selectedVessel.sedimentHeight * 100)}%`}
-                min={0}
-                max={0.34}
-                step={0.01}
-                value={selectedVessel.sedimentHeight}
-                onChange={(sedimentHeight) =>
-                  updateVesselParam(selectedVessel.id, { sedimentHeight })
-                }
-              />
-              <Slider
-                label="Luminescence"
-                displayValue={selectedVessel.emissiveIntensity.toFixed(2)}
-                min={0}
-                max={1.2}
-                step={0.05}
-                value={selectedVessel.emissiveIntensity}
-                onChange={(emissiveIntensity) =>
-                  updateVesselParam(selectedVessel.id, { emissiveIntensity })
-                }
-              />
+              {/* Read-only physical reaction state badges (never editable fake sliders!) */}
+              {(selectedVessel.sedimentHeight > 0.01 ||
+                selectedVessel.emissiveIntensity > 0.05 ||
+                selectedVessel.crystalProgress > 0.02 ||
+                selectedVessel.foamExpansion > 0.05) && (
+                <div className="flex flex-wrap gap-1 border-t border-slate-700/45 pt-2">
+                  {selectedVessel.sedimentHeight > 0.01 && (
+                    <span className="rounded border border-amber-400/45 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-medium text-amber-200">
+                      Precipitate: {Math.round(selectedVessel.sedimentHeight * 100)}%
+                    </span>
+                  )}
+                  {selectedVessel.emissiveIntensity > 0.05 && (
+                    <span className="rounded border border-blue-400/45 bg-blue-500/15 px-1.5 py-0.5 text-[9px] font-medium text-blue-200">
+                      Luminescence: Active
+                    </span>
+                  )}
+                  {selectedVessel.crystalProgress > 0.02 && (
+                    <span className="rounded border border-cyan-400/45 bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-medium text-cyan-200">
+                      Crystals: {Math.round(selectedVessel.crystalProgress * 100)}%
+                    </span>
+                  )}
+                  {selectedVessel.foamExpansion > 0.05 && (
+                    <span className="rounded border border-emerald-400/45 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-medium text-emerald-200">
+                      Foam: Active
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-1.5 border-t border-slate-700/45 pt-2">
-                <Button size="sm" variant="secondary" onClick={() => spawnPlume(selectedVessel.id, 'diffusion', '#c41e68')}>
-                  <Droplets className="h-3 w-3 text-pink-400" />
-                  Indicator
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => spawnPlume(selectedVessel.id, 'precipitate_cloud', '#d19b12')}>
-                  <CloudRain className="h-3 w-3 text-amber-300" />
-                  PbI₂
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => spawnPlume(selectedVessel.id, 'clock_wave', '#0d1024')}>
-                  <Waves className="h-3 w-3 text-indigo-400" />
-                  Clock
-                </Button>
-                <Button size="sm" variant="uv" onClick={() => spawnPlume(selectedVessel.id, 'glow', '#1d63e6')}>
-                  <Flame className="h-3 w-3 text-blue-300" />
-                  Luminol
-                </Button>
-              </div>
-              <Button
-                size="sm"
-                variant={standMountedVesselId === selectedVessel.id ? 'default' : 'outline'}
-                className="w-full text-[10px]"
-                onClick={() =>
-                  mountVesselOnStand(
-                    standMountedVesselId === selectedVessel.id ? null : selectedVessel.id
-                  )
-                }
-              >
-                {standMountedVesselId === selectedVessel.id ? 'Take off Stand' : 'Put on Stand'}
-              </Button>
-
-              <div className="flex gap-1.5">
-                <Button size="sm" variant="ghost" className="flex-1 text-[10px] text-slate-400" onClick={() => clearPlumes(selectedVessel.id)}>
-                  Clear Plumes
+                <Button
+                  size="sm"
+                  variant={selectedVessel.sealed ? 'default' : 'outline'}
+                  className="text-[10px]"
+                  onClick={() => updateVesselParam(selectedVessel.id, { sealed: !selectedVessel.sealed })}
+                >
+                  {selectedVessel.sealed ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                  {selectedVessel.sealed ? 'Unseal' : 'Seal Stopper'}
                 </Button>
                 <Button
                   size="sm"
-                  variant="destructive"
-                  className="text-[10px] px-2.5"
-                  title="Delete Vessel (Del)"
-                  aria-label="Delete Vessel"
-                  onClick={() => removeVessel(selectedVessel.id)}
+                  variant={standMountedVesselId === selectedVessel.id ? 'default' : 'outline'}
+                  className="text-[10px]"
+                  onClick={() =>
+                    mountVesselOnStand(
+                      standMountedVesselId === selectedVessel.id ? null : selectedVessel.id
+                    )
+                  }
                 >
-                  <Trash2 className="h-3 w-3" />
-                  Delete
+                  {standMountedVesselId === selectedVessel.id ? 'Off Stand' : 'Put on Stand'}
                 </Button>
               </div>
+
+              <Button
+                size="sm"
+                variant="destructive"
+                className="w-full text-[10px]"
+                title="Delete Vessel (Del)"
+                aria-label="Delete Vessel"
+                onClick={() => removeVessel(selectedVessel.id)}
+              >
+                <Trash2 className="h-3 w-3" />
+                Delete Vessel
+              </Button>
 
               {/* Live Reactions in Beaker */}
               {(() => {
@@ -804,10 +798,21 @@ export function LabHUD() {
                 {burette.mountedOnStand ? 'Take off Stand' : 'Put on Stand'}
               </Button>
             </div>
-            <div className="truncate text-[9.5px] text-slate-400">Loaded: <span className="text-cyan-200">{burette.reagentName}</span></div>
+            <div className="truncate text-[9.5px] text-slate-400">
+              Loaded: <span className="text-cyan-200">{burette.reagentName}</span> • Delivered: <span className="font-mono text-amber-300">{burette.deliveredMl.toFixed(2)} mL</span>
+            </div>
             <div className="flex gap-1.5">
-              <Button size="sm" variant="outline" className="h-6 flex-1 text-[10px]" onClick={() => dispenseBuretteDrop(0.05)}>+0.05 mL Drop</Button>
-              <Button size="sm" variant="secondary" className="h-6 flex-1 text-[10px]" onClick={() => dispenseBuretteDrop(1)}>Dispense 1 mL</Button>
+              <Button size="sm" variant="outline" className="h-6 flex-1 text-[10px]" onClick={() => dispenseBuretteDrop(0.05)}>+0.05 mL</Button>
+              <Button size="sm" variant="secondary" className="h-6 flex-1 text-[10px]" onClick={() => dispenseBuretteDrop(1)}>+1 mL</Button>
+              <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px]" onClick={() => refillBurette()}>Refill</Button>
+            </div>
+            <div className="grid grid-cols-2 gap-1 pt-0.5">
+              <Button size="sm" variant="outline" className="h-5 text-[9px]" onClick={() => setupTitrationBench('strong_acid')}>
+                Strong (HCl)
+              </Button>
+              <Button size="sm" variant="outline" className="h-5 text-[9px]" onClick={() => setupTitrationBench('weak_acid')}>
+                Weak (CH₃COOH)
+              </Button>
             </div>
           </div>
 
@@ -1478,10 +1483,108 @@ export function LabHUD() {
         </div>
       )}
 
-      {/* Physical Dispenser Floating Bar (Pour / Pipette / Spoon) — elevated cleanly above bottom bars, hidden in Electro/Bio/Circuits */}
-      {!showElectroSandbox && stagedReagent && (
-        <div className="pointer-events-none fixed bottom-[76px] inset-x-2 z-30 flex justify-center">
-          <div className="lab-glass-strong pointer-events-auto flex max-w-full flex-col items-center gap-1 rounded-2xl border border-cyan-500/45 px-2.5 py-1.5 shadow-2xl">
+      {/* Top-Center Floating Focus Pill (never collides with bottom Camera bar!) */}
+      {cameraFocusLabel && (
+        <div className="pointer-events-none fixed top-[58px] left-1/2 -translate-x-1/2 z-20">
+          <button
+            onClick={() => setCameraPreset('overview')}
+            className="lab-glass-strong pointer-events-auto rounded-full border border-cyan-400/50 px-3 py-1 text-[10px] font-medium text-cyan-100 shadow-lg cursor-pointer hover:border-cyan-300"
+          >
+            Focus: {cameraFocusLabel} · Reset [1]
+          </button>
+        </div>
+      )}
+
+      {/* Bottom Floating Stack: Dispenser Bar + Titration Control Strip (never overlap each other or ReplayStudioBar!) */}
+      {!showElectroSandbox && (stagedReagent || (burette.visible && burette.mountedOnStand)) && (
+        <div className="pointer-events-none fixed bottom-[68px] inset-x-2 z-30 flex flex-col items-center gap-1.5">
+          {burette.visible && burette.mountedOnStand && (() => {
+            const targetFlask =
+              vessels.find((v) => v.id === burette.targetVesselId) ??
+              vessels.find((v) => Math.hypot(v.position[0] - burette.position[0], v.position[2] - burette.position[2]) < 0.14) ??
+              null;
+            return (
+              <div
+                className="lab-glass-strong pointer-events-auto flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-amber-400/45 px-2.5 py-1 shadow-xl text-[9.5px]"
+                data-testid="titration-control-strip"
+              >
+                <span className="font-semibold text-amber-200">Titration</span>
+                <span className="font-mono text-white tabular-nums">
+                  Delivered: <strong className="text-amber-300">{burette.deliveredMl.toFixed(2)} mL</strong>
+                </span>
+                <span className="hidden sm:inline font-mono text-slate-300 tabular-nums">
+                  Reading: {(burette.capacityMl - burette.volumeMl).toFixed(2)} mL
+                </span>
+                {targetFlask && (
+                  <span className="font-mono text-fuchsia-300 tabular-nums">
+                    pH {targetFlask.pH.toFixed(2)}
+                  </span>
+                )}
+                <div className="flex items-center gap-0.5 rounded border border-slate-700/70 bg-slate-900/90 p-0.5">
+                  {[0.1, 0.2, 0.5].map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => refillBurette(burette.reagentId, m)}
+                      className={cn(
+                        'rounded px-1.5 py-0.5 text-[8.5px] font-mono cursor-pointer',
+                        Math.abs(burette.titrantMolarity - m) < 0.01
+                          ? 'bg-amber-500/25 text-amber-200'
+                          : 'text-slate-400 hover:text-white'
+                      )}
+                    >
+                      {m.toFixed(2)}M
+                    </button>
+                  ))}
+                </div>
+                <Button size="sm" variant="outline" className="h-6 px-1.5 text-[9px]" onClick={() => dispenseBuretteDrop(0.02)}>
+                  ½ Drop
+                </Button>
+                <Button size="sm" variant="outline" className="h-6 px-1.5 text-[9px]" onClick={() => dispenseBuretteDrop(0.05)}>
+                  1 Drop
+                </Button>
+                <Button size="sm" variant="secondary" className="h-6 px-1.5 text-[9px]" onClick={() => dispenseBuretteDrop(1)}>
+                  +1 mL
+                </Button>
+                <Button
+                  size="sm"
+                  variant={burette.flowMode === 'dropwise' ? 'default' : 'outline'}
+                  className="h-6 px-1.5 text-[9px]"
+                  onClick={() => {
+                    const nextMode =
+                      burette.flowMode === 'closed'
+                        ? 'dropwise'
+                        : burette.flowMode === 'dropwise'
+                          ? 'stream'
+                          : 'closed';
+                    setBurette({
+                      flowMode: nextMode,
+                      stopcockOpen: nextMode === 'closed' ? 0 : nextMode === 'dropwise' ? 0.35 : 1.0,
+                      dropping: nextMode !== 'closed',
+                    });
+                  }}
+                >
+                  Stopcock: {burette.flowMode === 'closed' ? 'Closed' : burette.flowMode === 'dropwise' ? 'Dropwise' : 'Stream'}
+                </Button>
+                <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[9px]" onClick={() => refillBurette()}>
+                  Refill 50 mL
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-1.5 text-[9px] text-cyan-200"
+                  onClick={() => {
+                    useTelemetryStore.getState().setPreferredTab('titration');
+                    setTelemetryOpen(true);
+                  }}
+                >
+                  <Activity className="h-3 w-3" />
+                  Plot Curve
+                </Button>
+              </div>
+            );
+          })()}
+          {stagedReagent && (
+          <div className="lab-glass-strong pointer-events-auto flex max-w-[calc(100vw-2rem)] flex-col items-center gap-1 rounded-2xl border border-cyan-500/45 px-2.5 py-1.5 shadow-2xl">
             {stagedReagents.length > 1 && (
               <div className="flex max-w-full flex-wrap items-center justify-center gap-1 border-b border-slate-700/50 pb-1">
                 {stagedReagents.map((b) => (
@@ -1613,41 +1716,32 @@ export function LabHUD() {
             </Button>
             </div>
           </div>
+          )}
         </div>
       )}
 
-      {/* Bottom Floating Dock: Camera Presets + Focus Chip + Replay Studio Bar */}
+      {/* Bottom Floating Dock: Single-line Camera Presets + Replay Studio Bar */}
       <footer className="flex flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="lab-glass pointer-events-auto flex items-center gap-1 rounded-2xl p-1">
-            <div className="flex items-center gap-1 px-1.5 text-[10px] font-medium uppercase text-slate-400">
-              <Camera className="h-3 w-3 text-cyan-400" />
-              <span className="hidden md:inline">View</span>
-            </div>
-            {CAMERA_ORDER.map((id) => {
-              const preset = CAMERA_PRESETS[id];
-              return (
-                <button
-                  key={id}
-                  onClick={() => setCameraPreset(id)}
-                  className={cn(
-                    'rounded-lg px-2 py-1 text-[10px] font-medium transition-all cursor-pointer',
-                    cameraPreset === id && !cameraFocusLabel ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/45' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
-                  )}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+        <div className="lab-glass pointer-events-auto flex shrink-0 items-center gap-1 rounded-2xl p-1 whitespace-nowrap">
+          <div className="flex items-center gap-1 px-1.5 text-[10px] font-medium uppercase text-slate-400">
+            <Camera className="h-3 w-3 text-cyan-400" />
+            <span className="hidden md:inline">View</span>
           </div>
-          {cameraFocusLabel && (
-            <button
-              onClick={() => setCameraPreset('overview')}
-              className="lab-glass-strong pointer-events-auto rounded-full border border-cyan-400/45 px-2.5 py-1 text-[10px] font-medium text-cyan-100 cursor-pointer hover:border-cyan-300"
-            >
-              Focus: {cameraFocusLabel} · Reset [1]
-            </button>
-          )}
+          {CAMERA_ORDER.map((id) => {
+            const preset = CAMERA_PRESETS[id];
+            return (
+              <button
+                key={id}
+                onClick={() => setCameraPreset(id)}
+                className={cn(
+                  'rounded-lg px-2 py-1 text-[10px] font-medium transition-all cursor-pointer',
+                  cameraPreset === id && !cameraFocusLabel ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/45' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                )}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
         </div>
 
         <ReplayStudioBar />

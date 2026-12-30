@@ -18,6 +18,7 @@ export interface VesselSolidChunk {
   colorHex: string;
   localPos: [number, number, number];
   velY: number;
+  vel?: [number, number, number];
   size: number;
   remainingFrac: number;
   reactive: boolean;
@@ -32,8 +33,8 @@ interface ExtendedSolidsStore {
 
 const MAX_METALS = 64;
 const MAX_CRYSTALS = 120;
-const MAX_PLATELETS = 160;
-const MAX_FLOCS = 260;
+const MAX_PLATELETS = 420;
+const MAX_FLOCS = 420;
 
 const ALKALI_METALS = new Set(['na', 'k', 'li']);
 const CRYSTAL_IDS = new Set([
@@ -126,14 +127,14 @@ export function SolidsInSolution3D() {
     []
   );
 
-  // Shimmering flat hexagonal platelet for PbI2 Golden Rain precipitate
-  const plateletGeo = useMemo(() => new THREE.CylinderGeometry(0.0034, 0.0034, 0.0007, 6), []);
+  // Genuinely fine shimmering hexagonal platelet for PbI2 Golden Rain (metallic mica spangles)
+  const plateletGeo = useMemo(() => new THREE.CylinderGeometry(0.002, 0.002, 0.00038, 6), []);
   const plateletMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         color: '#ffffff',
-        roughness: 0.34,
-        metalness: 0.38,
+        roughness: 0.22,
+        metalness: 0.62,
       }),
     []
   );
@@ -202,26 +203,37 @@ export function SolidsInSolution3D() {
       const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
       const spanY = Math.max(0.02, topY - spec.liquidBaseY);
       const localY = spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
-      const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.78);
+      const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.84);
+      const isAlkaliMetal = ALKALI_METALS.has(p.reagentId.toLowerCase()) || p.floating;
 
       const wx = v.position[0] + p.localPos[0] * innerR * vScale;
-      const wy = v.position[1] + localY * vScale;
+      let wy = v.position[1] + localY * vScale;
       const wz = v.position[2] + p.localPos[2] * innerR * vScale;
+
+      // Seat floating alkali metal globules RIGHT ON the curved concave Rankine vortex surface!
+      if (isAlkaliMetal && v.hasStirBar) {
+        const stirNorm = Math.min(v.stirRpm / 600, 2.0);
+        const rNorm = Math.min(1.0, Math.hypot(p.localPos[0], p.localPos[2]));
+        const vortexDrop = 0.015 * stirNorm * Math.exp(-rNorm * rNorm * 5.2);
+        const meniscusLift = 0.0026 * Math.pow(rNorm, 4.0);
+        wy = v.position[1] + (topY - vortexDrop + meniscusLift) * vScale;
+      }
 
       const seed = hashId(p.id);
       const kind = inferKind(p);
       const baseScale =
-        THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.35, 2.2) *
+        THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.25, 2.1) *
         Math.min(1.2, vScale);
 
       dummy.position.set(wx, wy, wz);
 
       if (kind === 'metal' && mCount < MAX_METALS) {
-        const isAlkali = ALKALI_METALS.has(p.reagentId.toLowerCase()) || p.floating;
-        const spin = isAlkali ? t * 5.2 + i : t * (v.stirRpm > 40 ? 2.2 : 0.3) + i * 1.1;
-        dummy.rotation.set(spin * 0.6, spin, spin * 0.4);
-        if (isAlkali) {
-          dummy.scale.set(baseScale * 1.05, baseScale * 0.78, baseScale * 1.05);
+        const spd = p.vel ? Math.hypot(p.vel[0], p.vel[1], p.vel[2]) : Math.abs(p.velY);
+        const spin = isAlkaliMetal ? t * 4.5 + i : (v.stirRpm > 60 ? t * 1.4 : spd * 6.0) + i * 1.1;
+        dummy.rotation.set(spin * 0.5, spin, spin * 0.35);
+        if (isAlkaliMetal) {
+          const wobble = 1 + Math.sin(t * 14.0 + i * 2.1) * 0.08;
+          dummy.scale.set(baseScale * 1.04 * wobble, baseScale * 0.72 / wobble, baseScale * 1.04);
           tmpColor.set('#cbd5e1');
         } else {
           dummy.scale.set(baseScale * 0.95, baseScale * 0.72, baseScale * 1.1);
@@ -232,7 +244,7 @@ export function SolidsInSolution3D() {
         mInst.setColorAt(mCount, tmpColor);
         mCount++;
 
-        if (p.reactive || p.effervescent || isAlkali) {
+        if (p.reactive || p.effervescent || isAlkaliMetal) {
           transientSceneState.activeReactiveOrigins.push({
             vesselId: v.id,
             x: wx,
@@ -243,12 +255,15 @@ export function SolidsInSolution3D() {
           });
         }
       } else if (kind === 'crystal' && cCount < MAX_CRYSTALS) {
-        const spin = t * (v.stirRpm > 40 ? 2.6 : 0.4) + i * 1.3;
-        dummy.rotation.set(spin * 0.7, spin, spin * 0.5);
+        // Tumbling scales with actual 3D velocity — calm resting crystals when stirRpm === 0!
+        const spd = p.vel ? Math.hypot(p.vel[0], p.vel[1], p.vel[2]) : Math.abs(p.velY);
+        const moving = spd > 0.03 || v.stirRpm > 120;
+        const spin = moving ? t * Math.min(3.0, 0.8 + spd * 2.4) + i * 1.3 : seed * Math.PI * 2;
+        dummy.rotation.set(moving ? spin * 0.7 : 0.25 + seed, spin, moving ? spin * 0.45 : seed * 0.5);
         if (seed < 0.5) {
-          dummy.scale.set(baseScale * 0.65, baseScale * 1.65, baseScale * 0.65);
+          dummy.scale.set(baseScale * 0.65, baseScale * 1.55, baseScale * 0.65);
         } else {
-          dummy.scale.set(baseScale * 1.15, baseScale * 0.92, baseScale * 0.85);
+          dummy.scale.set(baseScale * 1.1, baseScale * 0.88, baseScale * 0.82);
         }
         dummy.updateMatrix();
         cInst.setMatrixAt(cCount, dummy.matrix);
@@ -256,14 +271,14 @@ export function SolidsInSolution3D() {
         cInst.setColorAt(cCount, tmpColor);
         cCount++;
       } else if ((kind === 'floc' || kind === 'powder') && isGoldPlatelet(p) && pCount < MAX_PLATELETS) {
-        // Fluttering golden hexagonal PbI2 platelets that glint as they drift & settle
-        const flutter = t * (v.stirRpm > 40 ? 3.8 : 1.5) + i * 1.7;
-        dummy.rotation.set(Math.sin(flutter) * 1.15, flutter * 0.9, Math.cos(flutter * 0.8) * 1.05);
-        const s = baseScale * (0.7 + seed * 0.65);
+        // Fluttering fine golden hexagonal PbI2 platelets like real lead-iodide mica spangles
+        const flutter = t * (v.stirRpm > 40 ? 3.4 : 1.55) + i * 1.7;
+        dummy.rotation.set(Math.sin(flutter) * 1.05, flutter * 0.92, Math.cos(flutter * 0.82) * 1.05);
+        const s = (0.62 + seed * 0.88) * Math.min(1.2, vScale);
         dummy.scale.set(s, s, s);
         dummy.updateMatrix();
-        // Subtle live glint brightness modulation
-        const glint = 0.88 + Math.max(0, Math.sin(flutter * 2.1)) * 0.42;
+        const flash = Math.pow(Math.max(0, Math.sin(flutter * 2.1 + seed * 6.28)), 3.0);
+        const glint = 0.92 + flash * 0.85;
         tmpColor.set(p.colorHex || '#eab308').multiplyScalar(glint);
         pInst.setMatrixAt(pCount, dummy.matrix);
         pInst.setColorAt(pCount, tmpColor);

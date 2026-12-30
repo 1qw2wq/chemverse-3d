@@ -620,4 +620,102 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     for (let i = 0; i < 200; i++) useLabStore.getState().advancePlumes(0.05); // 10 s boiling
     expect(useLabStore.getState().vessels.find((v) => v.id === bVid)!.volumeMl).toBeLessThan(98);
   });
+
+  it('simulates real particle physics: crystals sink unstirred, no clumping, dense PbI2 micro-flocs, distinct darting Na globules', () => {
+    const lab = useLabStore.getState();
+
+    // 1) CuSO4 crystals sink to the floor with stirRpm === 0 (no mid-water hovering)
+    lab.resetBench();
+    const cVid = lab.spawnVessel('beaker', 'CuSO4 Beaker', 250);
+    lab.addReagent(cVid, 'h2o', 5.55, undefined, 100);
+    lab.stageReagentBottle('cuso4', 'spoon');
+    useLabStore.getState().dispenseFromStaged(0.05);
+    expect(
+      useLabStore.getState().solidParticles.filter((p) => p.vesselId === cVid && p.kind === 'crystal').length
+    ).toBeGreaterThan(3);
+    for (let i = 0; i < 120; i++) useLabStore.getState().advancePlumes(0.05); // 6 s
+    const crystals = useLabStore
+      .getState()
+      .solidParticles.filter((p) => p.vesselId === cVid && p.kind === 'crystal');
+    for (const c of crystals) {
+      expect(c.localPos[1]).toBeLessThan(0.2); // rests on/near the floor
+    }
+    // Soft-sphere separation: no two crystals overlap
+    for (let i = 0; i < crystals.length; i++) {
+      for (let j = i + 1; j < crystals.length; j++) {
+        const a = crystals[i]!;
+        const b = crystals[j]!;
+        const d = Math.hypot(
+          a.localPos[0] - b.localPos[0],
+          a.localPos[1] - b.localPos[1],
+          a.localPos[2] - b.localPos[2]
+        );
+        expect(d).toBeGreaterThan(0.02);
+      }
+    }
+
+    // 2) Pb(NO3)2 + KI spawns 90-140 ultra-fine micro-flocs spread through 3D volume
+    lab.resetBench();
+    const pVid = lab.spawnVessel('beaker', 'Precip Beaker', 250);
+    lab.addReagent(pVid, 'h2o', 4.0, undefined, 72);
+    lab.addReagent(pVid, 'pb_no3_2', 0.01, undefined, 10);
+    lab.addReagent(pVid, 'ki', 0.02, undefined, 10);
+    const flocs = useLabStore.getState().solidParticles.filter((p) => p.vesselId === pVid && p.kind === 'floc');
+    expect(flocs.length).toBeGreaterThanOrEqual(90);
+    expect(flocs.length).toBeLessThanOrEqual(140);
+    const ys = flocs.map((f) => f.localPos[1]);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.4);
+    for (const f of flocs) expect(f.size).toBeLessThan(0.55);
+
+    // 3) Na scoop spawns 3-6 distinct globules that dart independently and never overlap
+    lab.resetBench();
+    const nVid = lab.spawnVessel('beaker', 'Na Beaker', 400);
+    lab.addReagent(nVid, 'h2o', 11.1, undefined, 200);
+    lab.stageReagentBottle('na', 'spoon');
+    useLabStore.getState().dispenseFromStaged(0.04);
+    const globules = () =>
+      useLabStore.getState().solidParticles.filter((p) => p.vesselId === nVid && p.floating);
+    expect(globules().length).toBeGreaterThanOrEqual(3);
+    expect(globules().length).toBeLessThanOrEqual(6);
+    const sizes = new Set(globules().map((g) => g.size.toFixed(2)));
+    expect(sizes.size).toBeGreaterThan(1); // varied natural sizes
+    for (let i = 0; i < 60; i++) useLabStore.getState().advancePlumes(0.05); // 3 s
+    const gs = globules();
+    expect(gs.length).toBeGreaterThanOrEqual(3);
+    let maxR = 0;
+    for (const g of gs) maxR = Math.max(maxR, Math.hypot(g.localPos[0], g.localPos[2]));
+    expect(maxR).toBeLessThanOrEqual(0.87);
+    for (let i = 0; i < gs.length; i++) {
+      for (let j = i + 1; j < gs.length; j++) {
+        const a = gs[i]!;
+        const b = gs[j]!;
+        const d = Math.hypot(a.localPos[0] - b.localPos[0], a.localPos[2] - b.localPos[2]);
+        expect(d).toBeGreaterThan(0.03);
+      }
+    }
+  });
+
+  it('hits textbook exact equivalence at 25.00 mL for setupTitrationBench(strong_acid)', () => {
+    const lab = useLabStore.getState();
+    lab.setupTitrationBench('strong_acid');
+
+    // Deliver 24.5 mL of 0.10 M NaOH into 25.0 mL of 0.10 M HCl
+    for (let i = 0; i < 24; i++) useLabStore.getState().dispenseBuretteDrop(1.0);
+    for (let i = 0; i < 10; i++) useLabStore.getState().dispenseBuretteDrop(0.05);
+
+    const beforeEq = useLabStore.getState().vessels.find((v) => v.id === 'vessel-erlenmeyer-1')!;
+    expect(useLabStore.getState().burette.deliveredMl).toBeCloseTo(24.5, 2);
+    expect(beforeEq.pH).toBeLessThan(4.0);
+
+    // Cross equivalence to 25.5 mL -> sharp jump to pH > 10!
+    useLabStore.getState().dispenseBuretteDrop(1.0);
+    const afterEq = useLabStore.getState().vessels.find((v) => v.id === 'vessel-erlenmeyer-1')!;
+    expect(useLabStore.getState().burette.deliveredMl).toBeCloseTo(25.5, 2);
+    expect(afterEq.pH).toBeGreaterThan(10.0);
+
+    // Telemetry recorded explicit (deliveredMl, pH) S-curve points
+    const pts = useTelemetryStore.getState().points;
+    expect(pts.length).toBeGreaterThan(10);
+    expect(pts[pts.length - 1]!.titrationBaseMl).toBeCloseTo(25.5, 1);
+  });
 });
