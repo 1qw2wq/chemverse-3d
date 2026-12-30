@@ -7,6 +7,8 @@ import { getVesselSnapshotOrLive, transientSceneState } from './sceneBridge';
 
 const MAX_BUBBLES = 360;
 const MOBILE_MAX_BUBBLES = 96;
+const MAX_FOAM_COLLAR = 120;
+const MOBILE_MAX_FOAM_COLLAR = 40;
 
 const BUBBLE_VERTEX_SHADER = /* glsl */ `
   varying vec3 vNormalWorld;
@@ -70,6 +72,7 @@ function getBounds(kind: string) {
 
 export function BubblesSystem() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const collarRef = useRef<THREE.InstancedMesh>(null);
   const spawnAccumRef = useRef(0);
   const cursorRef = useRef(0);
   const lastClearNonceRef = useRef(0);
@@ -88,6 +91,7 @@ export function BubblesSystem() {
   );
 
   const sphereGeo = useMemo(() => new THREE.SphereGeometry(1, 10, 8), []);
+  const collarGeo = useMemo(() => new THREE.SphereGeometry(1, 7, 6), []);
   const bubbleMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -98,15 +102,29 @@ export function BubblesSystem() {
       }),
     []
   );
+  const collarMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#eef4f8',
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.35,
+        metalness: 0.0,
+        depthWrite: false,
+      }),
+    []
+  );
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
   useEffect(
     () => () => {
       sphereGeo.dispose();
+      collarGeo.dispose();
       bubbleMat.dispose();
+      collarMat.dispose();
     },
-    [sphereGeo, bubbleMat]
+    [sphereGeo, collarGeo, bubbleMat, collarMat]
   );
 
   useFrame((state, delta) => {
@@ -124,6 +142,10 @@ export function BubblesSystem() {
       }
       inst.count = 0;
       inst.instanceMatrix.needsUpdate = true;
+      if (collarRef.current) {
+        collarRef.current.count = 0;
+        collarRef.current.instanceMatrix.needsUpdate = true;
+      }
       return;
     }
 
@@ -273,14 +295,61 @@ export function BubblesSystem() {
 
     inst.count = visible;
     inst.instanceMatrix.needsUpdate = true;
+
+    // Secondary surface effervescence foam collar clinging along liquid top meniscus during vigorous gas evolution
+    const collarInst = collarRef.current;
+    if (collarInst) {
+      const maxCollar = isMobile ? MOBILE_MAX_FOAM_COLLAR : MAX_FOAM_COLLAR;
+      let cCount = 0;
+      for (let vi = 0; vi < vessels.length && cCount < maxCollar; vi++) {
+        const v = getVesselSnapshotOrLive(vessels[vi]!.id) ?? vessels[vi]!;
+        if (v.shattered || v.volumeMl < 2) continue;
+        const isBoiling = v.temperatureK > 362;
+        const hasGas = v.smokeEmissions.length > 0 || v.foamExpansion > 0.02;
+        if (!isBoiling && !hasGas) continue;
+
+        const bounds = getBounds(v.kind);
+        const vScale = getVesselScale(v.capacityMl);
+        const fillFrac = THREE.MathUtils.clamp(v.volumeMl / Math.max(v.capacityMl, 1), 0.04, 0.96);
+        const topY = THREE.MathUtils.lerp(bounds.baseY, bounds.maxY, fillFrac) * vScale;
+        const rimR = bounds.radius * vScale * 1.06;
+        const perVessel = isBoiling ? 28 : 20;
+        const swirl = v.stirRpm > 20 ? t * Math.min(2.6, v.stirRpm / 420) : 0;
+
+        for (let k = 0; k < perVessel && cCount < maxCollar; k++) {
+          const angle = (k / perVessel) * Math.PI * 2 + swirl + Math.sin(k * 3.1) * 0.14;
+          const rJit = rimR * (0.78 + (k % 5) * 0.055);
+          const pop = 0.65 + 0.35 * Math.sin(t * 7.2 + k * 2.3);
+          const rad = (0.0018 + (k % 3) * 0.001) * pop * Math.min(1.2, vScale);
+          dummy.position.set(
+            v.position[0] + Math.cos(angle) * rJit,
+            v.position[1] + topY + 0.0012,
+            v.position[2] + Math.sin(angle) * rJit
+          );
+          dummy.scale.set(rad * 1.12, rad * 0.62, rad * 1.12);
+          dummy.updateMatrix();
+          collarInst.setMatrixAt(cCount++, dummy.matrix);
+        }
+      }
+      collarInst.count = cCount;
+      collarInst.instanceMatrix.needsUpdate = true;
+    }
   });
 
   return (
-    <instancedMesh
-      ref={meshRef}
-      args={[sphereGeo, bubbleMat, MAX_BUBBLES]}
-      frustumCulled={false}
-      renderOrder={7}
-    />
+    <group>
+      <instancedMesh
+        ref={meshRef}
+        args={[sphereGeo, bubbleMat, MAX_BUBBLES]}
+        frustumCulled={false}
+        renderOrder={7}
+      />
+      <instancedMesh
+        ref={collarRef}
+        args={[collarGeo, collarMat, MAX_FOAM_COLLAR]}
+        frustumCulled={false}
+        renderOrder={7}
+      />
+    </group>
   );
 }

@@ -82,8 +82,8 @@ export function FoamEruption3D() {
       new THREE.MeshStandardMaterial({
         color: '#e3d6b4',
         bumpMap: foamBumpTex,
-        bumpScale: 0.004,
-        roughness: 0.94,
+        bumpScale: 0.0052,
+        roughness: 0.78, // delicate micro-cell wet-foam sheen
         metalness: 0.0,
       }),
     [foamBumpTex]

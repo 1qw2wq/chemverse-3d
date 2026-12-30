@@ -76,19 +76,20 @@ const SMOKE_FRAGMENT_SHADER = /* glsl */ `
     float r = length(centered);
     if (r >= 0.98) discard;
 
-    // Soft feathered procedural FBM cloud mask (zero square quad edges)
-    vec2 nCoord = centered * 1.9 + vec2(vSeed * 7.3, uTime * 0.08 + vSeed * 3.1);
+    // Soft feathered procedural FBM cloud mask with richer rim-lit depth contrast
+    vec2 nCoord = centered * 2.05 + vec2(vSeed * 7.3, uTime * 0.09 + vSeed * 3.1);
     float cloud = fbm2(nCoord);
-    float radial = smoothstep(0.96, 0.14, r);
-    float wisp = smoothstep(0.18, 0.84, cloud + radial * 0.48);
+    float radial = smoothstep(0.96, 0.12, r);
+    float wisp = smoothstep(0.14, 0.82, cloud + radial * 0.52);
     float density = radial * wisp * vAlpha;
     if (density < 0.008) discard;
 
-    // Subtle volumetric top-lit / bottom-shadowed shading
-    float verticalShade = mix(0.68, 1.06, clamp(vUv.y * 0.85 + cloud * 0.25, 0.0, 1.0));
-    vec3 col = vColor * verticalShade * uLightScale;
+    // Volumetric top-lit / bottom-shadowed + subtle rim scattering for thick cascading fog & silky steam
+    float verticalShade = mix(0.62, 1.12, clamp(vUv.y * 0.8 + cloud * 0.3, 0.0, 1.0));
+    float rimScatter = smoothstep(0.35, 0.85, r) * 0.12 * vUv.y;
+    vec3 col = vColor * (verticalShade + rimScatter) * uLightScale;
 
-    gl_FragColor = vec4(col, clamp(density, 0.0, 0.72));
+    gl_FragColor = vec4(col, clamp(density, 0.0, 0.78));
   }
 `;
 

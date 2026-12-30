@@ -32,7 +32,9 @@ interface ExtendedSolidsStore {
 
 const MAX_METALS = 64;
 const MAX_CRYSTALS = 120;
+const MAX_PLATELETS = 160;
 const MAX_FLOCS = 260;
+
 const ALKALI_METALS = new Set(['na', 'k', 'li']);
 const CRYSTAL_IDS = new Set([
   'cuso4',
@@ -52,6 +54,7 @@ const CRYSTAL_IDS = new Set([
   'k4fe_cn_6',
 ]);
 const METAL_IDS = new Set(['na', 'k', 'li', 'ca', 'mg', 'al', 'zn', 'fe', 'cu', 'ag', 'pb', 'sn', 'ni']);
+const GOLD_PLATELET_HEXES = new Set(['#d19b12', '#eab308', '#facc15', '#ca8a04', '#d4a017', '#c89614']);
 
 const SPEC_CACHE: Record<string, VesselGeometrySpec> = {};
 
@@ -79,16 +82,24 @@ function inferKind(p: VesselSolidChunk): SolidParticleKind {
   return 'powder';
 }
 
+function isGoldPlatelet(p: VesselSolidChunk): boolean {
+  const id = p.reagentId.toLowerCase();
+  if (id === 'pbi2') return true;
+  return GOLD_PLATELET_HEXES.has((p.colorHex || '').toLowerCase());
+}
+
 /**
- * 3 physically distinct InstancedMesh layers for in-water particles:
- *  1) Metallic / molten globules (high metalness, low roughness; alkali metals publish live world coords)
+ * 4 physically distinct InstancedMesh layers for in-water particles:
+ *  1) Metallic / molten globules (high metalness, low roughness; alkali metals publish live origins)
  *  2) Translucent faceted crystal shards (octahedral prisms dissolving in solution)
- *  3) Delicate matte precipitate micro-flocs & powders (PbI2 spangles, AgCl, Prussian Blue)
+ *  3) Shimmering hexagonal PbI2 Golden Rain platelets (fluttering spangles w/ metallic glint)
+ *  4) Delicate matte precipitate micro-flocs & powders (AgCl, Prussian Blue, etc.)
  * Zero React re-renders inside useFrame and zero per-frame allocations.
  */
 export function SolidsInSolution3D() {
   const metalRef = useRef<THREE.InstancedMesh>(null);
   const crystalRef = useRef<THREE.InstancedMesh>(null);
+  const plateletRef = useRef<THREE.InstancedMesh>(null);
   const flocRef = useRef<THREE.InstancedMesh>(null);
 
   const metalGeo = useMemo(() => new THREE.IcosahedronGeometry(0.0052, 1), []);
@@ -115,6 +126,18 @@ export function SolidsInSolution3D() {
     []
   );
 
+  // Shimmering flat hexagonal platelet for PbI2 Golden Rain precipitate
+  const plateletGeo = useMemo(() => new THREE.CylinderGeometry(0.0034, 0.0034, 0.0007, 6), []);
+  const plateletMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.34,
+        metalness: 0.38,
+      }),
+    []
+  );
+
   const flocGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0022, 0), []);
   const flocMat = useMemo(
     () =>
@@ -135,25 +158,28 @@ export function SolidsInSolution3D() {
       metalMat.dispose();
       crystalGeo.dispose();
       crystalMat.dispose();
+      plateletGeo.dispose();
+      plateletMat.dispose();
       flocGeo.dispose();
       flocMat.dispose();
     },
-    [metalGeo, metalMat, crystalGeo, crystalMat, flocGeo, flocMat]
+    [metalGeo, metalMat, crystalGeo, crystalMat, plateletGeo, plateletMat, flocGeo, flocMat]
   );
 
   useFrame((state) => {
     const mInst = metalRef.current;
     const cInst = crystalRef.current;
+    const pInst = plateletRef.current;
     const fInst = flocRef.current;
-    if (!mInst || !cInst || !fInst) return;
+    if (!mInst || !cInst || !pInst || !fInst) return;
 
-    // Reset live reactive origins in-place (zero GC)
     transientSceneState.activeReactiveOrigins.length = 0;
 
     const solids = (useLabStore.getState() as unknown as ExtendedSolidsStore).solidParticles;
     if (!solids || solids.length === 0) {
       mInst.count = 0;
       cInst.count = 0;
+      pInst.count = 0;
       fInst.count = 0;
       return;
     }
@@ -161,6 +187,7 @@ export function SolidsInSolution3D() {
     const t = state.clock.elapsedTime;
     let mCount = 0;
     let cCount = 0;
+    let pCount = 0;
     let fCount = 0;
 
     for (let i = 0; i < solids.length; i++) {
@@ -194,7 +221,6 @@ export function SolidsInSolution3D() {
         const spin = isAlkali ? t * 5.2 + i : t * (v.stirRpm > 40 ? 2.2 : 0.3) + i * 1.1;
         dummy.rotation.set(spin * 0.6, spin, spin * 0.4);
         if (isAlkali) {
-          // Molten silvery-pewter globule slightly flattened on meniscus
           dummy.scale.set(baseScale * 1.05, baseScale * 0.78, baseScale * 1.05);
           tmpColor.set('#cbd5e1');
         } else {
@@ -206,7 +232,6 @@ export function SolidsInSolution3D() {
         mInst.setColorAt(mCount, tmpColor);
         mCount++;
 
-        // Publish exact world origin for sparks & dense micro-bubble nucleation
         if (p.reactive || p.effervescent || isAlkali) {
           transientSceneState.activeReactiveOrigins.push({
             vesselId: v.id,
@@ -220,7 +245,6 @@ export function SolidsInSolution3D() {
       } else if (kind === 'crystal' && cCount < MAX_CRYSTALS) {
         const spin = t * (v.stirRpm > 40 ? 2.6 : 0.4) + i * 1.3;
         dummy.rotation.set(spin * 0.7, spin, spin * 0.5);
-        // Faceted prismatic shard variation
         if (seed < 0.5) {
           dummy.scale.set(baseScale * 0.65, baseScale * 1.65, baseScale * 0.65);
         } else {
@@ -231,11 +255,24 @@ export function SolidsInSolution3D() {
         tmpColor.set(p.colorHex || '#1c7ca6');
         cInst.setColorAt(cCount, tmpColor);
         cCount++;
+      } else if ((kind === 'floc' || kind === 'powder') && isGoldPlatelet(p) && pCount < MAX_PLATELETS) {
+        // Fluttering golden hexagonal PbI2 platelets that glint as they drift & settle
+        const flutter = t * (v.stirRpm > 40 ? 3.8 : 1.5) + i * 1.7;
+        dummy.rotation.set(Math.sin(flutter) * 1.15, flutter * 0.9, Math.cos(flutter * 0.8) * 1.05);
+        const s = baseScale * (0.7 + seed * 0.65);
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        // Subtle live glint brightness modulation
+        const glint = 0.88 + Math.max(0, Math.sin(flutter * 2.1)) * 0.42;
+        tmpColor.set(p.colorHex || '#eab308').multiplyScalar(glint);
+        pInst.setMatrixAt(pCount, dummy.matrix);
+        pInst.setColorAt(pCount, tmpColor);
+        pCount++;
       } else if (fCount < MAX_FLOCS) {
         const spin = t * (v.stirRpm > 40 ? 1.8 : 0.25) + i * 0.9;
         dummy.rotation.set(spin, spin * 0.6, spin * 0.3);
         const fScale = baseScale * (0.65 + seed * 0.85);
-        dummy.scale.set(fScale * 1.35, fScale * 0.52, fScale * 1.15); // delicate swirling flake/floc
+        dummy.scale.set(fScale * 1.35, fScale * 0.52, fScale * 1.15);
         dummy.updateMatrix();
         fInst.setMatrixAt(fCount, dummy.matrix);
         tmpColor.set(p.colorHex || '#d4d8dd');
@@ -251,6 +288,10 @@ export function SolidsInSolution3D() {
     cInst.count = cCount;
     cInst.instanceMatrix.needsUpdate = true;
     if (cInst.instanceColor) cInst.instanceColor.needsUpdate = true;
+
+    pInst.count = pCount;
+    pInst.instanceMatrix.needsUpdate = true;
+    if (pInst.instanceColor) pInst.instanceColor.needsUpdate = true;
 
     fInst.count = fCount;
     fInst.instanceMatrix.needsUpdate = true;
@@ -268,6 +309,12 @@ export function SolidsInSolution3D() {
       <instancedMesh
         ref={crystalRef}
         args={[crystalGeo, crystalMat, MAX_CRYSTALS]}
+        frustumCulled={false}
+        renderOrder={5}
+      />
+      <instancedMesh
+        ref={plateletRef}
+        args={[plateletGeo, plateletMat, MAX_PLATELETS]}
         frustumCulled={false}
         renderOrder={5}
       />

@@ -58,6 +58,30 @@ const STAND_MOUNTABLE_KINDS = new Set([
 const STAND_POS: [number, number, number] = [-0.36, BENCH_TOP_Y, 0.14];
 
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
+function createFloorCausticTexture(size = 128): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const half = size * 0.5;
+    ctx.clearRect(0, 0, size, size);
+    // Soft radial caustic glow + delicate bright refractive ring
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0.0, 'rgba(255,255,255,0.48)');
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.22)');
+    grad.addColorStop(0.68, 'rgba(255,255,255,0.36)');
+    grad.addColorStop(0.86, 'rgba(255,255,255,0.12)');
+    grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const SHARD_LAYOUT = [
   { x: -0.055, z: 0.032, ry: 0.4, rx: 0.12, sx: 0.042, sz: 0.032 },
   { x: 0.062, z: -0.025, ry: 1.9, rx: -0.08, sx: 0.05, sz: 0.028 },
@@ -91,6 +115,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const ringRef = useRef<THREE.Mesh>(null);
   const crackMeshRef = useRef<THREE.Mesh>(null);
   const frostMeshRef = useRef<THREE.Mesh>(null);
+  const causticMeshRef = useRef<THREE.Mesh>(null);
   const pourStreamRef = useRef<THREE.Mesh>(null);
   const snapGhostRef = useRef<THREE.Mesh>(null);
   const draggingRef = useRef(false);
@@ -127,6 +152,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   );
   const crackTex = useMemo(() => createGlassCrackTexture(512), []);
   const frostTex = useMemo(() => createFrostTexture(512), []);
+  const causticTex = useMemo(() => createFloorCausticTexture(128), []);
 
   const liquidMat = useMemo(() => createLiquidDiffusionMaterial(), []);
 
@@ -135,14 +161,14 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       new THREE.MeshPhysicalMaterial({
         color: new THREE.Color('#f4f7fa'),
         transparent: true,
-        opacity: 0.085,
-        roughness: 0.14,
+        opacity: 0.09,
+        roughness: 0.08,
         metalness: 0.0,
         ior: 1.47,
-        reflectivity: 0.28,
-        clearcoat: 0.1,
-        clearcoatRoughness: 0.2,
-        envMapIntensity: 0.28,
+        reflectivity: 0.52,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 0.42,
         depthWrite: false,
         side: THREE.FrontSide,
       }),
@@ -185,6 +211,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   useEffect(() => () => graduationsTex.dispose(), [graduationsTex]);
   useEffect(() => () => crackTex.dispose(), [crackTex]);
   useEffect(() => () => frostTex.dispose(), [frostTex]);
+  useEffect(() => () => causticTex.dispose(), [causticTex]);
   useEffect(() => () => shardGeo.dispose(), [shardGeo]);
   useEffect(() => () => pourGeo.dispose(), [pourGeo]);
   useEffect(
@@ -502,6 +529,19 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       stirBarRef.current.rotation.y += Math.min(radPerSec, 18) * delta;
     }
 
+    // Transmitted liquid floor caustic pool (sapphire for CuSO4, rose for Phenolphthalein, etc.)
+    if (causticMeshRef.current) {
+      const showCaustic = !v.shattered && v.volumeMl > 2 && v.sedimentHeight < 0.22;
+      causticMeshRef.current.visible = showCaustic;
+      if (showCaustic) {
+        const cm = causticMeshRef.current.material as THREE.MeshBasicMaterial;
+        cm.color.set(v.baseColorHex);
+        const clarity = THREE.MathUtils.clamp(1.15 - v.baseOpacity * 0.72, 0.25, 0.85);
+        const modeScale = store.lightingMode === 'daylight' ? 0.52 : store.lightingMode === 'dim' ? 0.36 : 0.22;
+        cm.opacity = clarity * modeScale * THREE.MathUtils.clamp(v.volumeMl / 40, 0.25, 1.0);
+      }
+    }
+
     // Subtle pulse on selection ring (understated matte ring, no neon glare)
     if (ringRef.current) {
       const mat = ringRef.current.material as THREE.MeshBasicMaterial;
@@ -798,6 +838,25 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             color="#020617"
             transparent
             opacity={0.22}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
+      {/* Lightweight transmitted liquid floor caustic pool tinted to live solution color */}
+      {!vesselMeta.shattered && (
+        <mesh
+          ref={causticMeshRef}
+          position={[0.012, 0.0022, 0.012]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          visible={false}
+        >
+          <circleGeometry args={[spec.outerRadius * 1.24, 24]} />
+          <meshBasicMaterial
+            map={causticTex}
+            color={vesselMeta.baseColorHex}
+            transparent
+            opacity={0.22}
+            blending={THREE.AdditiveBlending}
             depthWrite={false}
           />
         </mesh>

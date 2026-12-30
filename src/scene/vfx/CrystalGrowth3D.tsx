@@ -45,10 +45,10 @@ export function CrystalGrowth3D() {
     () =>
       new THREE.MeshStandardMaterial({
         color: '#e5ebf0',
-        roughness: 0.52,
-        metalness: 0.04,
+        roughness: 0.28, // crisp faceted translucent crystal needles
+        metalness: 0.08,
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.88,
       }),
     []
   );

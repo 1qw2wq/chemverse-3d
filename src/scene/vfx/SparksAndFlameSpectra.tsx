@@ -86,12 +86,23 @@ function createPhotographicStreakTexture(w = 32, h = 96): THREE.CanvasTexture {
 export function SparksAndFlameSpectra() {
   const { camera } = useThree();
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const wispRef = useRef<THREE.Mesh>(null);
+  const emberLightRef = useRef<THREE.PointLight>(null);
   const cursorRef = useRef(0);
   const autoAccumRef = useRef(0);
   const lastClearNonceRef = useRef(0);
 
   const streakTex = useMemo(() => createPhotographicStreakTexture(32, 96), []);
   const planeGeo = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
+  const wispGeo = useMemo(() => {
+    const pts: THREE.Vector2[] = [
+      new THREE.Vector2(0.0004, 0),
+      new THREE.Vector2(0.0085, 0.006),
+      new THREE.Vector2(0.0065, 0.022),
+      new THREE.Vector2(0.0003, 0.042),
+    ];
+    return new THREE.LatheGeometry(pts, 12);
+  }, []);
   const sparkMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
@@ -136,10 +147,11 @@ export function SparksAndFlameSpectra() {
   useEffect(
     () => () => {
       planeGeo.dispose();
+      wispGeo.dispose();
       sparkMat.dispose();
       streakTex.dispose();
     },
-    [planeGeo, sparkMat, streakTex]
+    [planeGeo, wispGeo, sparkMat, streakTex]
   );
 
   const spawnSingle = (
@@ -220,7 +232,41 @@ export function SparksAndFlameSpectra() {
       transientSceneState.sparkBurstQueue.length = 0;
       inst.count = 0;
       inst.instanceMatrix.needsUpdate = true;
+      if (wispRef.current) wispRef.current.visible = false;
+      if (emberLightRef.current) emberLightRef.current.intensity = 0;
       return;
+    }
+
+    // Flickering alkali-metal ignition flame wisp + dynamic amber/lilac ember light
+    const liveOrigins = transientSceneState.activeReactiveOrigins;
+    let flameOrigin: (typeof liveOrigins)[number] | null = null;
+    for (let oi = 0; oi < liveOrigins.length; oi++) {
+      const ro = liveOrigins[oi]!;
+      if (ro.element === 'na' || ro.element === 'k' || ro.element === 'li') {
+        const rv = store.vessels.find((it) => it.id === ro.vesselId);
+        if (rv && !rv.shattered && rv.volumeMl >= 1 && REACTIVE_MEDIA_KEYS.some((k) => (rv.contents[k] ?? 0) > 0.0005)) {
+          flameOrigin = ro;
+          break;
+        }
+      }
+    }
+    if (wispRef.current && emberLightRef.current) {
+      if (flameOrigin) {
+        const flicker = 0.86 + Math.sin(t * 31.0) * 0.16 + Math.cos(t * 19.0) * 0.1;
+        const fCol = flameOrigin.element === 'k' ? '#d8b4fe' : flameOrigin.element === 'li' ? '#fb7185' : '#fb923c';
+        wispRef.current.visible = true;
+        wispRef.current.position.set(flameOrigin.x, flameOrigin.y + 0.002, flameOrigin.z);
+        wispRef.current.scale.set(0.85 * flicker, 0.95 * flicker, 0.85 * flicker);
+        const wMat = wispRef.current.material as THREE.MeshBasicMaterial;
+        wMat.color.set(fCol);
+        wMat.opacity = 0.58 * flicker;
+        emberLightRef.current.position.set(flameOrigin.x, flameOrigin.y + 0.028, flameOrigin.z);
+        emberLightRef.current.color.set(fCol);
+        emberLightRef.current.intensity = (store.lightingMode === 'daylight' ? 0.55 : 1.15) * flicker;
+      } else {
+        wispRef.current.visible = false;
+        emberLightRef.current.intensity = 0;
+      }
     }
 
     while (transientSceneState.sparkBurstQueue.length > 0) {
@@ -388,11 +434,24 @@ export function SparksAndFlameSpectra() {
   });
 
   return (
-    <instancedMesh
-      ref={meshRef}
-      args={[planeGeo, sparkMat, MAX_SPARKS]}
-      frustumCulled={false}
-      renderOrder={11}
-    />
+    <group>
+      <instancedMesh
+        ref={meshRef}
+        args={[planeGeo, sparkMat, MAX_SPARKS]}
+        frustumCulled={false}
+        renderOrder={11}
+      />
+      <mesh ref={wispRef} geometry={wispGeo} visible={false} renderOrder={11}>
+        <meshBasicMaterial
+          color="#fb923c"
+          transparent
+          opacity={0.55}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <pointLight ref={emberLightRef} intensity={0} distance={0.75} decay={2} color="#fb923c" />
+    </group>
   );
 }

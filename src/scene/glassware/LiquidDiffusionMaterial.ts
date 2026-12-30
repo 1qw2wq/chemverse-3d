@@ -194,10 +194,11 @@ const FRAGMENT_SHADER = /* glsl */ `
     // Keep authentic dark solutions rich without crushing them to black
     vec3 col = mix(uBaseColor, uBaseColor * (0.72 + 0.28 * beerTint), 0.65);
 
-    // Gentle caustic shimmer near the vessel floor for clear/translucent liquids
-    float bottomBand = (1.0 - smoothstep(0.0, 0.34, yNorm)) * (1.0 - smoothstep(0.45, 0.85, uBaseOpacity));
-    float caustic = pow(max(turbB, 0.0), 2.2) * bottomBand * (0.12 * (1.0 - uLightingDim * 0.6));
-    col += vec3(0.92, 0.96, 1.0) * caustic;
+    // Animated interior caustic shimmer near vessel floor for clear/translucent liquids
+    float bottomBand = (1.0 - smoothstep(0.0, 0.28, yNorm)) * (1.0 - smoothstep(0.42, 0.88, uBaseOpacity));
+    float cWave = sin(pNorm.x * 16.0 + uTime * 2.2 + turbA * 4.5) * cos(pNorm.z * 16.0 - uTime * 1.9 + turbB * 4.2);
+    float caustic = pow(max(0.5 + 0.5 * cWave, 0.0), 3.0) * bottomBand * (0.2 * (1.0 - uLightingDim * 0.55));
+    col += mix(uBaseColor * 1.4, vec3(0.95, 0.98, 1.0), 0.65) * caustic;
 
     float alpha = uBaseOpacity;
     float matteMask = 0.0;
@@ -238,12 +239,13 @@ const FRAGMENT_SHADER = /* glsl */ `
       float w = 0.0;
 
       if (kind < 0.5) {
-        // Silky ink-in-water titration & dye diffusion tendrils
-        float core = 1.0 - smoothstep(radius * 0.12, radius * 1.08, dist);
-        float ribbon = smoothstep(0.24, 0.78, tendrilField + core * 0.36);
-        w = core * (0.38 + 0.76 * ribbon) * intensity;
-        col = mix(col, pColor, clamp(w * 0.86, 0.0, 0.92));
-        alpha = max(alpha, clamp(alpha + w * 0.3, 0.0, 0.9));
+        // Silky curling ink-in-water titration & dye diffusion ribbons (ridge-curl contrast)
+        float core = 1.0 - smoothstep(radius * 0.1, radius * 1.1, dist);
+        float ridge = 1.0 - abs(tendrilField * 2.0 - 1.0);
+        float ribbon = smoothstep(0.32, 0.86, mix(tendrilField, ridge, 0.52) + core * 0.34);
+        w = core * (0.34 + 0.82 * ribbon) * intensity;
+        col = mix(col, pColor, clamp(w * 0.88, 0.0, 0.94));
+        alpha = max(alpha, clamp(alpha + w * 0.34, 0.0, 0.92));
       } else if (kind < 1.5) {
         // Matte turbid precipitate cloudburst drifting down
         float cloudNoise = mix(turbA, turbB, 0.62);
@@ -305,32 +307,36 @@ const FRAGMENT_SHADER = /* glsl */ `
       matteMask = max(matteMask, frostMask);
     }
 
-    // Restrained physical lighting + crisp tilted specular glints on top liquid ripples
-    float fresnel = pow(max(1.0 - ndotv, 0.0), 3.6);
-    vec3 lightDir = normalize(vec3(0.45, 0.85, 0.55));
-    vec3 H = normalize(lightDir + V);
-    float specSide = pow(max(dot(N, H), 0.0), 26.0) * (1.0 - vIsTop);
-    float specTop = pow(max(dot(N, H), 0.0), 56.0) * vIsTop;
+    // Dual-light studio softbox reflections + wet refractive Fresnel sheen
+    float fresnel = pow(max(1.0 - ndotv, 0.0), 3.8);
+    vec3 L1 = normalize(vec3(0.42, 0.88, 0.48));
+    vec3 L2 = normalize(vec3(-0.55, 0.78, -0.35));
+    vec3 H1 = normalize(L1 + V);
+    vec3 H2 = normalize(L2 + V);
+    float specSide = (pow(max(dot(N, H1), 0.0), 32.0) * 0.7 + pow(max(dot(N, H2), 0.0), 28.0) * 0.35) * (1.0 - vIsTop);
+    float specTop = (pow(max(dot(N, H1), 0.0), 64.0) * 0.85 + pow(max(dot(N, H2), 0.0), 54.0) * 0.55) * vIsTop;
 
     float glossSuppress = 1.0 - clamp(matteMask, 0.0, 1.0);
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float sheenScale = mix(0.22, 1.0, clamp(luma * 2.5, 0.0, 1.0));
-    vec3 sheenTint = mix(col * 1.3 + vec3(0.05), vec3(0.92, 0.95, 0.98), 0.42);
+    float sheenScale = mix(0.32, 1.0, clamp(luma * 2.4, 0.0, 1.0));
+    vec3 sheenTint = mix(col * 1.28 + vec3(0.06), vec3(0.95, 0.97, 1.0), 0.58);
 
-    float ambientFactor = mix(1.0, 0.48, uLightingDim);
-    float diffLight = 0.78 + 0.22 * max(dot(N, lightDir), 0.0);
+    float ambientFactor = mix(1.0, 0.5, uLightingDim);
+    float diffLight = 0.78 + 0.22 * max(dot(N, L1), 0.0);
     vec3 lit = col * (diffLight * ambientFactor + 0.08);
-    lit += sheenTint * (fresnel * 0.028 * ambientFactor + specSide * 0.018 * ambientFactor + specTop * 0.22 * ambientFactor) * sheenScale * glossSuppress;
+    lit += sheenTint * (fresnel * 0.065 * ambientFactor + specSide * 0.055 * ambientFactor + specTop * 0.42 * ambientFactor) * sheenScale * glossSuppress;
     lit += emissiveAccum;
 
-    // Subtle refractive capillary meniscus contact line at top rim (yNorm in [0.955, 1.0])
-    float meniscusLine = smoothstep(0.955, 0.992, yNorm) * (1.0 - smoothstep(0.992, 1.0, yNorm));
-    lit += sheenTint * meniscusLine * 0.055 * ambientFactor * glossSuppress;
+    // Double-band refractive capillary meniscus contact line at top rim (yNorm in [0.94, 1.0])
+    float tirDarkBand = exp(-pow((yNorm - 0.96) * 58.0, 2.0));
+    float brightRim = exp(-pow((yNorm - 0.986) * 72.0, 2.0));
+    lit *= mix(1.0, 0.72, tirDarkBand * 0.55 * glossSuppress);
+    lit += vec3(0.94, 0.97, 1.0) * brightRim * 0.16 * ambientFactor * sheenScale * glossSuppress;
 
     // Physically translucent center, slightly deeper opacity along curved glass edges
-    float opticalAlpha = mix(alpha * 0.84, min(0.96, alpha * 1.18), edgePath * glossSuppress);
+    float opticalAlpha = mix(alpha * 0.82, min(0.96, alpha * 1.2), edgePath * glossSuppress);
     opticalAlpha = mix(opticalAlpha, alpha, matteMask);
-    gl_FragColor = vec4(lit, clamp(opticalAlpha + fresnel * 0.03 * glossSuppress + specTop * 0.08 * glossSuppress, 0.12, 0.98));
+    gl_FragColor = vec4(lit, clamp(opticalAlpha + fresnel * 0.055 * glossSuppress + specTop * 0.14 * glossSuppress, 0.12, 0.98));
   }
 `;
 

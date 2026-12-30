@@ -245,6 +245,23 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Cinematic Liquid Optics & Reaction VFX Upgrade (Verified)
+- **Liquid Optics & Borosilicate Contrast (`@scene-vfx`):**
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts`: Dual-light studio softbox reflections (`pow(..., 64.0)`) + Fresnel reflection (`pow(1 - ndotv, 3.8)`), **double-band refractive capillary meniscus contact line**, animated interior floor caustic shimmer, sharper helical ink-in-water diffusion ribbons (`FrontSide`, 3-octave FBM, bounded `swirlCoord()`).
+  - `src/scene/glassware/BorosilicateVessel.tsx`: Transmitted tinted floor caustic disc (`CanvasTexture`) + crisp borosilicate catchlights (`clearcoat: 0.45`, `opacity: 0.09`).
+- **Upgraded Reaction VFX (`@scene-vfx`):**
+  - `src/scene/vfx/BubblesSystem.tsx`: Surface effervescence **meniscus fizz-bubble collar** (`120` desktop / `40` mobile) clustering & popping on gas-evolving liquid surfaces.
+  - `src/scene/vfx/SolidsInSolution3D.tsx`: 4th `InstancedMesh` layer of **fluttering golden hexagonal `PbI₂` platelets** (`roughness: 0.34, metalness: 0.38`) with specular glint.
+  - `src/scene/vfx/SparksAndFlameSpectra.tsx`: Flickering **element-tinted surface ignition flame wisp** (`Na`/`K`/`Li`) + dynamic `pointLight` illuminating the vortex & beaker base alongside blackbody sparks & starburst forks.
+  - `src/scene/vfx/VolumetricSmokeSystem.tsx`, `FoamEruption3D.tsx`, `CrystalGrowth3D.tsx`: Enhanced volumetric rim scattering, micro-cell foam sheen, and crisp faceted translucent crystals.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 77/77 passed** (`Duration 4.71s`)
+  - `GITHUB_PAGES=true npm run build` & local `npm run build` -> **both exit 0** (`precache 27 entries / 16985.43 KiB`)
+  - Headless Chromium (**0 console / page / WebGL errors**): verified all 4 hero close-ups (`CuSO₄` sapphire caustic & crystals, `Phenolphthalein` magenta Erlenmeyer, `PbI₂` golden rain hexagonal platelets, and `Na` ignition flame wisp + amber glow + meniscus fizz collar + blackbody sparks at `1200 RPM`).
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.
