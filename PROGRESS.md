@@ -369,6 +369,31 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 13/14 — Solid Dispense Realism, Dry Beaker Physics, Grounded Bottle Ring, Zero Fume-Hood Z-Fighting & Manual Indicator Titration (Verified)
+- **Physically Valid Dispense Tools & Dry Beaker Physics (`@ui-curriculum`):**
+  - `src/store/labStore.ts` & `src/ui/LabHUD.tsx`: Exported `PIECE_METALS` & `getAllowedDispenseModes(reagentId, phase)` (`piece metals` -> `Forceps` only; `dry solids` -> `Spoon` + `Shake`; `pure liquids/acids` -> `Pour` + `Pipette`; `crystalline aqueous salts` -> `Pour` + `Pipette` + `Spoon`). Enforced in `stageReagentBottle` & `setStagedToolMode`.
+  - Adding dry solids into a dry empty beaker keeps `volumeMl === 0` (no fake water puddle), suppresses premature reactions/steam/dissolution while `volumeMl < 1`, and still spawns dry solid chunks on the glass bottom; pouring `h2o` or acid immediately erupts the real exothermic reaction!
+- **Manual Indicator-Only Titration (`@ui-curriculum`):**
+  - `src/store/labStore.ts` & `src/ui/LabHUD.tsx`: Removed pre-loaded `phenolphthalein` from `setupTitrationBench` and `loadCourseSetup('ap-titration' | 'al-standard-titration')` (explicit `titration_swirl` showcase demo preserved); `dispenseBuretteDrop` only spawns indicator swirls when an indicator is actually present; Titration Strip shows amber hint badge **`No indicator (add from Reagents)`** when none is loaded.
+- **Grounded Bottle Ring, Dry Shake & Dry Solids (`@scene-vfx`):**
+  - `src/scene/equipment/ReagentDispenser3D.tsx`: Decoupled `activeRingRef` outside `bottleGroupRef` (stays flat on benchtop, hides when lifted/tilted); guarded `pourStreamRef` with `!isSolid` so `Shake` emits only dry tumbling grains.
+  - `src/scene/vfx/SolidsInSolution3D.tsx`: Added `isDry = v.volumeMl < 1` guard so solids sit cleanly on the dry glass floor and never morph dry `Na` into molten beads or emit water-reaction sparks/flames.
+- **Zero Fume-Hood Z-Fighting (`@scene-vfx`):**
+  - `src/scene/LabEnvironment.tsx`: Shrunk spill floor (`0.852`, lifted `+1 mm`), lifted side walls (`+2 mm`), offset rear phenolic baffle/louvers/header/duct, confined `<Grid>` to open left benchtop, lifted `<ContactShadows>` `+1.6 mm` above `<Grid>`, and trimmed backsplash inside side walls.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 84/84 passed** (`Duration 3.99s`: `chemistry` 35/35, `electro-bio-circuits` 20/20, `curriculum` 24/24, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (`3350 modules`, `precache 27 entries / 17081.31 KiB`)
+  - Local `npm run build` (`/` base in `dist/`) -> **exit 0** (`3350 modules`, `precache 27 entries / 17081.13 KiB`)
+  - Headless Chromium (**0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**):
+    - `s14-01-fumehood-seam-closeup.png`: Spotless fume hood wall, spill floor, and benchtop seams (zero Z-fighting).
+    - `s14-02-titration-no-indicator.png`: `Strong (HCl)` dispensed past `25.0 mL` (`26.05 mL`, `pH 11.39`) stays colorless with `No indicator (add from Reagents)` badge.
+    - `s14-03-na-dry-beaker-forceps.png`: `Na` shows only `Forceps` / `Drop Piece (Forceps)`; `VOL: 0/250 mL`, 3 dry pewter chunks calmly resting on dry glass bottom (no puddle/steam).
+    - `s14-04-na-plus-h2o-erupts.png`: Pouring `H₂O` (`Pour | Pipette`) onto dry `Na` immediately triggers `Sodium + Water Violent Redox` (`82.7 °C`, `pH 12.92`, `4/250 mL`, flames & steam).
+    - `s14-05-dry-powder-shake.png`: `NaHCO₃` shows `Spoon | Shake | Hold to Shake` (no `Pipette`), `VOL: 0/250 mL`, dry powder specks, flat grounded ring, zero liquid stream.
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

@@ -199,10 +199,14 @@ export function SolidsInSolution3D() {
 
       const spec = getSpec(v.kind);
       const vScale = getVesselScale(v.capacityMl);
+      const isDry = v.volumeMl < 1;
       const fillFrac = THREE.MathUtils.clamp(v.volumeMl / Math.max(v.capacityMl, 1), 0.04, 0.96);
       const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
       const spanY = Math.max(0.02, topY - spec.liquidBaseY);
-      const localY = spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
+      // In a dry empty beaker (volumeMl < 1), seat solids cleanly on the dry glass bottom!
+      const localY = isDry
+        ? spec.liquidBaseY + 0.005 + Math.min(1, Math.max(0, p.localPos[1])) * 0.008
+        : spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
       const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.84);
       const isAlkaliMetal = ALKALI_METALS.has(p.reagentId.toLowerCase()) || p.floating;
 
@@ -210,8 +214,8 @@ export function SolidsInSolution3D() {
       let wy = v.position[1] + localY * vScale;
       const wz = v.position[2] + p.localPos[2] * innerR * vScale;
 
-      // Seat floating alkali metal globules RIGHT ON the curved concave Rankine vortex surface!
-      if (isAlkaliMetal && v.hasStirBar) {
+      // Seat floating alkali metal globules RIGHT ON the curved concave Rankine vortex surface (ONLY when liquid is present!)
+      if (!isDry && isAlkaliMetal && v.hasStirBar) {
         const stirNorm = Math.min(v.stirRpm / 600, 2.0);
         const rNorm = Math.min(1.0, Math.hypot(p.localPos[0], p.localPos[2]));
         const vortexDrop = 0.015 * stirNorm * Math.exp(-rNorm * rNorm * 5.2);
@@ -230,12 +234,16 @@ export function SolidsInSolution3D() {
       if (kind === 'metal' && mCount < MAX_METALS) {
         const elId = p.reagentId.toLowerCase();
         const spd = p.vel ? Math.hypot(p.vel[0], p.vel[1], p.vel[2]) : Math.abs(p.velY);
-        const spin = isAlkaliMetal ? t * 4.5 + i : (v.stirRpm > 60 ? t * 1.4 : spd * 6.0) + i * 1.1;
-        dummy.rotation.set(spin * 0.5, spin, spin * 0.35);
+        const spin = isDry
+          ? seed * Math.PI * 2
+          : isAlkaliMetal
+            ? t * 4.5 + i
+            : (v.stirRpm > 60 ? t * 1.4 : spd * 6.0) + i * 1.1;
+        dummy.rotation.set(isDry ? 0.22 + seed : spin * 0.5, spin, isDry ? seed * 0.5 : spin * 0.35);
         const toneVar = 0.9 + seed * 0.2;
         if (isAlkaliMetal) {
-          if (p.localPos[1] > 0.97) {
-            // Falling freshly cut angular metallic pewter-silver nugget!
+          if (isDry || p.localPos[1] > 0.97) {
+            // Calm dry resting / falling freshly cut angular metallic pewter-silver nugget!
             dummy.scale.set(baseScale * 1.05, baseScale * 0.84, baseScale * 0.92);
             tmpColor.set('#8f98a6').multiplyScalar(toneVar);
           } else {
@@ -273,7 +281,7 @@ export function SolidsInSolution3D() {
         mInst.setColorAt(mCount, tmpColor);
         mCount++;
 
-        if (p.reactive || p.effervescent || isAlkaliMetal) {
+        if (!isDry && (p.reactive || p.effervescent || isAlkaliMetal)) {
           transientSceneState.activeReactiveOrigins.push({
             vesselId: v.id,
             x: wx,

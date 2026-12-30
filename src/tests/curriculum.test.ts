@@ -8,6 +8,7 @@ import {
 } from '@/store/curriculumStore';
 import {
   getActiveVesselReactions,
+  getAllowedDispenseModes,
   getVesselThermalStatus,
   resolveSafeBenchPos,
   useLabStore,
@@ -785,5 +786,71 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     useLabStore.getState().setBurner({ position: [vBench.position[0], bp[1], vBench.position[2]] });
     const vElevated = useLabStore.getState().vessels.find((v) => v.id === vid)!;
     expect(vElevated.position[1]).toBeCloseTo(bp[1] + 0.185, 3);
+  });
+
+  it('enforces valid dispense modes per reagent phase and keeps dry solid beakers free of fake water puddles/steam', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+
+    // 1) Pure metal allows ONLY forceps ('spoon'); dry salt allows spoon + shake ('pour'); pure liquid allows pour + pipette
+    expect(getAllowedDispenseModes('na', 'solid')).toEqual(['spoon']);
+    expect(getAllowedDispenseModes('nacl', 'solid')).toEqual(['spoon', 'pour']);
+    expect(getAllowedDispenseModes('h2o', 'liquid')).toEqual(['pour', 'pipette']);
+    expect(getAllowedDispenseModes('cuso4', 'aqueous')).toEqual(['pour', 'pipette', 'spoon']);
+
+    // Staging Na and attempting invalid 'pour' mode is ignored cleanly
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    lab.stageReagentBottle('na', 'pour');
+    expect(useLabStore.getState().stagedReagent?.toolMode).toBe('spoon');
+    useLabStore.getState().setStagedToolMode('pour');
+    expect(useLabStore.getState().stagedReagent?.toolMode).toBe('spoon');
+
+    // 2) Dropping dry Na into an empty dry beaker keeps volumeMl === 0 and smokeEmissions empty
+    useLabStore.getState().dispenseFromStaged(0.02);
+    const dryBeaker = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(dryBeaker.volumeMl).toBe(0);
+    expect(dryBeaker.contents['na']).toBeGreaterThan(0);
+    expect(dryBeaker.smokeEmissions.length).toBe(0);
+    expect(useLabStore.getState().solidParticles.some((p) => p.vesselId === vid && p.reagentId === 'na')).toBe(true);
+
+    // 3) Pouring water into that dry beaker immediately triggers Na + H2O reaction & H2 emission
+    useLabStore.getState().addReagent(vid, 'h2o', 2.77, undefined, 50);
+    const wetBeaker = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(wetBeaker.volumeMl).toBeCloseTo(50, 1);
+    expect(wetBeaker.smokeEmissions.some((e) => e.gasId === 'h2')).toBe(true);
+  });
+
+  it('starts titration/course flasks with NO pre-loaded indicator, stays colorless until user adds indicator, then turns magenta', () => {
+    const lab = useLabStore.getState();
+
+    // 1) loadCourseSetup('ap-titration') has NO pre-loaded phenolphthalein
+    lab.loadCourseSetup('ap-titration');
+    const courseFlask = useLabStore.getState().vessels.find((v) => v.id === 'vessel-erlenmeyer-1')!;
+    expect(courseFlask.contents['phenolphthalein'] ?? 0).toBe(0);
+
+    // 2) setupTitrationBench('strong_acid') has NO pre-loaded phenolphthalein
+    lab.setupTitrationBench('strong_acid');
+    const flask0 = useLabStore.getState().vessels.find((v) => v.id === 'vessel-erlenmeyer-1')!;
+    expect(flask0.contents['phenolphthalein'] ?? 0).toBe(0);
+
+    // Titrate past 25.0 mL equivalence WITHOUT adding indicator -> stays colorless (#e6eff5)!
+    for (let i = 0; i < 27; i++) useLabStore.getState().dispenseBuretteDrop(1.0);
+    for (let i = 0; i < 60; i++) useLabStore.getState().advancePlumes(0.05);
+    const basicNoInd = useLabStore.getState().vessels.find((v) => v.id === 'vessel-erlenmeyer-1')!;
+    expect(basicNoInd.pH).toBeGreaterThan(10);
+    const nr = parseInt(basicNoInd.baseColorHex.slice(1, 3), 16);
+    const ng = parseInt(basicNoInd.baseColorHex.slice(3, 5), 16);
+    const nb = parseInt(basicNoInd.baseColorHex.slice(5, 7), 16);
+    expect(nr).toBeGreaterThan(220);
+    expect(Math.abs(nr - ng)).toBeLessThan(12);
+    expect(Math.abs(ng - nb)).toBeLessThan(12);
+
+    // Manually adding phenolphthalein now turns the basic flask pink-magenta!
+    useLabStore.getState().addReagent('vessel-erlenmeyer-1', 'phenolphthalein', 0.0003, undefined, 0.2);
+    for (let i = 0; i < 80; i++) useLabStore.getState().advancePlumes(0.05);
+    const basicWithInd = useLabStore.getState().vessels.find((v) => v.id === 'vessel-erlenmeyer-1')!;
+    const r = parseInt(basicWithInd.baseColorHex.slice(1, 3), 16);
+    const g = parseInt(basicWithInd.baseColorHex.slice(3, 5), 16);
+    expect(r).toBeGreaterThan(g + 40);
   });
 });

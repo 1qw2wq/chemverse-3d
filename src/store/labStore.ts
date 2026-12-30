@@ -129,6 +129,31 @@ const SOLUBLE_SALTS_COLOR: Record<string, string> = {
 };
 
 export type DispenseToolMode = 'pour' | 'pipette' | 'spoon';
+
+export const PIECE_METALS = new Set([
+  'na', 'k', 'li', 'mg', 'zn', 'cu', 'ca', 'al', 'fe', 'pb', 'ag', 'sn', 'ni',
+  'sodium_metal_piece', 'copper_wire', 'steel_wool',
+]);
+
+const CRYSTALLINE_AQUEOUS_SALTS = new Set([
+  'cuso4', 'k2cr2o7', 'k2cro4', 'niso4', 'cocl2', 'fecl3', 'ki', 'naoh', 'koh', 'na_acetate',
+]);
+
+/**
+ * Returns the physically valid dispense tools for a given reagent and phase.
+ * Piece metals -> Forceps ('spoon') only; dry powders/crystals -> Spoon + Shake ('pour');
+ * pure liquids/acids -> Pour + Pipette; crystalline aqueous stocks -> all three.
+ */
+export function getAllowedDispenseModes(
+  reagentId: string,
+  phase: Phase
+): DispenseToolMode[] {
+  const id = reagentId.toLowerCase();
+  if (PIECE_METALS.has(id)) return ['spoon'];
+  if (phase === 'solid') return ['spoon', 'pour'];
+  if (CRYSTALLINE_AQUEOUS_SALTS.has(id)) return ['pour', 'pipette', 'spoon'];
+  return ['pour', 'pipette'];
+}
 export type LeftPanelKind = 'none' | 'inventory' | 'curriculum';
 export type WorkspaceTab = 'chem' | 'courses' | 'electro' | 'biolab' | 'circuits';
 
@@ -2096,7 +2121,8 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         const z = chunk.localPos[2];
         const r = Math.hypot(x, z);
         const invR = r > 1e-4 ? 1 / r : 0;
-        const inLiquid = y <= liquidTop + 0.015;
+        const hasLiquidInVessel = v.volumeMl >= 1;
+        const inLiquid = hasLiquidInVessel && y <= liquidTop + 0.015;
 
         if (chunk.floating && inLiquid) {
           // Alkali metal independent erratic H2-jet propulsion across the entire meniscus
@@ -2789,7 +2815,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         250,
         150,
         [-0.36, BENCH_TOP_Y, 0.14],
-        { h2o: 8.3, hcl: 0.012, phenolphthalein: 0.0002 },
+        { h2o: 8.3, hcl: 0.012 },
         1.9,
         '#e6eff5',
         0.24,
@@ -3102,8 +3128,21 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
           ...v.contents,
           [reagentId]: Math.max(0, (v.contents[reagentId] ?? 0) + moles),
         };
+        const isDrySolidAddition =
+          meta?.phase === 'solid' &&
+          ! (
+            v.volumeMl >= 1 ||
+            Object.entries(v.contents).some(([id, m]) => {
+              if (m <= 1e-6) return false;
+              const cm = getReagentById(id);
+              return cm?.phase === 'liquid' || cm?.phase === 'aqueous';
+            })
+          );
         let rawDeltaMl: number;
-        if (explicitDeltaMl !== undefined && Number.isFinite(explicitDeltaMl) && explicitDeltaMl >= 0) {
+        if (isDrySolidAddition) {
+          // Dry solids in a dry empty beaker do NOT create a fake liquid water puddle!
+          rawDeltaMl = 0;
+        } else if (explicitDeltaMl !== undefined && Number.isFinite(explicitDeltaMl) && explicitDeltaMl >= 0) {
           rawDeltaMl = explicitDeltaMl;
         } else if (meta?.phase === 'liquid') {
           rawDeltaMl = (moles * (meta.molarMass || 18.015)) / Math.max(0.5, meta.density || 1.0);
@@ -3114,7 +3153,9 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         }
         const deltaMl = Math.max(0, Math.min(v.capacityMl - v.volumeMl, rawDeltaMl));
         const nextVolMl = Number((v.volumeMl + deltaMl).toFixed(2));
-        const nextPh = solveExactPH(nextContents, Math.max(1, nextVolMl), v.temperatureK);
+        const nextPh = isDrySolidAddition
+          ? v.pH
+          : solveExactPH(nextContents, Math.max(1, nextVolMl), v.temperatureK);
         const targetOptics = computeLiquidVisuals(nextContents, nextPh);
         // Store target optics so advancePlumes smoothly converges (NO instant bulk snap!)
         targetColorCache.set(vesselId, {
@@ -3200,6 +3241,8 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
           plumeColor = '#e2d4ae';
           colorReactionTriggered = true;
         } else if (
+          !isDrySolidAddition &&
+          nextVolMl >= 1 &&
           REACTIVE_METALS.has(reagentId) &&
           (ACID_REAGENTS.some((a) => (v.contents[a] ?? 0) > 0.001) ||
             (ALKALI_METALS.has(reagentId) && (v.contents['h2o'] ?? 0) > 0.001))
@@ -3224,8 +3267,12 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
           }
           colorReactionTriggered = true;
         } else if (
-          ACID_REAGENTS.includes(reagentId as (typeof ACID_REAGENTS)[number]) &&
-          Object.keys(v.contents).some((k) => REACTIVE_METALS.has(k) && (v.contents[k] ?? 0) > 0.0005)
+          (reagentId === 'h2o' || ACID_REAGENTS.includes(reagentId as (typeof ACID_REAGENTS)[number])) &&
+          Object.keys(v.contents).some(
+            (k) =>
+              (reagentId === 'h2o' ? ALKALI_METALS.has(k) : REACTIVE_METALS.has(k)) &&
+              (v.contents[k] ?? 0) > 0.0005
+          )
         ) {
           const hasAlkali = Object.keys(v.contents).some(
             (k) => ALKALI_METALS.has(k) && (v.contents[k] ?? 0) > 0.0005
@@ -3348,11 +3395,20 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
               targetAfter.contents
             ).slice(0, ALKALI_METALS.has(reagentId) ? Math.max(0, 6 - existingAlkaliCount) : 99)
           : [];
+      const existingSolidsUpdated =
+        reagentId === 'h2o' || ACID_REAGENTS.includes(reagentId as (typeof ACID_REAGENTS)[number])
+          ? s.solidParticles.map((sp) =>
+              sp.vesselId === vesselId &&
+              (reagentId === 'h2o' ? ALKALI_METALS.has(sp.reagentId) : REACTIVE_METALS.has(sp.reagentId))
+                ? { ...sp, effervescent: true }
+                : sp
+            )
+          : s.solidParticles;
       const allNewParticles = [...spawnSolids, ...spawnedFlocs];
       const nextSolids =
         allNewParticles.length > 0
-          ? [...s.solidParticles.slice(-(MAX_SOLID_PARTICLES - allNewParticles.length)), ...allNewParticles]
-          : s.solidParticles;
+          ? [...existingSolidsUpdated.slice(-(MAX_SOLID_PARTICLES - allNewParticles.length)), ...allNewParticles]
+          : existingSolidsUpdated;
 
       return {
         vessels: nextVessels,
@@ -4136,13 +4192,19 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     ];
     const safeBottlePos = resolveSafeBenchPos(desiredX, desiredZ, 0.055, obstacles, false);
 
-    const mode: DispenseToolMode =
-      preferredMode ??
-      (phase === 'solid'
+    const allowedModes = getAllowedDispenseModes(reagentId, phase);
+    const defaultMode: DispenseToolMode =
+      phase === 'solid'
         ? 'spoon'
         : category === 'indicator' || category === 'fluorophore'
           ? 'pipette'
-          : 'pour');
+          : 'pour';
+    const mode: DispenseToolMode =
+      preferredMode && allowedModes.includes(preferredMode)
+        ? preferredMode
+        : allowedModes.includes(defaultMode)
+          ? defaultMode
+          : allowedModes[0]!;
 
     const newBottle: StagedReagentState = {
       id: makeId(`bottle-${reagentId}`),
@@ -4212,6 +4274,10 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   setStagedToolMode: (toolMode) =>
     set((s) => {
       if (!s.activeStagedReagentId) return s;
+      const active = s.stagedReagents.find((b) => b.id === s.activeStagedReagentId);
+      if (!active) return s;
+      const allowed = getAllowedDispenseModes(active.reagentId, active.phase);
+      if (!allowed.includes(toolMode)) return s; // enforce physically valid tools
       const nextList = s.stagedReagents.map((b) =>
         b.id === s.activeStagedReagentId ? { ...b, toolMode, isDispensing: false } : b
       );
@@ -4289,10 +4355,23 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       const desiredMol = amountMol ?? (mode === 'spoon' ? 0.02 : 0.005);
       const molarMass = meta?.molarMass || 60;
       const density = Math.max(0.5, meta?.density || 2.0);
-      const desiredMl = Math.max(0.2, (desiredMol * molarMass) / density);
-      actualMl = Number(Math.min(remainingMl, desiredMl).toFixed(2));
-      const frac = desiredMl > 0 ? actualMl / desiredMl : 1;
-      actualMol = Number((desiredMol * frac).toFixed(4));
+      const vesselHasLiquid =
+        tgtVessel.volumeMl >= 1 ||
+        Object.entries(tgtVessel.contents).some(([id, m]) => {
+          if (m <= 1e-6) return false;
+          const cm = getReagentById(id);
+          return cm?.phase === 'liquid' || cm?.phase === 'aqueous';
+        });
+      if (!vesselHasLiquid) {
+        // Keep dry solid addition at 0 mL so dry beakers NEVER show a fake water puddle!
+        actualMl = 0;
+        actualMol = desiredMol;
+      } else {
+        const desiredMl = Math.max(0.2, (desiredMol * molarMass) / density);
+        actualMl = Number(Math.min(remainingMl, desiredMl).toFixed(2));
+        const frac = desiredMl > 0 ? actualMl / desiredMl : 1;
+        actualMol = Number((desiredMol * frac).toFixed(4));
+      }
     } else {
       // aqueous solution (~1.0 M stock)
       const desiredMl = mode === 'pipette' ? 0.25 : mode === 'spoon' ? 1.0 : 4.0;
@@ -4303,7 +4382,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
           : Number((actualMl * 0.001).toFixed(4));
     }
 
-    if (actualMl <= 0 || actualMol <= 0) return;
+    if (actualMol <= 0 || (staged.phase !== 'solid' && actualMl <= 0)) return;
 
     state.addReagent(
       targetId,
@@ -4440,8 +4519,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       heatPower: 0,
       contents: {
         h2o: 1.388,
-        [acidId]: 0.0025, // 25.0 mL of 0.10 M -> exact equivalence at 25.00 mL of 0.10 M NaOH!
-        phenolphthalein: 0.0002,
+        [acidId]: 0.0025, // 25.0 mL of 0.10 M -> exact equivalence at 25.00 mL of 0.10 M NaOH! (No pre-loaded indicator — user adds manually!)
       },
       pH: initialPh,
       baseColorHex: '#e6eff5',
@@ -4494,7 +4572,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         {
           t: 0,
           vesselId: flask.id,
-          tag: `Titration ready: 25.0 mL 0.10 M ${isWeak ? 'CH₃COOH' : 'HCl'} + phenolphthalein vs 0.10 M NaOH (eq @ 25.00 mL)`,
+          tag: `Titration ready: 25.0 mL 0.10 M ${isWeak ? 'CH₃COOH' : 'HCl'} vs 0.10 M NaOH (add indicator from Reagents; eq @ 25.00 mL)`,
           severity: 'info',
         },
       ],
@@ -4562,11 +4640,14 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       ),
     }));
 
-    // Realistic near-equivalence persistent pink swirl when titrating with base into phenolphthalein
+    // Realistic near-equivalence indicator swirl ONLY if an indicator is actually present in the flask!
     const after = get().vessels.find((v) => v.id === targetId);
     if (after) {
       const isBaseTitrant = state.burette.reagentId === 'naoh' || state.burette.reagentId === 'koh';
       const hasPhth = (after.contents['phenolphthalein'] ?? 0) > 1e-6;
+      const otherIndicatorId = Object.keys(after.contents).find(
+        (id) => id !== 'phenolphthalein' && (after.contents[id] ?? 0) > 1e-6 && getIndicatorColorForPH(id, after.pH) !== null
+      );
       if (isBaseTitrant && hasPhth && after.pH >= 3.5 && after.pH < 8.4) {
         const intensity = Math.min(0.95, 0.25 + ((after.pH - 3.5) / 4.7) * 0.7);
         set((s) => ({
@@ -4590,6 +4671,31 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
               : v
           ),
         }));
+      } else if (otherIndicatorId) {
+        const indHex = getIndicatorColorForPH(otherIndicatorId, after.pH);
+        if (indHex && indHex !== '#e6eff5') {
+          set((s) => ({
+            vessels: s.vessels.map((v) =>
+              v.id === targetId
+                ? {
+                    ...v,
+                    plumes: [
+                      ...v.plumes.slice(-7),
+                      {
+                        id: makeId('titr'),
+                        originLocal: [0, 0.88, 0],
+                        colorHex: indHex,
+                        radius: 0.2,
+                        intensity: 0.75,
+                        ageSec: 0,
+                        kind: 'diffusion',
+                      },
+                    ],
+                  }
+                : v
+            ),
+          }));
+        }
       }
 
       // Immediately record exact (deliveredMl, pH) point for crisp sigmoidal S-curve!

@@ -386,6 +386,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
 
   const bottleGroupRef = useRef<THREE.Group>(null);
   const capMeshRef = useRef<THREE.Mesh>(null);
+  const activeRingRef = useRef<THREE.Mesh>(null);
   const landingRingRef = useRef<THREE.Mesh>(null);
   const labelAnchorRef = useRef<THREE.Group>(null);
   const pourStreamRef = useRef<THREE.Mesh>(null);
@@ -742,10 +743,20 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       );
     }
 
-    // Dynamic World-Space Curved Liquid Stream
+    // Keep active blue selection ring strictly flat on the benchtop (NEVER lifts/tilts!)
+    if (activeRingRef.current) {
+      activeRingRef.current.visible = activeBottle && !draggingRef.current && p < 0.06;
+      activeRingRef.current.position.set(basePosX, BENCH_TOP_Y + 0.003, basePosZ);
+    }
+
+    // Dynamic World-Space Curved Liquid Stream (NEVER for dry solids!)
     if (pourStreamRef.current) {
       const showStream =
-        liveBottle.toolMode === 'pour' && p > 0.55 && Boolean(target) && !draggingRef.current;
+        !isSolid &&
+        liveBottle.toolMode === 'pour' &&
+        p > 0.55 &&
+        Boolean(target) &&
+        !draggingRef.current;
       pourStreamRef.current.visible = showStream;
       if (showStream) {
         updateDynamicStreamGeometry(
@@ -848,40 +859,52 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
           spoonPayloadRef.current.visible = payloadScale > 0.05;
           spoonPayloadRef.current.scale.set(1, payloadScale, 1);
         }
+      }
+    }
 
-        const dropSpan = Math.max(0.05, rimY + 0.038 - landY);
-        const activeDrops = isForceps ? 2 : FALLING_GRAINS;
-        for (let i = 0; i < FALLING_GRAINS; i++) {
-          const gMesh = grainRefs.current[i];
-          if (!gMesh) continue;
-          if (pouringNow && p > 0.55 && i < activeDrops) {
-            grainPhasesRef.current[i] =
-              (grainPhasesRef.current[i]! + dt * (isForceps ? 1.35 : 1.9)) % 1.0;
-            const gp = grainPhasesRef.current[i]!;
-            const spreadX = isForceps
-              ? (i === 0 ? -0.004 : 0.005) * gp
-              : Math.sin(i * 2.1 + t) * 0.012 * gp;
-            const spreadZ = isForceps
-              ? (i === 0 ? 0.003 : -0.004) * gp
-              : Math.cos(i * 1.7 + t) * 0.012 * gp;
-            gMesh.position.set(
-              targetPos[0] + spreadX,
-              rimY + 0.038 - gp * gp * dropSpan,
-              targetPos[2] + spreadZ
-            );
-            gMesh.rotation.set(t * 3 + i, t * 2, i);
-            const gs = isForceps ? 1.55 : 0.9 + (i % 3) * 0.18;
-            gMesh.scale.set(gs * 1.05, gs * 0.85, gs);
-            gMesh.visible = true;
-          } else {
-            gMesh.visible = false;
-          }
+    // Unified falling dry grains driver: handles BOTH Spoon/Forceps AND Solid Jar "Shake" (pour mode)
+    const shakeSolidNow =
+      isSolid && liveBottle.toolMode === 'pour' && pouringNow && p > 0.55 && !draggingRef.current;
+    const spoonDropNow =
+      activeBottle && liveBottle.toolMode === 'spoon' && pouringNow && p > 0.55 && !draggingRef.current;
+
+    if (shakeSolidNow || spoonDropNow) {
+      const useForcepsDrop = spoonDropNow && isForceps;
+      const activeDrops = useForcepsDrop ? 2 : FALLING_GRAINS;
+      const originX = shakeSolidNow ? lipX : targetPos[0];
+      const originY = shakeSolidNow ? lipY : rimY + 0.038;
+      const originZ = shakeSolidNow ? lipZ : targetPos[2];
+      const dropSpan = Math.max(0.05, originY - landY);
+      for (let i = 0; i < FALLING_GRAINS; i++) {
+        const gMesh = grainRefs.current[i];
+        if (!gMesh) continue;
+        if (i < activeDrops) {
+          grainPhasesRef.current[i] =
+            (grainPhasesRef.current[i]! + dt * (useForcepsDrop ? 1.35 : 1.9)) % 1.0;
+          const gp = grainPhasesRef.current[i]!;
+          const spreadX = useForcepsDrop
+            ? (i === 0 ? -0.004 : 0.005) * gp
+            : Math.sin(i * 2.1 + t) * 0.012 * gp;
+          const spreadZ = useForcepsDrop
+            ? (i === 0 ? 0.003 : -0.004) * gp
+            : Math.cos(i * 1.7 + t) * 0.012 * gp;
+          gMesh.position.set(
+            THREE.MathUtils.lerp(originX, targetPos[0], gp * 0.85) + spreadX,
+            originY - gp * gp * dropSpan,
+            THREE.MathUtils.lerp(originZ, targetPos[2], gp * 0.85) + spreadZ
+          );
+          gMesh.rotation.set(t * 3 + i, t * 2, i);
+          const gs = useForcepsDrop ? 1.55 : 0.9 + (i % 3) * 0.18;
+          gMesh.scale.set(gs * 1.05, gs * 0.85, gs);
+          gMesh.visible = true;
+        } else {
+          gMesh.visible = false;
         }
-      } else {
-        for (let i = 0; i < FALLING_GRAINS; i++) {
-          const gMesh = grainRefs.current[i];
-          if (gMesh) gMesh.visible = false;
-        }
+      }
+    } else {
+      for (let i = 0; i < FALLING_GRAINS; i++) {
+        const gMesh = grainRefs.current[i];
+        if (gMesh) gMesh.visible = false;
       }
     }
 
@@ -1238,14 +1261,18 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
           />
           <meshStandardMaterial map={labelTex} roughness={0.9} side={THREE.FrontSide} />
         </mesh>
-        {/* Subtle active bottle ring on bench */}
-        {isActive && (
-          <mesh position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[bottleR + 0.008, bottleR + 0.013, 28]} />
-            <meshBasicMaterial color="#38bdf8" transparent opacity={0.48} side={THREE.DoubleSide} />
-          </mesh>
-        )}
       </group>
+
+      {/* Active bottle ring decoupled from bottleGroupRef so it stays FLAT on the benchtop */}
+      <mesh
+        ref={activeRingRef}
+        position={[bottle.position[0], BENCH_TOP_Y + 0.003, bottle.position[2]]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        visible={isActive}
+      >
+        <ringGeometry args={[bottleR + 0.008, bottleR + 0.013, 28]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.48} side={THREE.DoubleSide} />
+      </mesh>
 
       {/* Open screw cap ALWAYS resting flat cleanly outside the blue selection ring */}
       <mesh

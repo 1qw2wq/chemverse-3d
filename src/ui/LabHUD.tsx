@@ -38,10 +38,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import {
   CAMERA_PRESETS,
+  PIECE_METALS,
   getActiveVesselReactions,
+  getAllowedDispenseModes,
   getVesselThermalStatus,
   useLabStore,
-  type DispenseToolMode,
   type WorkspaceTab,
 } from '@/store/labStore';
 import { useTelemetryStore } from '@/store/telemetryStore';
@@ -1520,6 +1521,16 @@ export function LabHUD() {
                     pH {targetFlask.pH.toFixed(2)}
                   </span>
                 )}
+                {targetFlask &&
+                  !Object.keys(targetFlask.contents).some(
+                    (id) =>
+                      (targetFlask.contents[id] ?? 0) > 1e-6 &&
+                      /phenolphthalein|bromothymol|methyl_orange|methyl_red|universal_indicator|red_cabbage|phenol_red|thymol_blue|bromocresol|alizarin|congo_red|litmus/i.test(id)
+                  ) && (
+                    <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[8.5px] font-medium text-amber-200">
+                      No indicator (add from Reagents)
+                    </span>
+                  )}
                 <div className="flex items-center gap-0.5 rounded border border-slate-700/70 bg-slate-900/90 p-0.5">
                   {[0.1, 0.2, 0.5].map((m) => (
                     <button
@@ -1635,11 +1646,14 @@ export function LabHUD() {
             </div>
 
             <div className="flex items-center gap-1 rounded-lg border border-slate-700/70 bg-slate-900/90 p-0.5">
-              {(['pour', 'pipette', 'spoon'] as DispenseToolMode[]).map((m) => {
-                const isPieceMetal = new Set(['na', 'k', 'li', 'mg', 'zn', 'cu', 'ca']).has(
-                  stagedReagent.reagentId
-                );
-                const label = m === 'spoon' && isPieceMetal ? 'Forceps' : m;
+              {getAllowedDispenseModes(stagedReagent.reagentId, stagedReagent.phase).map((m) => {
+                const isPieceMetal = PIECE_METALS.has(stagedReagent.reagentId.toLowerCase());
+                const label =
+                  m === 'spoon' && isPieceMetal
+                    ? 'Forceps'
+                    : m === 'pour' && stagedReagent.phase === 'solid'
+                      ? 'Shake'
+                      : m;
                 return (
                   <button
                     key={m}
@@ -1670,14 +1684,13 @@ export function LabHUD() {
                 onPointerLeave={stopPourHold}
                 onPointerCancel={stopPourHold}
                 onClick={() => {
-                  // Single short tap pours one 4.0 mL pulse if 3D hold loop didn't already dispense
                   const curMol = useLabStore.getState().stagedReagent?.totalAddedMol ?? 0;
                   if (Math.abs(curMol - pressStartMolRef.current) < 1e-6) {
                     dispenseFromStaged();
                   }
                 }}
               >
-                Hold to Pour
+                {stagedReagent.phase === 'solid' ? 'Hold to Shake' : 'Hold to Pour'}
               </Button>
             ) : stagedReagent.toolMode === 'pipette' ? (
               <Button
@@ -1703,7 +1716,7 @@ export function LabHUD() {
                   window.setTimeout(() => setStagedDispensing(false), 380);
                 }}
               >
-                {new Set(['na', 'k', 'li', 'mg', 'zn', 'cu', 'ca']).has(stagedReagent.reagentId)
+                {PIECE_METALS.has(stagedReagent.reagentId.toLowerCase())
                   ? 'Drop Piece (Forceps)'
                   : 'Scoop (Spoon)'}
               </Button>

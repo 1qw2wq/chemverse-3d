@@ -366,17 +366,17 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
           />
         </mesh>
 
-        {/* Brushed aluminum front drip lip edge */}
-        <mesh position={[0, BENCH_TOP_Y - 0.024, 0.594]}>
+        {/* Brushed aluminum front drip lip edge (clear of bench front face) */}
+        <mesh position={[0, BENCH_TOP_Y - 0.024, 0.596]}>
           <boxGeometry args={[2.86, 0.012, 0.01]} />
           <meshStandardMaterial color="#6b7684" roughness={0.34} metalness={0.78} />
         </mesh>
 
-        {/* Subtle Snap Grid overlay projected flush on benchtop */}
+        {/* Subtle Snap Grid overlay confined strictly to open left benchtop (1.6 mm clear) */}
         {showGrid && (
           <Grid
-            position={[0, BENCH_TOP_Y + 0.0008, 0.04]}
-            args={[2.7, 1.05]}
+            position={[-0.48, BENCH_TOP_Y + 0.0016, 0.04]}
+            args={[1.72, 1.05]}
             cellSize={0.12}
             cellThickness={0.5}
             cellColor={isDay ? '#64748b' : isUv ? '#6d28d9' : '#334155'}
@@ -415,9 +415,9 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
           ))
         )}
 
-        {/* Glazed Ceramic Subway Tile Backsplash Wall w/ matte grout roughnessMap */}
+        {/* Glazed Ceramic Subway Tile Backsplash Wall (strictly inside side walls at ±2.56) */}
         <mesh position={[0, 1.55, -0.62]} receiveShadow>
-          <boxGeometry args={[5.2, 2.5, 0.06]} />
+          <boxGeometry args={[5.11, 2.5, 0.06]} />
           <meshStandardMaterial
             map={tileTex}
             roughness={1.0}
@@ -517,11 +517,11 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
           </group>
         </group>
 
-        {/* Recessed Laboratory Fume Hood (right side of bench) */}
+        {/* Recessed Laboratory Fume Hood (zero coplanar/overlapping seams) */}
         <group position={[0.85, BENCH_TOP_Y, -0.1]}>
-          {/* Raised chemical-resistant spill floor (top = BENCH_TOP_Y + 0.025 = 0.805) */}
-          <mesh position={[0, 0.0125, -0.02]} receiveShadow castShadow>
-            <boxGeometry args={[0.92, 0.025, 0.68]} />
+          {/* Raised chemical-resistant spill floor (strictly inside side walls & 1 mm above benchtop) */}
+          <mesh position={[0, 0.0135, -0.01]} receiveShadow castShadow>
+            <boxGeometry args={[0.852, 0.025, 0.648]} />
             <meshStandardMaterial
               color="#1c232d"
               roughness={0.95}
@@ -529,8 +529,8 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
               metalness={0.05}
             />
           </mesh>
-          {/* Left & Right matte structural walls */}
-          <mesh position={[-0.445, 0.44, -0.02]} castShadow receiveShadow>
+          {/* Left & Right matte structural walls (2 mm clear above benchtop) */}
+          <mesh position={[-0.445, 0.442, -0.02]} castShadow receiveShadow>
             <boxGeometry args={[0.036, 0.88, 0.68]} />
             <meshStandardMaterial
               color={isDay ? '#c7cfd8' : '#212b3a'}
@@ -538,7 +538,7 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
               metalness={0.18}
             />
           </mesh>
-          <mesh position={[0.445, 0.44, -0.02]} castShadow receiveShadow>
+          <mesh position={[0.445, 0.442, -0.02]} castShadow receiveShadow>
             <boxGeometry args={[0.036, 0.88, 0.68]} />
             <meshStandardMaterial
               color={isDay ? '#c7cfd8' : '#212b3a'}
@@ -546,19 +546,19 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
               metalness={0.18}
             />
           </mesh>
-          {/* Rear phenolic baffle wall with exhaust louver slots */}
-          <mesh position={[0, 0.44, -0.34]} receiveShadow>
-            <boxGeometry args={[0.86, 0.86, 0.03]} />
+          {/* Rear phenolic baffle wall strictly behind & above spill floor */}
+          <mesh position={[0, 0.455, -0.348]} receiveShadow>
+            <boxGeometry args={[0.852, 0.85, 0.024]} />
             <meshStandardMaterial color={isDay ? '#d8dee6' : '#1b2433'} roughness={0.72} />
           </mesh>
           {[0.2, 0.48, 0.72].map((y, idx) => (
-            <mesh key={idx} position={[0, y, -0.322]}>
+            <mesh key={idx} position={[0, y, -0.33]}>
               <boxGeometry args={[0.68, 0.024, 0.01]} />
               <meshStandardMaterial color="#0f172a" roughness={0.85} />
             </mesh>
           ))}
-          {/* Top header housing & exhaust duct */}
-          <mesh position={[0, 0.88, -0.02]} castShadow>
+          {/* Top header housing cleanly above walls (bottom = 0.883 > wall top 0.882) */}
+          <mesh position={[0, 0.953, -0.02]} castShadow>
             <boxGeometry args={[0.93, 0.14, 0.7]} />
             <meshStandardMaterial
               color={isDay ? '#8a96a6' : '#1d2635'}
@@ -566,12 +566,13 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
               metalness={0.28}
             />
           </mesh>
-          <mesh position={[0, 1.18, -0.14]}>
+          {/* Exhaust duct cleanly above header top (bottom = 1.024 > header top 1.023) */}
+          <mesh position={[0, 1.274, -0.14]}>
             <cylinderGeometry args={[0.13, 0.13, 0.5, 24]} />
             <meshStandardMaterial color="#687484" roughness={0.42} metalness={0.72} />
           </mesh>
-          {/* Overhead interior LED / UV tube */}
-          <mesh position={[0, 0.806, 0.04]}>
+          {/* Overhead interior LED / UV tube mounted cleanly below header ceiling */}
+          <mesh position={[0, 0.875, 0.04]}>
             <boxGeometry args={[0.68, 0.014, 0.06]} />
             <meshStandardMaterial
               color={hoodLedColor}
@@ -593,14 +594,14 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
                 depthWrite={false}
               />
             </mesh>
-            {/* Aluminum sash handle bar */}
+            {/* Aluminum sash handle bar (clear of side walls) */}
             <mesh position={[0, -0.175, 0.01]}>
-              <boxGeometry args={[0.86, 0.022, 0.024]} />
+              <boxGeometry args={[0.85, 0.022, 0.024]} />
               <meshStandardMaterial color="#38bdf8" roughness={0.34} metalness={0.62} />
             </mesh>
           </group>
-          {/* Status airflow indicator light */}
-          <mesh position={[-0.36, 0.88, 0.335]}>
+          {/* Status airflow indicator light mounted on header front face */}
+          <mesh position={[-0.36, 0.953, 0.335]}>
             <sphereGeometry args={[0.01, 12, 12]} />
             <meshStandardMaterial
               color="#10b981"
@@ -612,10 +613,10 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
         </group>
       </group>
 
-      {/* Baked grounding contact shadows on bench (renders ONCE for 60 FPS!) */}
+      {/* Baked grounding contact shadows cleanly separated from Grid (3.2 mm above benchtop) */}
       {!mobileMode && (
         <ContactShadows
-          position={[0, BENCH_TOP_Y + 0.001, 0.05]}
+          position={[0, BENCH_TOP_Y + 0.0032, 0.05]}
           opacity={isDay ? 0.44 : 0.65}
           scale={2.8}
           blur={2.3}
