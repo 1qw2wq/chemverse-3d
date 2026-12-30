@@ -163,10 +163,13 @@ export function addReagentToVesselLocal(
   vessel.baseOpacity = visuals.baseOpacity;
   vessel.layers = visuals.layers;
 
-  // Determine plume color for visual feedback on pour/drop
+  // Determine plume color for visual feedback on pour/drop (keep clear/metal additions subtle, never harsh magenta/blue)
   const indicatorColor = getIndicatorColorForPH(reagentId, vessel.pH);
   const hasPhenolphthalein = (vessel.contents['phenolphthalein'] ?? 0) > 1e-7;
-  let plumeColor = indicatorColor ?? reagent?.colorHex ?? '#dce4ea';
+  const isOpaqueSolidMetal = reagent?.category === 'metal';
+  let plumeColor =
+    indicatorColor ??
+    (isOpaqueSolidMetal ? '#e6eff5' : (reagent?.colorHex ?? '#dce4ea'));
   let plumeKind: FluidPlume['kind'] = 'diffusion';
 
   if (reagentId === 'naoh' || reagentId === 'koh' || reagentId === 'nh3') {
@@ -189,6 +192,9 @@ export function addReagentToVesselLocal(
     0.04,
   ];
 
+  const isColorlessRipple =
+    plumeColor === '#e6eff5' || plumeColor === '#dce4ea' || plumeColor === '#eceae2';
+
   vessel.plumes = [
     ...vessel.plumes.slice(-(MAX_FLUID_PLUMES - 1)),
     {
@@ -196,7 +202,7 @@ export function addReagentToVesselLocal(
       originLocal: spawnOrigin,
       colorHex: plumeColor,
       radius: 0.2,
-      intensity: plumeKind === 'glow' ? 1.45 : 1.25,
+      intensity: plumeKind === 'glow' ? 0.85 : isColorlessRipple ? 0.22 : 1.05,
       ageSec: 0,
       kind: plumeKind,
     },

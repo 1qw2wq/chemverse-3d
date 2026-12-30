@@ -12,13 +12,18 @@ import {
 } from '../vfx/sceneBridge';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 
-const SPEC_HEIGHT_CACHE: Record<string, number> = {};
+const SPEC_CACHE: Record<string, { height: number; liquidBaseY: number; liquidMaxY: number }> = {};
 
-function getVesselHeight(kind: string): number {
-  if (!SPEC_HEIGHT_CACHE[kind]) {
-    SPEC_HEIGHT_CACHE[kind] = buildVesselSpec(kind as 'beaker').height;
+function getVesselDims(kind: string) {
+  if (!SPEC_CACHE[kind]) {
+    const s = buildVesselSpec(kind as 'beaker');
+    SPEC_CACHE[kind] = {
+      height: s.height,
+      liquidBaseY: s.liquidBaseY,
+      liquidMaxY: s.liquidMaxY,
+    };
   }
-  return SPEC_HEIGHT_CACHE[kind]!;
+  return SPEC_CACHE[kind]!;
 }
 
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
@@ -158,13 +163,23 @@ export function AttachableProbes3D() {
 
         if (!draggingRef.current) {
           if (attachedVessel && !attachedVessel.shattered) {
-            const h = getVesselHeight(attachedVessel.kind) * getVesselScale(attachedVessel.capacityMl);
+            const dims = getVesselDims(attachedVessel.kind);
+            const vScale = getVesselScale(attachedVessel.capacityMl);
+            const liqBaseY = dims.liquidBaseY * vScale;
+            const fillFrac = THREE.MathUtils.clamp(
+              attachedVessel.volumeMl / Math.max(attachedVessel.capacityMl, 1),
+              0.04,
+              0.96
+            );
+            const liqTopY = THREE.MathUtils.lerp(dims.liquidBaseY, dims.liquidMaxY, fillFrac) * vScale;
+            // Submerge the red bulb (local y = -0.038) cleanly inside the liquid
+            const targetBulbY = Math.max(liqBaseY + 0.012, liqTopY - 0.042);
             thermRootRef.current.position.set(
-              attachedVessel.position[0] - 0.012,
-              attachedVessel.position[1] + h - 0.032,
+              attachedVessel.position[0] - 0.016,
+              attachedVessel.position[1] + targetBulbY + 0.038,
               attachedVessel.position[2] + 0.008
             );
-            thermRootRef.current.rotation.set(0, 0, 0.14);
+            thermRootRef.current.rotation.set(0, 0, -0.14);
             liveTempCRef.current = attachedVessel.temperatureK - 273.15;
           } else {
             const bp = ext.probes?.thermometerPos ?? [localPosRef.current.x, localPosRef.current.y, localPosRef.current.z];
@@ -200,7 +215,7 @@ export function AttachableProbes3D() {
     }
 
     attachedRootRef.current.visible = true;
-    const h = getVesselHeight(v.kind) * getVesselScale(v.capacityMl);
+    const h = getVesselDims(v.kind).height * getVesselScale(v.capacityMl);
     attachedRootRef.current.position.set(v.position[0], v.position[1], v.position[2]);
 
     if (phGroupRef.current) {

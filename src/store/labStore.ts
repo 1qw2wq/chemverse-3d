@@ -46,10 +46,14 @@ export function registerResetReplayCallback(fn: (() => void) | null): void {
 
 // Throttled chemistry solver clock (runs stepSimulationLocal at ~5 Hz when a vessel has >= 2 reagents)
 let chemSimAccum = 0;
+let rxnUiSyncAccum = 0;
+const lastRxnEventTimes = new Map<string, number>();
 
 // Solid particles cache (for 3D granules in solution)
 const MAX_SOLID_PARTICLES = 180;
 const ALKALI_METALS = new Set(['na', 'k', 'li', 'rb', 'cs']);
+const REACTIVE_METALS = new Set(['na', 'k', 'li', 'ca', 'mg', 'al', 'zn', 'fe']);
+const ACID_REAGENTS = ['hcl', 'h2so4', 'hno3', 'h3po4', 'acetic_acid'] as const;
 const EFFERVESCENT_SOLIDS = new Set([
   'mg',
   'zn',
@@ -286,9 +290,29 @@ export function getVesselThermalStatus(
   } else if (inIceBath) {
     source = 'ice_bath';
     label = 'Ice Bath 0°C';
-  } else if (Object.keys(vessel.activeReactionRates).length > 0 && vessel.temperatureK > AMBIENT_TEMP_K + 2.5) {
-    source = 'exothermic';
-    label = 'Exothermic Rxn';
+  } else {
+    const activeEntries = Object.entries(vessel.activeReactionRates).filter(([, r]) => r > 1e-6);
+    if (activeEntries.length > 0) {
+      const rules = getReactionRules();
+      const hasExo = activeEntries.some(([id]) => {
+        const r = rules.find((rule) => rule.id === id);
+        return r ? r.deltaHrxnKjPerMol < -5 : false;
+      });
+      const hasEndo = activeEntries.some(([id]) => {
+        const r = rules.find((rule) => rule.id === id);
+        return r ? r.deltaHrxnKjPerMol > 5 : false;
+      });
+      if (hasExo) {
+        source = 'exothermic';
+        label = 'Exothermic Rxn';
+      } else if (hasEndo) {
+        source = 'ambient';
+        label = 'Endothermic Rxn';
+      } else if (vessel.temperatureK > AMBIENT_TEMP_K + 1.5) {
+        source = 'exothermic';
+        label = 'Exothermic Rxn';
+      }
+    }
   }
 
   const isBoiling = !vessel.sealed && vessel.temperatureK >= boilingPointK - 0.35 && pNet > 0;
@@ -474,6 +498,86 @@ export function getActiveVesselReactions(
         visualSummary: summarizeReactionVisual(rule),
         ...extra,
       });
+      if (out.length >= 6) break;
+    }
+  }
+
+  // Emergent fallback detector for reactive metal + acid / alkali metal + water
+  if (out.length < 6) {
+    const metalEntries = [
+      { id: 'na', sym: 'Na', ion: 'Na', ox: 1 },
+      { id: 'k', sym: 'K', ion: 'K', ox: 1 },
+      { id: 'li', sym: 'Li', ion: 'Li', ox: 1 },
+      { id: 'ca', sym: 'Ca', ion: 'Ca', ox: 2 },
+      { id: 'mg', sym: 'Mg', ion: 'Mg', ox: 2 },
+      { id: 'al', sym: 'Al', ion: 'Al', ox: 3 },
+      { id: 'zn', sym: 'Zn', ion: 'Zn', ox: 2 },
+      { id: 'fe', sym: 'Fe', ion: 'Fe', ox: 2 },
+    ] as const;
+    const acidEntries = [
+      { id: 'h2so4', formula: 'H₂SO₄', anion: 'SO₄', valence: 2, deltaH: -480 },
+      { id: 'hcl', formula: 'HCl', anion: 'Cl', valence: 1, deltaH: -460 },
+      { id: 'hno3', formula: 'HNO₃', anion: 'NO₃', valence: 1, deltaH: -475 },
+      { id: 'h3po4', formula: 'H₃PO₄', anion: 'PO₄', valence: 3, deltaH: -360 },
+      { id: 'acetic_acid', formula: 'CH₃COOH', anion: 'CH₃COO', valence: 1, deltaH: -320 },
+    ] as const;
+
+    for (const m of metalEntries) {
+      const mMol = vessel.contents[m.id] ?? 0;
+      if (mMol <= 1e-6) continue;
+      let matchedAcid = false;
+      for (const a of acidEntries) {
+        const aMol = vessel.contents[a.id] ?? 0;
+        if (aMol <= 1e-6) continue;
+        matchedAcid = true;
+        const alreadyCovered = out.some(
+          (info) =>
+            info.ruleId.includes(m.id) && info.ruleId.includes(a.id)
+        );
+        if (alreadyCovered) continue;
+        const fallbackId = `emergent_${m.id}_${a.id}`;
+        if (seen.has(fallbackId)) continue;
+        seen.add(fallbackId);
+        const limitingReagent = mMol <= aMol ? m.id : a.id;
+        const maxM = Math.max(mMol, aMol);
+        const minM = Math.min(mMol, aMol);
+        out.push({
+          ruleId: fallbackId,
+          name: `${m.sym} + ${a.formula} Single Displacement`,
+          equation: `${m.ox === 1 && a.valence === 2 ? '2' : ''}${m.sym}(s) + ${m.ox === 2 && a.valence === 1 ? '2' : ''}${a.formula}(aq) → ${m.sym}${a.valence > m.ox ? '₂' : ''}${a.anion}${m.ox > a.valence ? (m.ox === 2 ? '₂' : '₃') : ''}(aq) + H₂(g)↑`,
+          ionicEquation: `${m.sym}(s) + H⁺(aq) → ${m.ion}${m.ox === 1 ? '⁺' : m.ox === 2 ? '²⁺' : '³⁺'}(aq) + ½H₂(g)↑`,
+          category: 'redox',
+          deltaH: ALKALI_METALS.has(m.id) ? a.deltaH : Math.round(a.deltaH * 0.55),
+          rate: vessel.activeReactionRates[fallbackId] ?? 0.08,
+          limitingReagent,
+          progressPct: maxM > 1e-6 ? Math.round(Math.max(0, Math.min(100, (1 - minM / maxM) * 100))) : 0,
+          description: `Vigorous exothermic redox reaction releasing H₂ gas bubbles.`,
+          visualSummary: 'evolves H2 gas/vapor • exothermic warming',
+        });
+        if (out.length >= 6) break;
+      }
+      if (!matchedAcid && ALKALI_METALS.has(m.id) && (vessel.contents['h2o'] ?? 0) > 1e-6) {
+        const alreadyCovered = out.some(
+          (info) => info.ruleId.includes(m.id) && info.ruleId.includes('h2o')
+        );
+        const fallbackId = `emergent_${m.id}_h2o`;
+        if (!alreadyCovered && !seen.has(fallbackId)) {
+          seen.add(fallbackId);
+          out.push({
+            ruleId: fallbackId,
+            name: `${m.sym} + Water Reaction`,
+            equation: `2${m.sym}(s) + 2H₂O(l) → 2${m.sym}OH(aq) + H₂(g)↑`,
+            ionicEquation: `2${m.sym}(s) + 2H₂O(l) → 2${m.ion}⁺(aq) + 2OH⁻(aq) + H₂(g)↑`,
+            category: 'redox',
+            deltaH: -368,
+            rate: vessel.activeReactionRates[fallbackId] ?? 0.06,
+            limitingReagent: m.id,
+            progressPct: 35,
+            description: `Alkali metal reacts vigorously with water, producing alkaline hydroxide and H₂ gas.`,
+            visualSummary: 'evolves H2 gas/vapor • exothermic warming',
+          });
+        }
+      }
       if (out.length >= 6) break;
     }
   }
@@ -1613,8 +1717,12 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         if (p.kind === 'precipitate_cloud') {
           p.originLocal[1] = Math.max(0.08, p.originLocal[1] - 0.06 * clampedDt);
         }
-        if (p.ageSec > 18 && p.kind !== 'glow') {
-          p.intensity = Math.max(0.18, p.intensity - clampedDt * 0.08);
+        if (p.ageSec > 10 && p.kind !== 'glow') {
+          p.intensity -= clampedDt * 0.14;
+          if (p.intensity <= 0.02) {
+            v.plumes.splice(j, 1);
+            continue;
+          }
         }
       }
 
@@ -1756,31 +1864,134 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     // Throttled chemistry step (~5 Hz) for vessels with >= 2 reagents so manual mixing triggers live reactions
     if (state.simulationRunning) {
       chemSimAccum += clampedDt;
+      rxnUiSyncAccum += clampedDt;
+      let anyRxnUpdated = false;
+      const newEvents: SimEventEntry[] = [];
+
       if (chemSimAccum >= 0.2) {
         const simDt = Math.min(0.25, chemSimAccum);
         chemSimAccum = 0;
-        const hasMix = state.vessels.some(
-          (v) => Object.keys(v.contents).length >= 2 && !v.shattered
-        );
-        if (hasMix) {
+        const knownRuleIds = new Set(getReactionRules().map((r) => r.id));
+
+        for (let i = 0; i < state.vessels.length; i++) {
+          const target = state.vessels[i];
+          if (!target || target.shattered || Object.keys(target.contents).length < 2) continue;
           try {
-            const res = stepSimulationLocal(state.vessels, simDt, 295.15);
-            for (let i = 0; i < state.vessels.length; i++) {
-              const target = state.vessels[i];
-              const nextV = res.vessels[i];
-              if (!target || !nextV) continue;
-              // Sync activeReactionRates & gentle thermo without destroying seeded showcase visuals on idle frames
-              if (Object.keys(nextV.activeReactionRates).length > 0) {
-                target.activeReactionRates = {
-                  ...target.activeReactionRates,
-                  ...nextV.activeReactionRates,
-                };
+            const prevTemp = target.temperatureK;
+            const res = stepSimulationLocal([target], simDt, prevTemp);
+            const nextV = res.vessels[0];
+            if (!nextV) continue;
+
+            const activeEntries = Object.entries(nextV.activeReactionRates).filter(
+              ([, r]) => Number.isFinite(r) && r > 1e-7
+            );
+
+            if (activeEntries.length > 0) {
+              // Apply reaction-only enthalpy ΔT (no double-counted ambient cooling!)
+              const rxnDeltaT = nextV.temperatureK - prevTemp;
+              if (Math.abs(rxnDeltaT) > 1e-4) {
+                target.temperatureK = clampTempK(prevTemp + rxnDeltaT);
+              }
+              target.contents = nextV.contents;
+              target.pH = nextV.pH;
+              target.activeReactionRates = { ...nextV.activeReactionRates };
+
+              // Merge reaction gas emissions while keeping boiling steam if active
+              if (nextV.smokeEmissions.length > 0) {
+                const mergedSmoke = target.smokeEmissions.filter((em) => em.gasId === 'h2o_steam');
+                for (const em of nextV.smokeEmissions) {
+                  const existing = mergedSmoke.find((m) => m.gasId === em.gasId);
+                  if (existing) {
+                    existing.rateMolPerSec = Math.max(existing.rateMolPerSec, em.rateMolPerSec);
+                    existing.opacity = Math.max(existing.opacity, em.opacity);
+                  } else {
+                    mergedSmoke.push({ ...em });
+                  }
+                }
+                target.smokeEmissions = mergedSmoke.slice(-4);
+              }
+
+              if (nextV.sedimentHeight > target.sedimentHeight) {
+                target.sedimentHeight = nextV.sedimentHeight;
+                if (nextV.sedimentColorHex) {
+                  target.sedimentColorHex = nextV.sedimentColorHex;
+                }
+              }
+              if (nextV.foamExpansion > target.foamExpansion) {
+                target.foamExpansion = nextV.foamExpansion;
+              }
+              if (nextV.crystalProgress > target.crystalProgress) {
+                target.crystalProgress = nextV.crystalProgress;
+              }
+
+              // Merge any newly created plumes from chemistry engine
+              if (nextV.plumes.length > 0) {
+                const existingIds = new Set(target.plumes.map((p) => p.id));
+                for (const pl of nextV.plumes) {
+                  if (!existingIds.has(pl.id)) {
+                    target.plumes.push(pl);
+                    existingIds.add(pl.id);
+                  }
+                }
+                if (target.plumes.length > 8) {
+                  target.plumes = target.plumes.slice(-8);
+                }
+              }
+
+              // Sync reaction-driven color shift when non-clear
+              if (
+                nextV.baseColorHex &&
+                nextV.baseColorHex !== target.baseColorHex &&
+                nextV.baseOpacity >= 0.25
+              ) {
+                target.baseColorHex = nextV.baseColorHex;
+                target.baseOpacity = nextV.baseOpacity;
+              }
+
+              anyRxnUpdated = true;
+
+              // Throttled live event feed (max once per 4s per vessel+rule)
+              for (const [ruleId] of activeEntries) {
+                const evtKey = `${target.id}:${ruleId}`;
+                const lastT = lastRxnEventTimes.get(evtKey) ?? -999;
+                if (nextSimTime - lastT >= 4.0) {
+                  lastRxnEventTimes.set(evtKey, nextSimTime);
+                  const rule = getReactionRules().find((r) => r.id === ruleId);
+                  newEvents.push({
+                    t: nextSimTime,
+                    vesselId: target.id,
+                    tag: rule ? `${rule.name} (${rule.deltaHrxnKjPerMol < 0 ? 'exo' : 'endo'})` : `Reaction: ${ruleId}`,
+                    severity: 'info',
+                  });
+                }
+              }
+            } else {
+              // Remove finished solver-owned rule rates (preserve seeded showcase demo keys)
+              const prevKeys = Object.keys(target.activeReactionRates);
+              if (prevKeys.some((k) => knownRuleIds.has(k))) {
+                const cleaned: Record<string, number> = {};
+                for (const [k, rate] of Object.entries(target.activeReactionRates)) {
+                  if (!knownRuleIds.has(k)) cleaned[k] = rate;
+                }
+                target.activeReactionRates = cleaned;
+                anyRxnUpdated = true;
               }
             }
           } catch {
             // keep running cleanly
           }
         }
+      }
+
+      // Sync live HUD (~2.5 Hz) when reactions are actively updating
+      if (anyRxnUpdated && (rxnUiSyncAccum >= 0.4 || newEvents.length > 0)) {
+        rxnUiSyncAccum = 0;
+        useLabStore.setState((s) => ({
+          vessels: s.vessels.map((v) => ({ ...v })),
+          ...(newEvents.length > 0
+            ? { lastEvents: [...s.lastEvents.slice(-(24 - newEvents.length)), ...newEvents] }
+            : {}),
+        }));
       }
     }
 
@@ -1813,6 +2024,8 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       }
     }
     chemSimAccum = 0;
+    rxnUiSyncAccum = 0;
+    lastRxnEventTimes.clear();
     set((s) => ({
       vessels: [],
       benchItems: [],
@@ -2255,6 +2468,54 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
               buoyancyFactor: 0.93,
             },
           ];
+          colorReactionTriggered = true;
+        } else if (
+          REACTIVE_METALS.has(reagentId) &&
+          (ACID_REAGENTS.some((a) => (v.contents[a] ?? 0) > 0.001) ||
+            (ALKALI_METALS.has(reagentId) && (v.contents['h2o'] ?? 0) > 0.001))
+        ) {
+          const isAlkali = ALKALI_METALS.has(reagentId);
+          tempK += isAlkali ? Math.min(28, moles * 480) : Math.min(18, moles * 260);
+          plumeColor = '#e2e8f0';
+          const existingH2 = nextSmoke.find((em) => em.gasId === 'h2');
+          if (!existingH2) {
+            nextSmoke = [
+              ...nextSmoke.slice(-2),
+              {
+                gasId: 'h2',
+                rateMolPerSec: isAlkali ? 0.14 : 0.06,
+                molarMass: 2.016,
+                temperatureK: tempK,
+                colorHex: '#e2e8f0',
+                opacity: isAlkali ? 0.48 : 0.3,
+                buoyancyFactor: 0.94,
+              },
+            ];
+          }
+          colorReactionTriggered = true;
+        } else if (
+          ACID_REAGENTS.includes(reagentId as (typeof ACID_REAGENTS)[number]) &&
+          Object.keys(v.contents).some((k) => REACTIVE_METALS.has(k) && (v.contents[k] ?? 0) > 0.0005)
+        ) {
+          const hasAlkali = Object.keys(v.contents).some(
+            (k) => ALKALI_METALS.has(k) && (v.contents[k] ?? 0) > 0.0005
+          );
+          tempK += hasAlkali ? Math.min(22, moles * 380) : Math.min(12, moles * 200);
+          plumeColor = '#e2e8f0';
+          if (!nextSmoke.some((em) => em.gasId === 'h2')) {
+            nextSmoke = [
+              ...nextSmoke.slice(-2),
+              {
+                gasId: 'h2',
+                rateMolPerSec: hasAlkali ? 0.12 : 0.05,
+                molarMass: 2.016,
+                temperatureK: tempK,
+                colorHex: '#e2e8f0',
+                opacity: hasAlkali ? 0.44 : 0.28,
+                buoyancyFactor: 0.94,
+              },
+            ];
+          }
           colorReactionTriggered = true;
         } else if (reagentId === 'zn' && (v.contents['cuso4'] ?? 0) > 0.005) {
           tempK += 11;
@@ -3183,6 +3444,26 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       [(Math.random() - 0.5) * 0.22, 0.92, (Math.random() - 0.5) * 0.22],
       actualMl
     );
+
+    // Aqueous stock solutions realistically contain water solvent (no extra volume or plume)
+    if (staged.phase === 'aqueous' && staged.reagentId !== 'h2o') {
+      const waterMol = Number(((actualMl * 0.92) / 18.015).toFixed(4));
+      if (waterMol > 0) {
+        set((s) => ({
+          vessels: s.vessels.map((v) =>
+            v.id === targetId
+              ? {
+                  ...v,
+                  contents: {
+                    ...v.contents,
+                    h2o: Number(((v.contents['h2o'] ?? 0) + waterMol).toFixed(4)),
+                  },
+                }
+              : v
+          ),
+        }));
+      }
+    }
 
     // If user explicitly scooped with Spoon on a salt whose catalog entry is 'aqueous', still spawn visible 3D solid crystals
     if (mode === 'spoon' && staged.phase !== 'solid') {

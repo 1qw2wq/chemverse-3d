@@ -1818,5 +1818,390 @@
     "smokeGasId": "nh4cl",
     "plumeKind": "diffusion",
     "plumeColorHex": "#d4d8dd"
+  },
+  {
+    "id": "rxn_na_h2so4",
+    "name": "Sodium + Sulfuric Acid (Vigorous H2)",
+    "category": "redox",
+    "equation": "2 Na(s) + H2SO4(aq) → Na2SO4(aq) + H2(g)↑",
+    "reactants": {
+      "na": 2,
+      "h2so4": 1
+    },
+    "products": {
+      "na2so4": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -480,
+    "activationEnergyKjPerMol": 8.5,
+    "arrheniusA": 240,
+    "smokeGasId": "h2",
+    "description": "Highly exothermic single-displacement releasing vigorous H2 gas and heat."
+  },
+  {
+    "id": "rxn_na_hcl",
+    "name": "Sodium + Hydrochloric Acid",
+    "category": "redox",
+    "equation": "2 Na(s) + 2 HCl(aq) → 2 NaCl(aq) + H2(g)↑",
+    "reactants": {
+      "na": 2,
+      "hcl": 2
+    },
+    "products": {
+      "nacl": 2,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -475,
+    "activationEnergyKjPerMol": 8.5,
+    "arrheniusA": 240,
+    "smokeGasId": "h2",
+    "description": "Violently exothermic alkali metal + strong acid displacement producing H2 gas."
+  },
+  {
+    "id": "rxn_na_hno3",
+    "name": "Sodium + Nitric Acid",
+    "category": "redox",
+    "equation": "2 Na(s) + 2 HNO3(aq) → 2 NaNO3(aq) + H2(g)↑",
+    "reactants": {
+      "na": 2,
+      "hno3": 2
+    },
+    "products": {
+      "nano3": 2,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -485,
+    "activationEnergyKjPerMol": 8.5,
+    "arrheniusA": 240,
+    "smokeGasId": "h2",
+    "description": "Strongly exothermic reaction of sodium metal with nitric acid."
+  },
+  {
+    "id": "rxn_k_h2so4",
+    "name": "Potassium + Sulfuric Acid",
+    "category": "redox",
+    "equation": "2 K(s) + H2SO4(aq) → K2SO4(aq) + H2(g)↑",
+    "reactants": {
+      "k": 2,
+      "h2so4": 1
+    },
+    "products": {
+      "k2so4": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -510,
+    "activationEnergyKjPerMol": 7.5,
+    "arrheniusA": 280,
+    "smokeGasId": "h2",
+    "description": "Violently exothermic potassium + sulfuric acid reaction evolving H2 gas."
+  },
+  {
+    "id": "rxn_k_hcl",
+    "name": "Potassium + Hydrochloric Acid",
+    "category": "redox",
+    "equation": "2 K(s) + 2 HCl(aq) → 2 KCl(aq) + H2(g)↑",
+    "reactants": {
+      "k": 2,
+      "hcl": 2
+    },
+    "products": {
+      "kcl": 2,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -505,
+    "activationEnergyKjPerMol": 7.5,
+    "arrheniusA": 280,
+    "smokeGasId": "h2",
+    "description": "Rapid exothermic oxidation of potassium metal in HCl."
+  },
+  {
+    "id": "rxn_li_h2so4",
+    "name": "Lithium + Sulfuric Acid",
+    "category": "redox",
+    "equation": "2 Li(s) + H2SO4(aq) → Li2SO4(aq) + H2(g)↑",
+    "reactants": {
+      "li": 2,
+      "h2so4": 1
+    },
+    "products": {
+      "li2so4": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -440,
+    "activationEnergyKjPerMol": 10,
+    "arrheniusA": 210,
+    "smokeGasId": "h2",
+    "description": "Vigorous exothermic hydrogen evolution from lithium and H2SO4."
+  },
+  {
+    "id": "rxn_li_hcl",
+    "name": "Lithium + Hydrochloric Acid",
+    "category": "redox",
+    "equation": "2 Li(s) + 2 HCl(aq) → 2 LiCl(aq) + H2(g)↑",
+    "reactants": {
+      "li": 2,
+      "hcl": 2
+    },
+    "products": {
+      "licl": 2,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -435,
+    "activationEnergyKjPerMol": 10,
+    "arrheniusA": 210,
+    "smokeGasId": "h2",
+    "description": "Exothermic fizzing reaction between lithium metal and hydrochloric acid."
+  },
+  {
+    "id": "rxn_mg_h2so4",
+    "name": "Magnesium + Sulfuric Acid",
+    "category": "redox",
+    "equation": "Mg(s) + H2SO4(aq) → MgSO4(aq) + H2(g)↑",
+    "reactants": {
+      "mg": 1,
+      "h2so4": 1
+    },
+    "products": {
+      "mgso4": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -467,
+    "activationEnergyKjPerMol": 20,
+    "arrheniusA": 220,
+    "smokeGasId": "h2",
+    "description": "Rapid exothermic hydrogen evolution forming aqueous magnesium sulfate."
+  },
+  {
+    "id": "rxn_zn_h2so4",
+    "name": "Zinc + Sulfuric Acid",
+    "category": "redox",
+    "equation": "Zn(s) + H2SO4(aq) → ZnSO4(aq) + H2(g)↑",
+    "reactants": {
+      "zn": 1,
+      "h2so4": 1
+    },
+    "products": {
+      "znso4": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -154,
+    "activationEnergyKjPerMol": 24,
+    "arrheniusA": 180,
+    "smokeGasId": "h2",
+    "description": "Classic laboratory hydrogen gas preparation from zinc and sulfuric acid."
+  },
+  {
+    "id": "rxn_al_h2so4",
+    "name": "Aluminum + Sulfuric Acid",
+    "category": "redox",
+    "equation": "2 Al(s) + 3 H2SO4(aq) → Al2(SO4)3(aq) + 3 H2(g)↑",
+    "reactants": {
+      "al": 2,
+      "h2so4": 3
+    },
+    "products": {
+      "al2so4_3": 1,
+      "h2": 3
+    },
+    "deltaHrxnKjPerMol": -1020,
+    "activationEnergyKjPerMol": 24,
+    "arrheniusA": 210,
+    "smokeGasId": "h2",
+    "description": "Strongly exothermic dissolution of aluminum in sulfuric acid."
+  },
+  {
+    "id": "rxn_fe_h2so4",
+    "name": "Iron + Sulfuric Acid",
+    "category": "redox",
+    "equation": "Fe(s) + H2SO4(aq) → FeSO4(aq) + H2(g)↑",
+    "reactants": {
+      "fe": 1,
+      "h2so4": 1
+    },
+    "products": {
+      "feso4": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -89,
+    "activationEnergyKjPerMol": 25,
+    "arrheniusA": 160,
+    "smokeGasId": "h2",
+    "description": "Forms pale sage-green iron(II) sulfate while releasing hydrogen bubbles."
+  },
+  {
+    "id": "rxn_ca_hcl",
+    "name": "Calcium + Hydrochloric Acid",
+    "category": "redox",
+    "equation": "Ca(s) + 2 HCl(aq) → CaCl2(aq) + H2(g)↑",
+    "reactants": {
+      "ca": 1,
+      "hcl": 2
+    },
+    "products": {
+      "cacl2": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -543,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 220,
+    "smokeGasId": "h2",
+    "description": "Vigorous exothermic reaction producing calcium chloride and H2 gas."
+  },
+  {
+    "id": "rxn_ca_h2so4",
+    "name": "Calcium + Sulfuric Acid",
+    "category": "redox",
+    "equation": "Ca(s) + H2SO4(aq) → CaSO4(s)↓ + H2(g)↑",
+    "reactants": {
+      "ca": 1,
+      "h2so4": 1
+    },
+    "products": {
+      "caso4": 1,
+      "h2": 1
+    },
+    "deltaHrxnKjPerMol": -560,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 210,
+    "smokeGasId": "h2",
+    "precipitateColorHex": "#e6eaee",
+    "description": "Exothermic displacement yielding sparingly soluble white CaSO4 and H2 gas."
+  },
+  {
+    "id": "rxn_h2so4_koh",
+    "name": "Sulfuric Acid + KOH Neutralization",
+    "category": "acid_base",
+    "equation": "H2SO4(aq) + 2 KOH(aq) → K2SO4(aq) + 2 H2O(l)",
+    "reactants": {
+      "h2so4": 1,
+      "koh": 2
+    },
+    "products": {
+      "k2so4": 1,
+      "h2o": 2
+    },
+    "deltaHrxnKjPerMol": -114.6,
+    "activationEnergyKjPerMol": 13.5,
+    "arrheniusA": 210,
+    "description": "Complete exothermic neutralization of diprotic sulfuric acid with KOH."
+  },
+  {
+    "id": "rxn_h2so4_nahco3",
+    "name": "Sulfuric Acid + Sodium Bicarbonate",
+    "category": "acid_base",
+    "equation": "H2SO4(aq) + 2 NaHCO3(s) → Na2SO4(aq) + 2 H2O + 2 CO2(g)↑",
+    "reactants": {
+      "h2so4": 1,
+      "nahco3": 2
+    },
+    "products": {
+      "na2so4": 1,
+      "h2o": 2,
+      "co2": 2
+    },
+    "deltaHrxnKjPerMol": -28,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 200,
+    "smokeGasId": "co2",
+    "description": "Rapid effervescent CO2 gas evolution from acid + bicarbonate."
+  },
+  {
+    "id": "rxn_h2so4_caco3",
+    "name": "Sulfuric Acid + Calcium Carbonate",
+    "category": "acid_base",
+    "equation": "H2SO4(aq) + CaCO3(s) → CaSO4(s)↓ + H2O + CO2(g)↑",
+    "reactants": {
+      "h2so4": 1,
+      "caco3": 1
+    },
+    "products": {
+      "caso4": 1,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": -34,
+    "activationEnergyKjPerMol": 18,
+    "arrheniusA": 170,
+    "smokeGasId": "co2",
+    "precipitateColorHex": "#e6eaee",
+    "description": "Effervesces CO2 while forming a coating of white CaSO4."
+  },
+  {
+    "id": "rxn_hno3_koh",
+    "name": "Nitric Acid + KOH Neutralization",
+    "category": "acid_base",
+    "equation": "HNO3(aq) + KOH(aq) → KNO3(aq) + H2O(l)",
+    "reactants": {
+      "hno3": 1,
+      "koh": 1
+    },
+    "products": {
+      "kno3": 1,
+      "h2o": 1
+    },
+    "deltaHrxnKjPerMol": -57.3,
+    "activationEnergyKjPerMol": 14,
+    "arrheniusA": 190,
+    "description": "Strong exothermic neutralization producing potassium nitrate."
+  },
+  {
+    "id": "rxn_hno3_nahco3",
+    "name": "Nitric Acid + Sodium Bicarbonate",
+    "category": "acid_base",
+    "equation": "HNO3(aq) + NaHCO3(s) → NaNO3(aq) + H2O + CO2(g)↑",
+    "reactants": {
+      "hno3": 1,
+      "nahco3": 1
+    },
+    "products": {
+      "nano3": 1,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": 12,
+    "activationEnergyKjPerMol": 16,
+    "arrheniusA": 180,
+    "smokeGasId": "co2",
+    "description": "Fizzing acid-carbonate neutralization releasing CO2."
+  },
+  {
+    "id": "rxn_hno3_na2co3",
+    "name": "Nitric Acid + Sodium Carbonate",
+    "category": "acid_base",
+    "equation": "2 HNO3(aq) + Na2CO3(s) → 2 NaNO3(aq) + H2O + CO2(g)↑",
+    "reactants": {
+      "hno3": 2,
+      "na2co3": 1
+    },
+    "products": {
+      "nano3": 2,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": -24,
+    "activationEnergyKjPerMol": 15,
+    "arrheniusA": 200,
+    "smokeGasId": "co2",
+    "description": "Rapid neutralization evolving CO2 gas."
+  },
+  {
+    "id": "rxn_hno3_caco3",
+    "name": "Nitric Acid + Marble Chips (CaCO3)",
+    "category": "acid_base",
+    "equation": "2 HNO3(aq) + CaCO3(s) → Ca(NO3)2(aq) + H2O + CO2(g)↑",
+    "reactants": {
+      "hno3": 2,
+      "caco3": 1
+    },
+    "products": {
+      "ca_no3_2": 1,
+      "h2o": 1,
+      "co2": 1
+    },
+    "deltaHrxnKjPerMol": -18,
+    "activationEnergyKjPerMol": 20,
+    "arrheniusA": 165,
+    "smokeGasId": "co2",
+    "description": "Dissolves calcium carbonate releasing steady CO2 bubbles."
   }
 ]

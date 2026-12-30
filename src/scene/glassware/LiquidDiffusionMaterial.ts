@@ -132,12 +132,17 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 
   vec3 swirlCoord(vec3 pNorm, float time, float stir, float conv) {
+    // Bounded rigid spin + bounded time-independent helical twist
+    // Eliminates infinite angular wind-up, concentric moiré rings, and zebra stripes at high RPM
     float r = length(pNorm.xz);
-    float angle = (stir * 2.1 * time) / (0.32 + r * 0.85) + pNorm.y * stir * 2.9;
+    float s = min(stir, 1.5);
+    float spin = mod(s * 1.45 * time, 6.2831853);
+    float twist = (1.0 - smoothstep(0.0, 1.0, r)) * 0.55 * s + sin(pNorm.y * 3.1415926) * 0.35 * s;
+    float angle = spin + twist;
     float ca = cos(angle);
     float sa = sin(angle);
     vec2 rotXZ = vec2(ca * pNorm.x - sa * pNorm.z, sa * pNorm.x + ca * pNorm.z);
-    float yShift = pNorm.y - conv * time * 0.3;
+    float yShift = pNorm.y - conv * time * 0.18;
     return vec3(rotXZ.x, yShift, rotXZ.y);
   }
 
@@ -147,12 +152,12 @@ const FRAGMENT_SHADER = /* glsl */ `
     float rInv = 1.0 / max(uVesselRadius, 0.005);
     vec3 pNorm = vec3(vLocalPos.x * rInv, yNorm, vLocalPos.z * rInv);
 
-    // Sharper wispy titration & solid-dissolution curl tendrils + vertical convection plumes
-    float heatConv = uConvection + uBoiling * 0.85;
+    // Smooth organic fluid billows (zero harsh double-domain-warp vertical bands)
+    float heatConv = uConvection + uBoiling * 0.75;
     vec3 adv = swirlCoord(pNorm, uTime, uStirSpeed, heatConv);
-    float turbA = fbm(adv * 2.95 + vec3(0.0, uTime * (0.2 + heatConv * 0.14), 0.0));
-    float turbB = fbm(adv * 5.4 + vec3(turbA * 1.55, -uTime * 0.24, turbA * 0.95));
-    float tendrilField = mix(turbA, turbB, 0.58);
+    float turbA = fbm(adv * 2.35 + vec3(0.0, uTime * (0.12 + heatConv * 0.1), 0.0));
+    float turbB = fbm(adv * 3.8 + vec3(0.4, -uTime * 0.16, 0.7));
+    float tendrilField = mix(turbA, turbB, 0.5);
 
     // Beer-Lambert optical depth tinting — never crush dark wet-lab colors below ~0.72
     float depthPath = mix(0.0, 1.0, 1.0 - yNorm);
@@ -266,31 +271,37 @@ const FRAGMENT_SHADER = /* glsl */ `
       matteMask = max(matteMask, frostMask);
     }
 
-    // Restrained optical shading — deep authentic wet-lab color (no gray washout, no plastic sheen!)
+    // Translucent wet-lab glass-liquid optical shading:
+    // Clearer facing the camera, richer Beer-Lambert color near curved edges
     vec3 N = normalize(vNormalWorld);
     vec3 V = normalize(vViewDir);
     float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+    float edgeThickness = pow(max(1.0 - ndotv, 0.0), 1.8);
     float fresnel = pow(max(1.0 - ndotv, 0.0), 3.4);
 
     vec3 lightDir = normalize(vec3(0.45, 0.85, 0.55));
     vec3 H = normalize(lightDir + V);
-    float spec = pow(max(dot(N, H), 0.0), 18.0);
+    float spec = pow(max(dot(N, H), 0.0), 22.0);
 
     float glossSuppress = 1.0 - clamp(matteMask, 0.0, 1.0);
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float sheenScale = mix(0.22, 1.0, clamp(luma * 2.5, 0.0, 1.0));
     vec3 sheenTint = mix(col * 1.35 + vec3(0.04), vec3(0.9, 0.92, 0.95), 0.35);
 
+    // Subtle edge optical darkening for realistic liquid-in-glass depth
+    vec3 edgeColor = mix(col, col * (0.8 + 0.2 * col), edgeThickness * 0.55 * glossSuppress);
     float ambientFactor = mix(1.0, 0.48, uLightingDim);
-    float diffLight = 0.76 + 0.24 * max(dot(N, lightDir), 0.0);
-    vec3 lit = col * (diffLight * ambientFactor + 0.08);
-    lit += sheenTint * (fresnel * 0.024 * ambientFactor + spec * 0.016 * ambientFactor) * sheenScale * glossSuppress;
+    float diffLight = 0.78 + 0.22 * max(dot(N, lightDir), 0.0);
+    vec3 lit = edgeColor * (diffLight * ambientFactor + 0.08);
+    lit += sheenTint * (fresnel * 0.026 * ambientFactor + spec * 0.02 * ambientFactor) * sheenScale * glossSuppress;
     lit += emissiveAccum;
 
-    float topLip = smoothstep(0.94, 1.0, yNorm);
-    lit += sheenTint * topLip * 0.014 * ambientFactor * sheenScale * glossSuppress;
+    float topLip = smoothstep(0.945, 1.0, yNorm);
+    lit += sheenTint * topLip * 0.024 * ambientFactor * sheenScale * glossSuppress;
 
-    gl_FragColor = vec4(lit, clamp(alpha + fresnel * 0.03 * glossSuppress, 0.12, 0.98));
+    float opticalAlpha = mix(alpha * 0.88, min(0.96, alpha * 1.12), edgeThickness * glossSuppress);
+    opticalAlpha = mix(opticalAlpha, alpha, matteMask);
+    gl_FragColor = vec4(lit, clamp(opticalAlpha + fresnel * 0.03 * glossSuppress, 0.12, 0.98));
   }
 `;
 

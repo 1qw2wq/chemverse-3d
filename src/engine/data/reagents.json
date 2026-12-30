@@ -6224,5 +6224,137 @@
     "colorHex": "#e2e0b4",
     "opacity": 0.34,
     "miscibilityGroup": "aqueous"
+  },
+  {
+    "id": "k2so4",
+    "formula": "K2SO4",
+    "name": "Potassium Sulfate",
+    "category": "salt",
+    "molarMass": 174.26,
+    "density": 2.66,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -1437.8,
+    "deltaGf": -1321.4,
+    "entropyS": 175.6,
+    "heatCapacityCp": 131.5,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "K+": {
+        "stoichiometry": 2,
+        "charge": 1
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "li2so4",
+    "formula": "Li2SO4",
+    "name": "Lithium Sulfate",
+    "category": "salt",
+    "molarMass": 109.94,
+    "density": 2.22,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -1436.5,
+    "deltaGf": -1321.7,
+    "entropyS": 115.1,
+    "heatCapacityCp": 117.6,
+    "miscibilityGroup": "aqueous",
+    "ions": {
+      "Li+": {
+        "stoichiometry": 2,
+        "charge": 1
+      },
+      "SO4^2-": {
+        "stoichiometry": 1,
+        "charge": -2
+      }
+    },
+    "ghsHazards": []
+  },
+  {
+    "id": "caso4",
+    "formula": "CaSO4",
+    "name": "Calcium Sulfate",
+    "category": "salt",
+    "molarMass": 136.14,
+    "density": 2.96,
+    "phase": "solid",
+    "colorHex": "#e6eaee",
+    "opacity": 0.9,
+    "deltaHf": -1434.1,
+    "deltaGf": -1321.8,
+    "entropyS": 106.7,
+    "heatCapacityCp": 99.7,
+    "solubilityKsp": 0.0000493,
+    "miscibilityGroup": "solid",
+    "ghsHazards": []
+  },
+  {
+    "id": "mg_no3_2",
+    "formula": "Mg(NO3)2",
+    "name": "Magnesium Nitrate",
+    "category": "salt",
+    "molarMass": 148.32,
+    "density": 2.3,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -790.7,
+    "deltaGf": -589.4,
+    "entropyS": 164,
+    "heatCapacityCp": 141.9,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ]
+  },
+  {
+    "id": "al_no3_3",
+    "formula": "Al(NO3)3",
+    "name": "Aluminum Nitrate",
+    "category": "salt",
+    "molarMass": 213,
+    "density": 1.72,
+    "phase": "aqueous",
+    "colorHex": "#e6eff5",
+    "opacity": 0.2,
+    "deltaHf": -1155,
+    "deltaGf": -810,
+    "entropyS": 230,
+    "heatCapacityCp": 185,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "oxidizer",
+      "corrosive"
+    ]
+  },
+  {
+    "id": "fe_no3_2",
+    "formula": "Fe(NO3)2",
+    "name": "Iron(II) Nitrate",
+    "category": "salt",
+    "molarMass": 179.86,
+    "density": 1.68,
+    "phase": "aqueous",
+    "colorHex": "#7da684",
+    "opacity": 0.42,
+    "deltaHf": -502,
+    "deltaGf": -301,
+    "entropyS": 180,
+    "heatCapacityCp": 150,
+    "miscibilityGroup": "aqueous",
+    "ghsHazards": [
+      "oxidizer",
+      "irritant"
+    ]
   }
 ]

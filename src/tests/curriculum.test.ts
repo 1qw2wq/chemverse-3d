@@ -463,4 +463,34 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     const lighterTemp = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
     expect(lighterTemp).toBeGreaterThan(296.5);
   });
+
+  it('reproduces Na + H2SO4 live exothermic reaction sync, H2 gas emission, and aqueous water solvent', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '400 mL Beaker', 400);
+
+    // Pour aqueous H2SO4 from dispenser bottle (must automatically add water solvent too)
+    lab.stageReagentBottle('h2so4', 'pour');
+    for (let i = 0; i < 6; i++) lab.dispenseFromStaged(); // 24 mL aqueous H2SO4
+
+    const afterAcid = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(afterAcid.contents['h2so4']).toBeGreaterThan(0.01);
+    expect(afterAcid.contents['h2o']).toBeGreaterThan(0.5);
+
+    // Scoop solid Na metal into H2SO4
+    lab.stageReagentBottle('na', 'spoon');
+    lab.dispenseFromStaged(0.02);
+
+    // Advance simulation 2 seconds
+    for (let i = 0; i < 40; i++) {
+      useLabStore.getState().advancePlumes(0.05);
+    }
+
+    const reacted = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    const rxns = getActiveVesselReactions(reacted);
+    expect(rxns.length).toBeGreaterThanOrEqual(1);
+    expect(rxns.some((r) => /na/i.test(r.ruleId) && /h2so4/i.test(r.ruleId))).toBe(true);
+    expect(reacted.temperatureK).toBeGreaterThan(296.15);
+    expect(reacted.smokeEmissions.some((em) => em.gasId === 'h2')).toBe(true);
+  });
 });

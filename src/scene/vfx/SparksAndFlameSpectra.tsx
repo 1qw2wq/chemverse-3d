@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
+import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import { transientSceneState } from './sceneBridge';
 
 const MAX_SPARKS = 140;
@@ -26,20 +27,35 @@ const ELEMENT_EMISSION_COLORS: Record<string, string> = {
   li: '#f43f5e',
 };
 
+const REACTIVE_MEDIA_KEYS = ['h2o', 'hcl', 'h2so4', 'hno3', 'acetic_acid', 'h3po4'];
+
+const LIQUID_SPEC_CACHE: Record<string, { baseY: number; maxY: number }> = {};
+function getSurfaceY(kind: string, capacityMl: number, volumeMl: number, baseYWorld: number): number {
+  if (!LIQUID_SPEC_CACHE[kind]) {
+    const s = buildVesselSpec(kind as 'beaker');
+    LIQUID_SPEC_CACHE[kind] = { baseY: s.liquidBaseY, maxY: s.liquidMaxY };
+  }
+  const spec = LIQUID_SPEC_CACHE[kind]!;
+  const frac = THREE.MathUtils.clamp(volumeMl / Math.max(capacityMl, 1), 0.04, 0.96);
+  const localTopY = THREE.MathUtils.lerp(spec.baseY, spec.maxY, frac);
+  return baseYWorld + localTopY * getVesselScale(capacityMl);
+}
+
 function createStreakTexture(w = 32, h = 96): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    // Crisp razor-thin glowing ember filament (not a fat oval banana!)
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0.0, 'rgba(255,255,255,0)');
-    grad.addColorStop(0.18, 'rgba(255,255,255,0.95)');
-    grad.addColorStop(0.55, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(0.14, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.42, 'rgba(255,255,255,0.48)');
     grad.addColorStop(1.0, 'rgba(255,255,255,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.ellipse(w * 0.5, h * 0.42, w * 0.28, h * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.5, h * 0.36, Math.max(1.2, w * 0.09), h * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -122,8 +138,9 @@ export function SparksAndFlameSpectra() {
         Math.sin(theta) * spd * 0.55
       );
       sp.age = 0;
-      sp.life = 0.45 + Math.random() * 0.52;
-      sp.size = (0.011 + Math.random() * 0.014) * (colorHex === '#f8fafc' ? 1.35 : 1.0);
+      sp.life = 0.28 + Math.random() * 0.32;
+      // Tiny crisp 1.8 - 3.2 mm incandescent ember needles
+      sp.size = (0.0018 + Math.random() * 0.0014) * (colorHex === '#f8fafc' ? 1.25 : 1.0);
       sp.color.set(colorHex);
     }
   };
@@ -157,15 +174,19 @@ export function SparksAndFlameSpectra() {
       const vessels = store.vessels;
       for (let i = 0; i < vessels.length; i++) {
         const v = vessels[i]!;
-        if (v.shattered) continue;
+        if (v.shattered || v.volumeMl < 1) continue;
+        const hasReactiveMedium = REACTIVE_MEDIA_KEYS.some((k) => (v.contents[k] ?? 0) > 0.0005);
+        if (!hasReactiveMedium && v.temperatureK <= 350) continue;
+
+        const surfY = getSurfaceY(v.kind, v.capacityMl, v.volumeMl, v.position[1]);
         for (const el of ['na', 'k', 'mg', 'cu', 'sr', 'ba', 'li']) {
-          if ((v.contents[el] ?? 0) > 0.0005 && (v.temperatureK > 315 || el === 'na' || el === 'k')) {
+          if ((v.contents[el] ?? 0) > 0.0005 && (hasReactiveMedium || v.temperatureK > 350)) {
             const colorHex = ELEMENT_EMISSION_COLORS[el] ?? '#fbbf24';
             spawnBurst(
-              [v.position[0], v.position[1] + 0.13, v.position[2]],
+              [v.position[0], surfY + 0.004, v.position[2]],
               colorHex,
-              el === 'mg' ? 8 : 4,
-              el === 'mg' ? 1.3 : 0.85
+              el === 'mg' ? 6 : 3,
+              el === 'mg' ? 1.1 : 0.72
             );
             break;
           }
@@ -204,7 +225,7 @@ export function SparksAndFlameSpectra() {
       const vy = screenVel.dot(camUp);
       const angle = Math.atan2(vy, vx) - Math.PI * 0.5;
       const speedMag = Math.hypot(vx, vy);
-      const stretch = THREE.MathUtils.clamp(1.2 + speedMag * 2.8, 1.2, 4.2);
+      const stretch = THREE.MathUtils.clamp(1.3 + speedMag * 2.2, 1.3, 3.0);
 
       dummy.position.copy(sp.pos);
       dummy.quaternion.copy(camera.quaternion);

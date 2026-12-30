@@ -194,6 +194,27 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## `Na + H2SO4` Live Reaction Sync, 1200 RPM Anti-Striping Shader, Crisp 2 mm Sparks & Submerged Thermometer (Verified)
+- **Metal+Acid & Acid+Base Reaction Expansion (`@chem-engine`):**
+  - `src/engine/data/reagents.json`: **264 -> 270 reagents** (added `k2so4`, `li2so4`, `caso4`, `mg_no3_2`, `al_no3_3`, `fe_no3_2`).
+  - `src/engine/data/reactionRules.json`: **91 -> 111 balanced rules** (added `rxn_na_h2so4`, `rxn_na_hcl`, `rxn_na_hno3`, `rxn_k_h2so4`, `rxn_k_hcl`, `rxn_li_h2so4`, `rxn_li_hcl`, `rxn_mg_h2so4`, `rxn_zn_h2so4`, `rxn_al_h2so4`, `rxn_fe_h2so4`, `rxn_ca_hcl`, `rxn_ca_h2so4`, plus missing acid+base/carbonate rules).
+  - `src/engine/chemistry/simulationEngine.ts`: Clear ripple plumes (`#e6eff5`, `0.22`) for colorless reagents & metals instead of harsh gray/colored plumes.
+- **Live Reaction Sync in `advancePlumes(dt)` (`@ui-curriculum`):**
+  - `src/store/labStore.ts`: Fixed bug where `advancePlumes` discarded `stepSimulationLocal` output; now syncs `rxnDeltaT`, `contents`, `pH`, `activeReactionRates`, `smokeEmissions` (preserving boiling steam + `h2`/`co2`/`no2`/`nh4cl`), `sedimentHeight`, `foamExpansion`, `crystalProgress`, and deduplicated plumes; adds aqueous `h2o` solvent when pouring aqueous stocks; retires aged non-glow plumes (`ageSec > 10`); adds emergent fallback detection in `getActiveVesselReactions`.
+- **Liquid Shader, Sparks & Thermometer Fixes (`@scene-vfx`):**
+  - `src/scene/glassware/LiquidDiffusionMaterial.ts`: Eliminated infinite angular wind-up in `swirlCoord()` (bounded rigid spin + bounded helical twist), removing ALL vertical zebra wood-grain stripes and moiré rings even at **1200 RPM**.
+  - `src/scene/vfx/SparksAndFlameSpectra.tsx`: Shrunk sparks from giant ovals to razor-crisp **1.8–3.2 mm** ember needles spawning strictly at the vessel's live liquid surface Y.
+  - `src/scene/equipment/AttachableProbes3D.tsx`: Submerges attached thermometer bulb cleanly inside scaled `liquidBaseY..liquidTopY` (`rotation.z = -0.14`).
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 74/74 passed** (`Duration 4.01s`: `chemistry` 33/33, `electro-bio-circuits` 20/20, `curriculum` 16/16, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` & local `npm run build` -> **both exit 0** (`precache 27 entries / 16955.87 KiB`)
+  - Headless Chromium (**0 console / page / WebGL errors**):
+    - Verified **`Na` + aqueous solution** heats live from `22.0 °C` -> **`56.4 °C (329.6 K)`** with `Exothermic Rxn` badge, `pH 12.66`, `⚗ Reacting` pill, skittering Na chunks, Fresnel H₂ bubbles, volumetric H₂ mist, and **crisp 2 mm incandescent ember sparks** (zero giant yellow ovals!).
+    - Verified **`1200 RPM`** stirred liquid renders crystal-clear translucent water with **zero vertical zebra stripes or moiré rings**.
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

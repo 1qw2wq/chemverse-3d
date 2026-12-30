@@ -573,4 +573,63 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     expect(solveExactPH({ h2o: 5.55, ph7_buffer: 0.05 }, 100)).toBeCloseTo(7.0, 0);
     expect(solveExactPH({ h2o: 5.55, ph10_buffer: 0.05 }, 100)).toBeCloseTo(10.0, 0);
   });
+
+  it('reacts Na + H2SO4 (with and without water) exothermically with H2 gas and stoichiometric consumption', () => {
+    resetSimulationStateLocal();
+
+    // Case 1: aqueous H2SO4 (with water)
+    const aq = makeTestVessel({
+      capacityMl: 400,
+      volumeMl: 120,
+      temperatureK: 295.15,
+      stirRpm: 1200,
+      contents: { h2o: 5.55, h2so4: 0.1, na: 0.06 },
+    });
+    const aqStartTemp = aq.temperatureK;
+    const aqStep = stepSimulationLocal([aq], 0.1, 295.15).vessels[0]!;
+    expect(aqStep.activeReactionRates['rxn_na_h2so4']).toBeGreaterThan(0);
+    expect(aqStep.temperatureK).toBeGreaterThan(aqStartTemp + 0.5);
+    expect(aqStep.smokeEmissions.some((s) => s.gasId === 'h2')).toBe(true);
+    expect(aqStep.contents['na2so4']).toBeGreaterThan(0);
+    expect(aqStep.contents['na'] ?? 0).toBeLessThan(0.06);
+    expect(aqStep.contents['h2so4'] ?? 0).toBeLessThan(0.1);
+
+    // Case 2: without water solvent
+    const dry = makeTestVessel({
+      capacityMl: 400,
+      volumeMl: 40,
+      temperatureK: 295.15,
+      stirRpm: 400,
+      contents: { h2so4: 0.1, na: 0.06 },
+    });
+    const dryStep = stepSimulationLocal([dry], 0.1, 295.15).vessels[0]!;
+    expect(dryStep.activeReactionRates['rxn_na_h2so4']).toBeGreaterThan(0);
+    expect(dryStep.temperatureK).toBeGreaterThan(295.15);
+    expect(dryStep.smokeEmissions.some((s) => s.gasId === 'h2')).toBe(true);
+    expect(dryStep.contents['na2so4']).toBeGreaterThan(0);
+
+    // Verify other key metal+acid and acid+carbonate rules
+    for (const [id, contents, expectedGas] of [
+      ['rxn_k_h2so4', { h2o: 5.0, k: 0.05, h2so4: 0.1 }, 'h2'],
+      ['rxn_mg_h2so4', { h2o: 5.0, mg: 0.05, h2so4: 0.1 }, 'h2'],
+      ['rxn_zn_h2so4', { h2o: 5.0, zn: 0.05, h2so4: 0.1 }, 'h2'],
+      ['rxn_h2so4_nahco3', { h2o: 5.0, h2so4: 0.05, nahco3: 0.1 }, 'co2'],
+      ['rxn_hno3_caco3', { h2o: 5.0, hno3: 0.1, caco3: 0.05 }, 'co2'],
+    ] as const) {
+      const v = makeTestVessel({ contents: { ...contents } });
+      const res = stepSimulationLocal([v], 0.1, 295.15).vessels[0]!;
+      expect(res.activeReactionRates[id], `Expected ${id} active`).toBeGreaterThan(0);
+      expect(res.smokeEmissions.some((s) => s.gasId === expectedGas)).toBe(true);
+    }
+
+    // Colorless Na addition shouldn't spawn harsh magenta/blue plumes
+    const clearAfterNa = addReagentToVesselLocal(
+      makeTestVessel({ contents: { h2o: 5.55, h2so4: 0.1 } }),
+      'na',
+      0.02
+    );
+    const lastPlume = clearAfterNa.plumes[clearAfterNa.plumes.length - 1]!;
+    expect(lastPlume.colorHex).toBe('#e6eff5');
+    expect(lastPlume.intensity).toBeLessThanOrEqual(0.3);
+  });
 });
