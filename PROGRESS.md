@@ -233,6 +233,18 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Realistic Graduated Spirit Thermometer & Multi-Node Thermal Simulation (Verified)
+- **Graduated 3D Glass Alcohol Thermometer (`@scene-vfx`):** `src/scene/equipment/AttachableProbes3D.tsx` features clear borosilicate stem (`ior: 1.47`), hanging ring loop, `64×512` white enamel `0–120 °C` graduated `CanvasTexture`, glossy crimson capsule bulb, red alcohol column calibrated to lagged `thermometerTempK`, smoothly lerped immersion height (`In Liquid` emerald vs `Not in Liquid · Air/Vapor` amber vs `Hot Air` vs `Room Air`), and full disposal on unmount.
+- **Hotplate Residual Thermal Glow (`@scene-vfx`):** `src/scene/equipment/MagneticHotplate3D.tsx` reads live `hotplate.currentTempK` (`+18 K/s` warm-up, `-5.5 K/s` residual cooling), subtly tints ceramic top plate, glows residual ring & `HOT` LED above `60 °C`, and displays live surface `°C`.
+- **Bulb Immersion Lag & Multi-Node Thermal Physics (`@ui-curriculum`):** `src/store/labStore.ts` + `src/ui/LabHUD.tsx` implement first-order lagged bulb temperature (`liquid` / `vapor` / `flame` / `air`), multi-component specific heat capacity (`computeVesselHeatCapacityJK`), Stefan–Boltzmann radiative + convective loss, sub-boiling vapor wisps, boiling latent-heat evaporation (`dVolMl`), live `In: +W | Loss: -W`, hotplate surface readout, and 1-click **`Lift to Air` / `Dip in Liquid`** controls.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 77/77 passed** (`Duration 14.63s`: `chemistry` 34/34, `electro-bio-circuits` 20/20, `curriculum` 18/18, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` & local `npm run build` -> **both exit 0** (`precache 27 entries / 16980.30 KiB`)
+  - Headless Chromium (**0 console / page / WebGL errors**): verified dipped graduated thermometer (`22.0 °C · In Liquid`, `Plate 34°C`, `In: +64 W`) AND lifted thermometer hovering visibly in Erlenmeyer neck air (`22.1 °C · Not in Liquid · Air/V...`, `Plate 53°C`, `In: +170 W`, `+0.2 °C/s`).
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

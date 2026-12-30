@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -26,7 +26,68 @@ function getVesselDims(kind: string) {
   return SPEC_CACHE[kind]!;
 }
 
+// Thermometer calibrated geometry constants (meters, local Y)
+const BULB_CENTER_Y = -0.042;
+const BULB_NECK_Y = -0.032;
+const SCALE_Y_BOTTOM = -0.022; // 0 °C tick
+const SCALE_Y_TOP = 0.108;     // 120 °C tick
+const SCALE_SPAN_Y = SCALE_Y_TOP - SCALE_Y_BOTTOM; // 0.130 m
+const STEM_HEIGHT = 0.168;
+const STEM_CENTER_Y = 0.048;
+
+function createThermometerScaleTexture(): THREE.CanvasTexture {
+  const w = 64;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Crisp white enamel backing strip
+    ctx.fillStyle = '#f4f6f8';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle side edge border
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, w - 2, h - 2);
+
+    ctx.strokeStyle = '#0f172a';
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 18px ui-monospace, SFMono-Regular, monospace';
+
+    // Map 0..120 °C across texture height (bottom -> top)
+    const padPx = 18;
+    const usableH = h - padPx * 2;
+    for (let temp = 0; temp <= 120; temp += 2) {
+      const frac = temp / 120;
+      const py = h - padPx - frac * usableH;
+      const isMajor = temp % 20 === 0;
+      const isMed = temp % 10 === 0;
+      ctx.lineWidth = isMajor ? 2.5 : isMed ? 1.6 : 0.9;
+      const tickLen = isMajor ? 20 : isMed ? 14 : 8;
+      ctx.beginPath();
+      ctx.moveTo(w - 2, py);
+      ctx.lineTo(w - 2 - tickLen, py);
+      ctx.stroke();
+
+      if (isMajor) {
+        ctx.fillText(`${temp}`, 4, py);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
+
+type ThermMedium = 'liquid' | 'vapor' | 'flame' | 'air';
 
 interface ExtendedProbeState {
   probes?: {
@@ -36,6 +97,9 @@ interface ExtendedProbeState {
     conductivity?: boolean;
     thermometerPos?: [number, number, number];
     thermometerVesselId?: string | null;
+    thermometerImmersed?: boolean;
+    thermometerTempK?: number;
+    thermometerMedium?: ThermMedium;
   };
   moveThermometer?: (pos: [number, number, number], attachedVesselId: string | null) => void;
 }
@@ -50,7 +114,6 @@ export function AttachableProbes3D() {
   const pressNeedleRef = useRef<THREE.Mesh>(null);
   const condGroupRef = useRef<THREE.Group>(null);
 
-  // Independently grabbable 3D thermometer
   const thermRootRef = useRef<THREE.Group>(null);
   const thermColumnRef = useRef<THREE.Mesh>(null);
   const draggingRef = useRef(false);
@@ -59,16 +122,21 @@ export function AttachableProbes3D() {
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
   const localPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.12, BENCH_TOP_Y, 0.34));
+  const targetWorldPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.12, BENCH_TOP_Y + 0.012, 0.34));
   const localVesselIdRef = useRef<string | null>(null);
   const liveTempCRef = useRef(22.0);
   const [badgeTempC, setBadgeTempC] = useState(22.0);
-  const [badgeAttached, setBadgeAttached] = useState(false);
+  const [badgeMedium, setBadgeMedium] = useState<ThermMedium>('air');
+  const [badgeHasVessel, setBadgeHasVessel] = useState(false);
   const lastBadgeUpdateRef = useRef(0);
 
   const thermVisible = useLabStore((s) => {
     const ext = s as unknown as ExtendedProbeState;
     return Boolean(ext.probes?.thermometer);
   });
+
+  const scaleTex = useMemo(() => createThermometerScaleTexture(), []);
+  useEffect(() => () => scaleTex.dispose(), [scaleTex]);
 
   // Global drag listeners with 6px deadzone, pointercancel & blur
   useEffect(() => {
@@ -147,12 +215,13 @@ export function AttachableProbes3D() {
     };
   }, [camera, gl, raycaster]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
     const store = useLabStore.getState();
     const ext = store as unknown as ExtendedProbeState;
     const probes = getEffectiveProbes();
 
-    // --- 1. Independently Grabbable 3D Thermometer ---
+    // --- 1. Photorealistic Graduated Glass Spirit Thermometer ---
     if (thermRootRef.current) {
       thermRootRef.current.visible = Boolean(ext.probes?.thermometer);
       if (thermRootRef.current.visible) {
@@ -160,6 +229,26 @@ export function AttachableProbes3D() {
           ? null
           : ext.probes?.thermometerVesselId ?? localVesselIdRef.current;
         const attachedVessel = attachedId ? getVesselSnapshotOrLive(attachedId) : undefined;
+        const immersedFlag = ext.probes?.thermometerImmersed ?? true;
+        const liveMedium: ThermMedium =
+          ext.probes?.thermometerMedium ??
+          (attachedVessel && !attachedVessel.shattered
+            ? immersedFlag && attachedVessel.volumeMl >= 15
+              ? 'liquid'
+              : 'vapor'
+            : 'air');
+
+        // Use store's lagged thermometerTempK when available (fallback to ambient 22°C)
+        const laggedTempK =
+          ext.probes?.thermometerTempK ??
+          (attachedVessel && !attachedVessel.shattered && immersedFlag && attachedVessel.volumeMl >= 15
+            ? attachedVessel.temperatureK
+            : 295.15);
+        liveTempCRef.current = THREE.MathUtils.lerp(
+          liveTempCRef.current,
+          laggedTempK - 273.15,
+          Math.min(1, dt * 8)
+        );
 
         if (!draggingRef.current) {
           if (attachedVessel && !attachedVessel.shattered) {
@@ -172,36 +261,55 @@ export function AttachableProbes3D() {
               0.96
             );
             const liqTopY = THREE.MathUtils.lerp(dims.liquidBaseY, dims.liquidMaxY, fillFrac) * vScale;
-            // Submerge the red bulb (local y = -0.038) cleanly inside the liquid
-            const targetBulbY = Math.max(liqBaseY + 0.012, liqTopY - 0.042);
-            thermRootRef.current.position.set(
-              attachedVessel.position[0] - 0.016,
-              attachedVessel.position[1] + targetBulbY + 0.038,
-              attachedVessel.position[2] + 0.008
+
+            // Dipped into liquid vs lifted into air/vapor above meniscus
+            const desiredBulbY =
+              immersedFlag && attachedVessel.volumeMl >= 15
+                ? Math.max(liqBaseY + 0.015, liqTopY - 0.045)
+                : liqTopY + 0.036;
+            const desiredX = attachedVessel.position[0] - (immersedFlag ? 0.016 : 0.012);
+            const desiredY = attachedVessel.position[1] + desiredBulbY - BULB_CENTER_Y;
+            const desiredZ = attachedVessel.position[2] + 0.008;
+
+            targetWorldPosRef.current.set(desiredX, desiredY, desiredZ);
+            thermRootRef.current.position.lerp(targetWorldPosRef.current, Math.min(1, dt * 8));
+            thermRootRef.current.rotation.x = THREE.MathUtils.lerp(thermRootRef.current.rotation.x, 0, Math.min(1, dt * 8));
+            thermRootRef.current.rotation.y = THREE.MathUtils.lerp(thermRootRef.current.rotation.y, 0, Math.min(1, dt * 8));
+            thermRootRef.current.rotation.z = THREE.MathUtils.lerp(
+              thermRootRef.current.rotation.z,
+              immersedFlag ? -0.14 : -0.06,
+              Math.min(1, dt * 8)
             );
-            thermRootRef.current.rotation.set(0, 0, -0.14);
-            liveTempCRef.current = attachedVessel.temperatureK - 273.15;
           } else {
-            const bp = ext.probes?.thermometerPos ?? [localPosRef.current.x, localPosRef.current.y, localPosRef.current.z];
+            const bp = ext.probes?.thermometerPos ?? [
+              localPosRef.current.x,
+              localPosRef.current.y,
+              localPosRef.current.z,
+            ];
             localPosRef.current.set(bp[0], bp[1], bp[2]);
-            // Rest cleanly flat on the benchtop when detached
-            thermRootRef.current.position.set(bp[0], bp[1] + 0.012, bp[2]);
-            thermRootRef.current.rotation.set(0, 0.25, Math.PI / 2);
-            liveTempCRef.current = 22.0;
+            targetWorldPosRef.current.set(bp[0], bp[1] + 0.012, bp[2]);
+            thermRootRef.current.position.lerp(targetWorldPosRef.current, Math.min(1, dt * 10));
+            thermRootRef.current.rotation.x = THREE.MathUtils.lerp(thermRootRef.current.rotation.x, 0, Math.min(1, dt * 10));
+            thermRootRef.current.rotation.y = THREE.MathUtils.lerp(thermRootRef.current.rotation.y, 0.25, Math.min(1, dt * 10));
+            thermRootRef.current.rotation.z = THREE.MathUtils.lerp(thermRootRef.current.rotation.z, Math.PI / 2, Math.min(1, dt * 10));
           }
         }
 
+        // Exact red spirit alcohol column aligned to printed 0..120 °C enamel scale
         if (thermColumnRef.current) {
-          const tempNorm = THREE.MathUtils.clamp((liveTempCRef.current + 13) / 140, 0.08, 1.0);
-          thermColumnRef.current.scale.y = tempNorm;
-          thermColumnRef.current.position.y = -0.02 + tempNorm * 0.068;
+          const tempFrac = THREE.MathUtils.clamp(liveTempCRef.current / 120, -0.02, 1.06);
+          const topY = SCALE_Y_BOTTOM + tempFrac * SCALE_SPAN_Y;
+          const colHeight = Math.max(0.006, topY - BULB_NECK_Y);
+          thermColumnRef.current.scale.y = colHeight;
+          thermColumnRef.current.position.y = BULB_NECK_Y + colHeight * 0.5;
         }
 
         const t = state.clock.elapsedTime;
-        if (t - lastBadgeUpdateRef.current > 0.35) {
+        if (t - lastBadgeUpdateRef.current > 0.28) {
           lastBadgeUpdateRef.current = t;
           setBadgeTempC(liveTempCRef.current);
-          setBadgeAttached(Boolean(attachedVessel && !attachedVessel.shattered));
+          setBadgeMedium(liveMedium);
+          setBadgeHasVessel(Boolean(attachedVessel && !attachedVessel.shattered));
         }
       }
     }
@@ -253,9 +361,27 @@ export function AttachableProbes3D() {
     }
   };
 
+  const badgeToneClass =
+    badgeMedium === 'liquid'
+      ? 'border-emerald-400/50 text-emerald-100'
+      : badgeMedium === 'vapor'
+        ? 'border-amber-400/50 text-amber-100'
+        : badgeMedium === 'flame'
+          ? 'border-orange-400/50 text-orange-100'
+          : 'border-slate-500/40 text-slate-200';
+
+  const badgeLabel =
+    badgeMedium === 'liquid'
+      ? 'In Liquid'
+      : badgeMedium === 'vapor'
+        ? 'Air (Not in liquid)'
+        : badgeMedium === 'flame'
+          ? 'Hot Air'
+          : 'Room Air';
+
   return (
     <group>
-      {/* Independently Grabbable Glass Alcohol Thermometer */}
+      {/* Photorealistic Graduated Laboratory Spirit Thermometer */}
       <group
         ref={thermRootRef}
         visible={thermVisible}
@@ -264,7 +390,7 @@ export function AttachableProbes3D() {
         onDoubleClick={(e) => {
           e.stopPropagation();
           const p = thermRootRef.current?.position ?? localPosRef.current;
-          safeFocusCameraOnPoint([p.x, p.y + 0.04, p.z], 'Thermometer', 0.42);
+          safeFocusCameraOnPoint([p.x, p.y + 0.04, p.z], 'Thermometer', 0.38);
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
@@ -272,29 +398,55 @@ export function AttachableProbes3D() {
         }}
         onPointerOut={() => setThermHovered(false)}
       >
-        <mesh position={[0, 0.045, 0]}>
-          <cylinderGeometry args={[0.0042, 0.0042, 0.165, 10]} />
-          <meshPhysicalMaterial color="#eef2f6" transparent opacity={0.34} roughness={0.14} />
+        {/* Clear borosilicate outer glass stem (IOR 1.47) */}
+        <mesh position={[0, STEM_CENTER_Y, 0]}>
+          <cylinderGeometry args={[0.0046, 0.0046, STEM_HEIGHT, 14]} />
+          <meshPhysicalMaterial
+            color="#f4f8fb"
+            transparent
+            opacity={0.28}
+            roughness={0.08}
+            ior={1.47}
+            clearcoat={0.35}
+            depthWrite={false}
+          />
         </mesh>
-        {/* Red bulb */}
-        <mesh position={[0, -0.038, 0]}>
-          <sphereGeometry args={[0.0064, 10, 10]} />
-          <meshStandardMaterial color="#b91c1c" roughness={0.32} />
+        {/* Crisp white enamel graduated scale backing strip (0..120 °C) */}
+        <mesh position={[0, (SCALE_Y_BOTTOM + SCALE_Y_TOP) * 0.5, -0.0008]}>
+          <planeGeometry args={[0.0072, SCALE_SPAN_Y + 0.012]} />
+          <meshStandardMaterial map={scaleTex} roughness={0.78} side={THREE.DoubleSide} />
         </mesh>
-        {/* Rising alcohol column */}
-        <mesh ref={thermColumnRef} position={[0, 0.02, 0]}>
-          <cylinderGeometry args={[0.0018, 0.0018, 0.13, 8]} />
+        {/* Elongated glossy crimson spirit bulb */}
+        <mesh position={[0, BULB_CENTER_Y, 0]}>
+          <capsuleGeometry args={[0.0056, 0.014, 6, 12]} />
+          <meshPhysicalMaterial
+            color="#b91c1c"
+            roughness={0.14}
+            clearcoat={0.55}
+            metalness={0.02}
+          />
+        </mesh>
+        {/* Thin capillary bore + live red alcohol column aligned to Celsius ticks */}
+        <mesh ref={thermColumnRef} position={[0, 0.0, 0.0012]}>
+          <cylinderGeometry args={[0.0012, 0.0012, 1.0, 8]} />
           <meshBasicMaterial color="#dc2626" />
         </mesh>
-        {/* Top eyelet cap */}
-        <mesh position={[0, 0.129, 0]}>
-          <cylinderGeometry args={[0.0048, 0.0044, 0.008, 10]} />
-          <meshStandardMaterial color="#dc2626" roughness={0.5} />
+        {/* Rounded glass top tip + hanging ring loop */}
+        <mesh position={[0, STEM_CENTER_Y + STEM_HEIGHT * 0.5, 0]}>
+          <sphereGeometry args={[0.0046, 10, 8]} />
+          <meshPhysicalMaterial color="#f4f8fb" transparent opacity={0.32} roughness={0.1} />
         </mesh>
-        {(thermHovered || badgeAttached) && (
-          <Html position={[0, 0.145, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-            <div className="whitespace-nowrap rounded border border-rose-400/40 bg-slate-950/85 px-1.5 py-0.5 text-[9px] font-medium text-rose-100 shadow backdrop-blur-sm">
-              {badgeAttached ? 'In Liquid' : 'Thermometer'} · {badgeTempC.toFixed(1)}°C
+        <mesh position={[0, STEM_CENTER_Y + STEM_HEIGHT * 0.5 + 0.006, 0]}>
+          <torusGeometry args={[0.0042, 0.0011, 6, 14]} />
+          <meshPhysicalMaterial color="#f4f8fb" transparent opacity={0.45} roughness={0.12} />
+        </mesh>
+
+        {(thermHovered || badgeHasVessel) && (
+          <Html position={[0, 0.16, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+            <div
+              className={`whitespace-nowrap rounded border bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium shadow backdrop-blur-sm ${badgeToneClass}`}
+            >
+              {badgeTempC.toFixed(1)} °C · {badgeLabel}
             </div>
           </Html>
         )}
@@ -302,7 +454,6 @@ export function AttachableProbes3D() {
 
       {/* Vessel-attached secondary probes */}
       <group ref={attachedRootRef} visible={false}>
-        {/* pH Glass Electrode */}
         <group ref={phGroupRef}>
           <mesh position={[0, 0.045, 0]}>
             <cylinderGeometry args={[0.0046, 0.0046, 0.16, 12]} />
@@ -318,7 +469,6 @@ export function AttachableProbes3D() {
           </mesh>
         </group>
 
-        {/* Bourdon Dial Pressure Gauge */}
         <group ref={pressGroupRef} visible={false}>
           <mesh position={[0, -0.022, 0]}>
             <cylinderGeometry args={[0.004, 0.004, 0.045, 10]} />
@@ -338,7 +488,6 @@ export function AttachableProbes3D() {
           </mesh>
         </group>
 
-        {/* Conductivity Probe */}
         <group ref={condGroupRef} visible={false}>
           <mesh position={[0, 0.04, 0]}>
             <cylinderGeometry args={[0.0042, 0.0042, 0.145, 10]} />

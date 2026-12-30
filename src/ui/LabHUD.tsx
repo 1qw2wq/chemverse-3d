@@ -143,6 +143,8 @@ export function LabHUD() {
   const setBuretteMounted = useLabStore((s) => s.setBuretteMounted);
   const mountVesselOnStand = useLabStore((s) => s.mountVesselOnStand);
   const toggleThermometer = useLabStore((s) => s.toggleThermometer);
+  const moveThermometer = useLabStore((s) => s.moveThermometer);
+  const setThermometerImmersed = useLabStore((s) => s.setThermometerImmersed);
   const setSmokeGenerator = useLabStore((s) => s.setSmokeGenerator);
   const setLaserPointer = useLabStore((s) => s.setLaserPointer);
   const dispenseBuretteDrop = useLabStore((s) => s.dispenseBuretteDrop);
@@ -183,9 +185,9 @@ export function LabHUD() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [, setThermalTick] = useState(0);
 
-  // Refresh live thermal readout at ~4 Hz while Vessel inspector is open (zero 60 Hz re-render storm)
+  // Refresh live thermal/thermometer readout at ~4 Hz while Vessel or Equipment inspector is open (zero 60 Hz re-render storm)
   useEffect(() => {
-    if (!inspectorOpen || inspectorTab !== 'vessel' || !selectedVesselId) return;
+    if (!inspectorOpen || (inspectorTab === 'vessel' && !selectedVesselId) || inspectorTab === 'sandbox') return;
     const id = window.setInterval(() => setThermalTick((n) => (n + 1) % 10000), 250);
     return () => window.clearInterval(id);
   }, [inspectorOpen, inspectorTab, selectedVesselId]);
@@ -419,6 +421,81 @@ export function LabHUD() {
                         {rateStr}
                       </span>
                     </div>
+
+                    <div className="flex items-center justify-between text-[9px] font-mono tabular-nums text-slate-400">
+                      <span>
+                        In: <span className="text-amber-300">+{thermal.powerInWatts.toFixed(0)} W</span>
+                        {' '}| Loss: <span className="text-sky-300">-{thermal.powerLossWatts.toFixed(0)} W</span>
+                      </span>
+                      {thermal.source === 'hotplate' && (
+                        <span className="text-amber-200/90">Plate {thermal.hotplateSurfaceC.toFixed(0)}°C</span>
+                      )}
+                      {thermal.isBoiling && (
+                        <span className="text-cyan-300">Evap {thermal.evapRateMlPerMin.toFixed(1)} mL/m</span>
+                      )}
+                    </div>
+
+                    {thermal.dryHeatingWarning && (
+                      <div className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-rose-200">
+                        Dry-heating warning! Vessel nearly empty.
+                      </div>
+                    )}
+
+                    {/* Realistic Lagged Thermometer Bulb Readout */}
+                    {(() => {
+                      const liveProbes = useLabStore.getState().probes;
+                      const attachedHere =
+                        liveProbes.thermometer &&
+                        liveProbes.thermometerVesselId === selectedVessel.id;
+                      const med = liveProbes.thermometerMedium;
+                      const medBadge =
+                        attachedHere && med === 'liquid'
+                          ? { text: 'In Liquid', cls: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' }
+                          : attachedHere && med === 'vapor'
+                            ? { text: 'Not in Liquid · Air/Vapor', cls: 'border-amber-400/50 bg-amber-500/20 text-amber-200' }
+                            : med === 'flame'
+                              ? { text: 'Hot Air / Flame', cls: 'border-orange-400/50 bg-orange-500/20 text-orange-200' }
+                              : { text: 'Room Air', cls: 'border-slate-600/50 bg-slate-800/70 text-slate-300' };
+                      return (
+                        <div className="flex items-center justify-between gap-1.5 rounded border border-slate-700/45 bg-slate-900/60 px-1.5 py-1">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1">
+                              <Thermometer className="h-3 w-3 shrink-0 text-rose-400" />
+                              <span className="font-mono text-[10px] font-semibold tabular-nums text-white">
+                                {(liveProbes.thermometerTempK - 273.15).toFixed(1)} °C
+                              </span>
+                              <span className={cn('truncate rounded border px-1 py-0 text-[8.5px] font-medium', medBadge.cls)}>
+                                {medBadge.text}
+                              </span>
+                            </div>
+                          </div>
+                          {attachedHere ? (
+                            <Button
+                              size="sm"
+                              variant={liveProbes.thermometerImmersed ? 'outline' : 'default'}
+                              className="h-5 shrink-0 px-1.5 text-[8.5px]"
+                              onClick={() => setThermometerImmersed(!liveProbes.thermometerImmersed)}
+                            >
+                              {liveProbes.thermometerImmersed ? 'Lift to Air' : 'Dip in Liquid'}
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-5 shrink-0 px-1.5 text-[8.5px]"
+                              onClick={() =>
+                                moveThermometer(
+                                  [liveVessel.position[0], liveVessel.position[1] + 0.08, liveVessel.position[2]],
+                                  selectedVessel.id
+                                )
+                              }
+                            >
+                              Attach Therm.
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {(thermal.isBoiling || thermal.isSuperheating || thermal.isFreezing) && (
                       <div
@@ -743,11 +820,17 @@ export function LabHUD() {
               </Button>
             </div>
             <div className="flex items-center justify-between text-[9.5px] text-slate-400">
-              <span>{probes.thermometerVesselId ? 'In vessel liquid' : 'Benchtop ambient'}</span>
+              <span>
+                {probes.thermometerMedium === 'liquid'
+                  ? 'In vessel liquid'
+                  : probes.thermometerMedium === 'vapor'
+                    ? 'Not in liquid (air/vapor)'
+                    : probes.thermometerMedium === 'flame'
+                      ? 'Over hot air / flame'
+                      : 'Benchtop ambient'}
+              </span>
               <span className="font-mono text-amber-300">
-                {probes.thermometerVesselId
-                  ? `${(((vessels.find((v) => v.id === probes.thermometerVesselId)?.temperatureK ?? 295.15) - 273.15)).toFixed(1)} °C`
-                  : '22.0 °C'}
+                {(probes.thermometerTempK - 273.15).toFixed(1)} °C
               </span>
             </div>
           </div>

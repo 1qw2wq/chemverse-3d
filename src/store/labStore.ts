@@ -219,6 +219,8 @@ export type ThermalSourceKind =
   | 'exothermic'
   | 'ambient';
 
+export type ThermometerMedium = 'liquid' | 'vapor' | 'flame' | 'air';
+
 export interface VesselThermalStatus {
   source: ThermalSourceKind;
   label: string;
@@ -228,6 +230,11 @@ export interface VesselThermalStatus {
   isSuperheating: boolean;
   isFreezing: boolean;
   powerWatts: number;
+  powerInWatts: number;
+  powerLossWatts: number;
+  hotplateSurfaceC: number;
+  evapRateMlPerMin: number;
+  dryHeatingWarning: boolean;
   ambientK: number;
 }
 
@@ -236,6 +243,36 @@ export const HOTPLATE_HEAT_RADIUS = 0.13;
 export const BURNER_HEAT_RADIUS = 0.14;
 export const ICE_BATH_RADIUS = 0.16;
 export const BURNER_TRIPOD_HEIGHT_OFFSET = 0.155;
+const STEFAN_BOLTZMANN = 5.670374419e-8;
+const GLASS_HEAT_CAP_JK = 55;
+const LATENT_HEAT_WATER_J_PER_ML = 2260;
+
+const SPECIFIC_HEAT_MAP: Record<string, number> = {
+  h2o: 4184,
+  ethanol: 2440,
+  methanol: 2530,
+  acetone: 2180,
+  mineral_oil: 1970,
+  oil: 1970,
+};
+
+export function computeVesselHeatCapacityJK(vessel: VesselState): number {
+  let totalC = 0;
+  let totalMassKg = 0;
+  for (const [id, mol] of Object.entries(vessel.contents)) {
+    if (!Number.isFinite(mol) || mol <= 0) continue;
+    const meta = getReagentById(id);
+    const molarMass = meta?.molarMass || 18.015;
+    const massKg = (mol * molarMass) / 1000;
+    const cp = SPECIFIC_HEAT_MAP[id] ?? 2500;
+    totalC += massKg * cp;
+    totalMassKg += massKg;
+  }
+  if (totalMassKg < 0.005 && vessel.volumeMl > 0) {
+    totalC = (vessel.volumeMl / 1000) * 4184;
+  }
+  return Math.max(25, totalC) + GLASS_HEAT_CAP_JK;
+}
 
 export function getSolventBoilingPointK(contents: Record<string, number>): number {
   const acetone = contents['acetone'] ?? 0;
@@ -268,12 +305,12 @@ export function getVesselThermalStatus(
   const distXZ = (a: [number, number, number], b: [number, number, number]) =>
     Math.hypot(a[0] - b[0], a[2] - b[2]);
 
-  const waterMassKg = Math.max(0.05, vessel.volumeMl / 1000);
-  const heatCapJK = waterMassKg * 4184 + 45;
+  const heatCapJK = computeVesselHeatCapacityJK(vessel);
   const boilingPointK = getSolventBoilingPointK(vessel.contents);
 
-  const onHotplate =
-    state.hotplate.enabled && distXZ(vessel.position, state.hotplate.position) < HOTPLATE_HEAT_RADIUS;
+  const plateTempK = state.hotplate.currentTempK;
+  const physicallyOnHotplate = distXZ(vessel.position, state.hotplate.position) < HOTPLATE_HEAT_RADIUS;
+  const onHotplate = physicallyOnHotplate && (state.hotplate.enabled || plateTempK > AMBIENT_TEMP_K + 2);
   const overBurner =
     state.burner.enabled && distXZ(vessel.position, state.burner.position) < BURNER_HEAT_RADIUS;
   const underLighter =
@@ -282,16 +319,27 @@ export function getVesselThermalStatus(
     (item) => item.itemModel === 'ice_bath' && distXZ(vessel.position, item.position) < ICE_BATH_RADIUS
   );
 
-  const pHotplate = onHotplate ? 5.5 * (state.hotplate.targetTempK - vessel.temperatureK) : 0;
+  const pHotplate = onHotplate ? 5.5 * (plateTempK - vessel.temperatureK) : 0;
   const pBurner = overBurner
     ? (320 + 680 * state.burner.gasFlow) * (0.65 + 0.55 * state.burner.airCollarOpen)
     : 0;
   const pLighter = underLighter ? 280 * Math.max(0.1, Math.min(1, state.lighter.flamePower)) : 0;
   const pIce = inIceBath ? 6.5 * (273.15 - vessel.temperatureK) : 0;
 
+  // Stefan–Boltzmann radiative + convective ambient loss
   const hA = 0.85 * (1 + Math.min(0.6, vessel.stirRpm / 1200));
-  const pAmbient = -hA * (vessel.temperatureK - AMBIENT_TEMP_K);
+  const pConv = hA * (vessel.temperatureK - AMBIENT_TEMP_K);
+  const pRad =
+    0.88 *
+    STEFAN_BOLTZMANN *
+    0.025 *
+    (Math.pow(vessel.temperatureK, 4) - Math.pow(AMBIENT_TEMP_K, 4));
+  const pAmbient = -(pConv + pRad);
 
+  const powerInWatts =
+    Math.max(0, pHotplate) + Math.max(0, pBurner) + Math.max(0, pLighter);
+  const powerLossWatts =
+    Math.max(0, -pAmbient) + Math.max(0, -pIce) + Math.max(0, -pHotplate);
   const pExternal = pHotplate + pBurner + pLighter + pIce;
   const pNet = pExternal + pAmbient;
 
@@ -304,7 +352,9 @@ export function getVesselThermalStatus(
     label = `Over Bunsen Burner (${flameLabel})`;
   } else if (onHotplate) {
     source = 'hotplate';
-    label = `On Hotplate ${Math.round(state.hotplate.targetTempK - 273.15)}°C`;
+    label = state.hotplate.enabled
+      ? `On Hotplate ${Math.round(plateTempK - 273.15)}°C`
+      : `Hotplate Residual ${Math.round(plateTempK - 273.15)}°C`;
   } else if (underLighter) {
     source = 'lighter';
     label = 'Hand Lighter';
@@ -336,9 +386,12 @@ export function getVesselThermalStatus(
     }
   }
 
-  const isBoiling = !vessel.sealed && vessel.temperatureK >= boilingPointK - 0.35 && pNet > 0;
+  const isBoiling = !vessel.sealed && vessel.volumeMl > 0.5 && vessel.temperatureK >= boilingPointK - 0.35 && pNet > 0;
   const isSuperheating = vessel.sealed && vessel.temperatureK >= boilingPointK;
   const isFreezing = vessel.temperatureK <= 273.3;
+  const evapRateMlPerMin = isBoiling ? (pNet / LATENT_HEAT_WATER_J_PER_ML) * 60 : 0;
+  const dryHeatingWarning =
+    vessel.volumeMl < 2 && (onHotplate || overBurner || underLighter) && vessel.temperatureK > 340;
 
   return {
     source,
@@ -349,6 +402,11 @@ export function getVesselThermalStatus(
     isSuperheating,
     isFreezing,
     powerWatts: pNet,
+    powerInWatts,
+    powerLossWatts,
+    hotplateSurfaceC: plateTempK - 273.15,
+    evapRateMlPerMin,
+    dryHeatingWarning,
     ambientK: AMBIENT_TEMP_K,
   };
 }
@@ -917,6 +975,7 @@ export interface BurnerControlState {
 export interface HotplateControlState {
   enabled: boolean;
   targetTempK: number;
+  currentTempK: number;
   stirRpm: number;
   position: [number, number, number];
   vesselId: string | null;
@@ -963,6 +1022,9 @@ export interface ProbesControlState {
   thermometer: boolean;
   thermometerPos: [number, number, number];
   thermometerVesselId: string | null;
+  thermometerImmersed: boolean;
+  thermometerTempK: number;
+  thermometerMedium: ThermometerMedium;
   ph: boolean;
   pressure: boolean;
   conductivity: boolean;
@@ -1472,6 +1534,8 @@ export interface LabStoreState {
   mountVesselOnStand: (vesselId: string | null) => void;
   moveThermometer: (pos: [number, number, number], attachedVesselId: string | null) => void;
   toggleThermometer: () => void;
+  setThermometerImmersed: (immersed: boolean) => void;
+  syncThermometerReading: (tempK: number, medium: ThermometerMedium) => void;
   stageReagentBottle: (reagentId: string, preferredMode?: DispenseToolMode) => void;
   selectStagedBottle: (bottleId: string | null) => void;
   moveStagedBottle: (bottleId: string, position: [number, number, number], targetVesselId?: string | null) => void;
@@ -1567,6 +1631,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   hotplate: {
     enabled: false,
     targetTempK: 338.15,
+    currentTempK: AMBIENT_TEMP_K,
     stirRpm: 0,
     position: [-0.36, BENCH_TOP_Y, 0.14],
     vesselId: null,
@@ -1613,6 +1678,9 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     thermometer: false,
     thermometerPos: [-0.12, BENCH_TOP_Y, 0.34],
     thermometerVesselId: null,
+    thermometerImmersed: true,
+    thermometerTempK: AMBIENT_TEMP_K,
+    thermometerMedium: 'air',
     ph: false,
     pressure: false,
     conductivity: false,
@@ -1811,17 +1879,21 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         }
       }
 
-      // Real continuous thermal simulation (hotplate conduction, Bunsen burner flame, lighter, ice bath, Newton cooling, boiling plateau)
+      // Real continuous multi-node thermal simulation (hotplate ramp/residual heat, multi-component Cp, Stefan-Boltzmann loss, boiling evaporation)
       if (state.simulationRunning && !v.shattered) {
         const thermal = getVesselThermalStatus(v, state);
-        const waterMassKg = Math.max(0.05, v.volumeMl / 1000);
-        const heatCapJK = waterMassKg * 4184 + 45;
+        const heatCapJK = computeVesselHeatCapacityJK(v);
         const dT = (thermal.powerWatts / heatCapJK) * clampedDt;
 
         let nextTemp = v.temperatureK + dT;
-        if (!v.sealed && nextTemp >= thermal.boilingPointK) {
+        if (!v.sealed && nextTemp >= thermal.boilingPointK && v.volumeMl > 0.5) {
           nextTemp = thermal.boilingPointK;
-          // Emit steam when boiling open vessel
+          // Real latent heat evaporation when boiling an open vessel
+          if (thermal.powerWatts > 0) {
+            const evapMl = (thermal.powerWatts / LATENT_HEAT_WATER_J_PER_ML) * clampedDt;
+            v.volumeMl = Math.max(0, Number((v.volumeMl - evapMl).toFixed(4)));
+          }
+          // Emit full boiling steam
           const hasSteam = v.smokeEmissions.some((em) => em.gasId === 'h2o_steam');
           if (!hasSteam && thermal.powerWatts > 0) {
             v.smokeEmissions = [
@@ -1837,8 +1909,25 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
               },
             ];
           }
-        } else if (v.temperatureK < thermal.boilingPointK - 1.5) {
-          // Fade out boiling steam cleanly when cooled below boiling
+        } else if (!v.sealed && v.volumeMl > 1 && nextTemp >= thermal.boilingPointK - 25) {
+          // Gentle sub-boiling vapor wisps above T_boil - 25 K (e.g. > 75 °C for water)
+          const hasSteam = v.smokeEmissions.some((em) => em.gasId === 'h2o_steam');
+          if (!hasSteam) {
+            v.smokeEmissions = [
+              ...v.smokeEmissions.slice(-2),
+              {
+                gasId: 'h2o_steam',
+                rateMolPerSec: 0.02,
+                molarMass: 18.015,
+                temperatureK: nextTemp,
+                colorHex: '#e2e8f0',
+                opacity: 0.18,
+                buoyancyFactor: 0.85,
+              },
+            ];
+          }
+        } else if (v.temperatureK < thermal.boilingPointK - 26) {
+          // Fade out steam cleanly when cooled well below boiling
           if (v.smokeEmissions.some((em) => em.gasId === 'h2o_steam')) {
             v.smokeEmissions = v.smokeEmissions.filter((em) => em.gasId !== 'h2o_steam');
           }
@@ -2264,6 +2353,75 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       }
     }
 
+    // Hotplate ceramic surface thermal inertia (ramps up smoothly & retains residual heat when off!)
+    if (state.simulationRunning) {
+      const hp = state.hotplate;
+      if (hp.enabled) {
+        if (hp.currentTempK < hp.targetTempK) {
+          hp.currentTempK = Math.min(hp.targetTempK, hp.currentTempK + 18 * clampedDt);
+        } else if (hp.currentTempK > hp.targetTempK) {
+          hp.currentTempK = Math.max(hp.targetTempK, hp.currentTempK - 5.5 * clampedDt);
+        }
+      } else if (hp.currentTempK > AMBIENT_TEMP_K) {
+        hp.currentTempK = Math.max(AMBIENT_TEMP_K, hp.currentTempK - 5.5 * clampedDt);
+      }
+
+      // Realistic first-order lagged thermometer bulb physics (measures ONLY the medium it actually touches!)
+      const p = state.probes;
+      let targetBulbT = AMBIENT_TEMP_K;
+      let tau = 6.0;
+      let medium: ThermometerMedium = 'air';
+
+      const attachedVessel = p.thermometerVesselId
+        ? state.vessels.find((v) => v.id === p.thermometerVesselId && !v.shattered)
+        : undefined;
+      if (attachedVessel) {
+        const bulbTouchesLiquid = attachedVessel.volumeMl >= 15 && p.thermometerImmersed;
+        if (bulbTouchesLiquid) {
+          medium = 'liquid';
+          targetBulbT = attachedVessel.temperatureK;
+          tau = attachedVessel.stirRpm > 40 ? 1.1 : 1.9;
+        } else {
+          medium = 'vapor';
+          tau = 5.2;
+          const tBoil = getSolventBoilingPointK(attachedVessel.contents);
+          const isSteaming =
+            attachedVessel.temperatureK >= tBoil - 2 ||
+            attachedVessel.smokeEmissions.some((em) => em.gasId === 'h2o_steam');
+          if (attachedVessel.volumeMl < 1) {
+            targetBulbT = AMBIENT_TEMP_K + (attachedVessel.temperatureK - AMBIENT_TEMP_K) * 0.15;
+          } else if (isSteaming) {
+            targetBulbT = AMBIENT_TEMP_K + (attachedVessel.temperatureK - AMBIENT_TEMP_K) * 0.55;
+          } else {
+            targetBulbT = AMBIENT_TEMP_K + (attachedVessel.temperatureK - AMBIENT_TEMP_K) * 0.18;
+          }
+        }
+      } else {
+        const overBurnerProbe =
+          state.burner.enabled &&
+          Math.hypot(
+            p.thermometerPos[0] - state.burner.position[0],
+            p.thermometerPos[2] - state.burner.position[2]
+          ) < BURNER_HEAT_RADIUS;
+        const overHotplateProbe =
+          hp.currentTempK > 305 &&
+          Math.hypot(
+            p.thermometerPos[0] - hp.position[0],
+            p.thermometerPos[2] - hp.position[2]
+          ) < HOTPLATE_HEAT_RADIUS;
+        if (overBurnerProbe || overHotplateProbe) {
+          medium = 'flame';
+          targetBulbT = overBurnerProbe ? 430 : hp.currentTempK * 0.85;
+          tau = 2.0;
+        }
+      }
+
+      p.thermometerMedium = medium;
+      p.thermometerTempK = clampTempK(
+        p.thermometerTempK + (targetBulbT - p.thermometerTempK) * Math.min(1, clampedDt / tau)
+      );
+    }
+
     // Mutate simulationTime silently for 60Hz consumers without React re-render storm
     (state as { simulationTime: number }).simulationTime = nextSimTime;
 
@@ -2308,7 +2466,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       showElectroSandbox: false,
       sandbox: { ...s.sandbox, activeTab: 'none' },
       burner: { ...s.burner, enabled: false, attachedVesselId: null },
-      hotplate: { ...s.hotplate, enabled: false, stirRpm: 0, vesselId: null },
+      hotplate: { ...s.hotplate, enabled: false, currentTempK: AMBIENT_TEMP_K, stirRpm: 0, vesselId: null },
       lighter: { enabled: false, targetVesselId: null, flamePower: 0.7 },
       burette: {
         ...s.burette,
@@ -2328,6 +2486,9 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         conductivity: false,
         thermometerPos: [-0.12, BENCH_TOP_Y, 0.34],
         thermometerVesselId: null,
+        thermometerImmersed: true,
+        thermometerTempK: AMBIENT_TEMP_K,
+        thermometerMedium: 'air',
         vesselId: null,
       },
       equipment: {
@@ -2358,10 +2519,21 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       selectedBenchItemId: null,
       showElectroSandbox: false,
       sandbox: { ...s.sandbox, activeTab: 'none' },
-      hotplate: { ...s.hotplate, enabled: true, stirRpm: 420, vesselId: 'vessel-erlenmeyer-1' },
+      hotplate: { ...s.hotplate, enabled: true, currentTempK: s.hotplate.targetTempK, stirRpm: 420, vesselId: 'vessel-erlenmeyer-1' },
       lighter: { enabled: false, targetVesselId: null, flamePower: 0.7 },
       burette: { ...s.burette, visible: true, targetVesselId: 'vessel-erlenmeyer-1', dropping: false, stopcockOpen: 0 },
-      probes: { thermometer: true, ph: true, pressure: false, conductivity: false, thermometerPos: [-0.36, BENCH_TOP_Y + 0.08, 0.14], thermometerVesselId: 'vessel-erlenmeyer-1', vesselId: 'vessel-erlenmeyer-1' },
+      probes: {
+        thermometer: true,
+        ph: true,
+        pressure: false,
+        conductivity: false,
+        thermometerPos: [-0.36, BENCH_TOP_Y + 0.08, 0.14],
+        thermometerVesselId: 'vessel-erlenmeyer-1',
+        thermometerImmersed: true,
+        thermometerTempK: AMBIENT_TEMP_K,
+        thermometerMedium: 'liquid',
+        vesselId: 'vessel-erlenmeyer-1',
+      },
       standMountedVesselId: null,
       cameraFocusTarget: null,
       clearVfxNonce: s.clearVfxNonce + 1,
@@ -2460,7 +2632,18 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         cameraTransitionNonce: s.cameraTransitionNonce + 1,
         burette: { ...s.burette, visible: true, mountedOnStand: true, targetVesselId: v.id, stopcockOpen: 0, dropping: false },
         hotplate: { ...s.hotplate, enabled: true, stirRpm: 280, vesselId: v.id },
-        probes: { thermometer: false, ph: true, pressure: false, conductivity: false, thermometerPos: [-0.12, BENCH_TOP_Y, 0.34], thermometerVesselId: null, vesselId: v.id },
+        probes: {
+          thermometer: false,
+          ph: true,
+          pressure: false,
+          conductivity: false,
+          thermometerPos: [-0.12, BENCH_TOP_Y, 0.34],
+          thermometerVesselId: null,
+          thermometerImmersed: true,
+          thermometerTempK: AMBIENT_TEMP_K,
+          thermometerMedium: 'air',
+          vesselId: v.id,
+        },
       }));
       return;
     }
@@ -2510,7 +2693,18 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         selectedVesselId: v.id,
         cameraPreset: 'bench_focus',
         cameraTransitionNonce: s.cameraTransitionNonce + 1,
-        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, thermometerPos: [v.position[0], BENCH_TOP_Y + 0.08, v.position[2]], thermometerVesselId: v.id, vesselId: v.id },
+        probes: {
+          thermometer: true,
+          ph: false,
+          pressure: false,
+          conductivity: false,
+          thermometerPos: [v.position[0], BENCH_TOP_Y + 0.08, v.position[2]],
+          thermometerVesselId: v.id,
+          thermometerImmersed: true,
+          thermometerTempK: AMBIENT_TEMP_K,
+          thermometerMedium: 'liquid',
+          vesselId: v.id,
+        },
       }));
       return;
     }
@@ -2623,7 +2817,18 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         selectedVesselId: v.id,
         cameraPreset: 'bench_focus',
         cameraTransitionNonce: s.cameraTransitionNonce + 1,
-        probes: { thermometer: true, ph: false, pressure: false, conductivity: false, thermometerPos: [v.position[0], BENCH_TOP_Y + 0.08, v.position[2]], thermometerVesselId: v.id, vesselId: v.id },
+        probes: {
+          thermometer: true,
+          ph: false,
+          pressure: false,
+          conductivity: false,
+          thermometerPos: [v.position[0], BENCH_TOP_Y + 0.08, v.position[2]],
+          thermometerVesselId: v.id,
+          thermometerImmersed: true,
+          thermometerTempK: AMBIENT_TEMP_K,
+          thermometerMedium: 'liquid',
+          vesselId: v.id,
+        },
       }));
       return;
     }
@@ -3513,6 +3718,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
         thermometer: true,
         thermometerPos: pos,
         thermometerVesselId: attachedVesselId,
+        thermometerImmersed: attachedVesselId ? true : s.probes.thermometerImmersed,
         vesselId: attachedVesselId ?? s.probes.vesselId,
       },
     })),
@@ -3522,6 +3728,23 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       probes: {
         ...s.probes,
         thermometer: !s.probes.thermometer,
+      },
+    })),
+
+  setThermometerImmersed: (immersed) =>
+    set((s) => ({
+      probes: {
+        ...s.probes,
+        thermometerImmersed: immersed,
+      },
+    })),
+
+  syncThermometerReading: (tempK, medium) =>
+    set((s) => ({
+      probes: {
+        ...s.probes,
+        thermometerTempK: clampTempK(tempK),
+        thermometerMedium: medium,
       },
     })),
 

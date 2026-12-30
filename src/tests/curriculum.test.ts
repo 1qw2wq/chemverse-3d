@@ -415,11 +415,11 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     lab.setHotplate({ targetTempK: 533.15, enabled: true });
     expect(useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK).toBeCloseTo(295.15, 2);
 
-    // Placing vessel on hotplate heats smoothly over advancePlumes ticks
+    // Placing vessel on hotplate heats smoothly over advancePlumes ticks (hotplate warms from room temp too!)
     lab.placeVesselOnHotplate(vid);
     const startTemp = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
-    for (let i = 0; i < 60; i++) {
-      useLabStore.getState().advancePlumes(0.05); // 3.0 simulated seconds
+    for (let i = 0; i < 160; i++) {
+      useLabStore.getState().advancePlumes(0.05); // 8.0 simulated seconds
     }
     const heatedOnPlate = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
     expect(heatedOnPlate).toBeGreaterThan(startTemp + 4.0);
@@ -554,5 +554,70 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     const rBlue = parseInt(blueHex.slice(1, 3), 16);
     const bBlue = parseInt(blueHex.slice(5, 7), 16);
     expect(bBlue).toBeGreaterThan(rBlue + 30); // authentic Beer-Lambert sapphire-cyan blue!
+  });
+
+  it('simulates realistic thermometer immersion/thermal lag, hotplate ramp/residual heat, and boiling evaporation', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    lab.addReagent(vid, 'h2o', 5.55, undefined, 100);
+    // Warm water to 90 °C (363.15 K)
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === vid ? { ...v, temperatureK: 363.15 } : v)),
+    }));
+
+    // Attach thermometer dipped in liquid: climbs smoothly with thermal lag toward 90 °C
+    lab.moveThermometer([0, 0.85, 0.14], vid);
+    const tStart = useLabStore.getState().probes.thermometerTempK;
+    useLabStore.getState().advancePlumes(0.05);
+    const tAfterOne = useLabStore.getState().probes.thermometerTempK;
+    expect(useLabStore.getState().probes.thermometerMedium).toBe('liquid');
+    expect(tAfterOne).toBeGreaterThan(tStart);
+    expect(tAfterOne).toBeLessThan(360); // lagged, NOT instant jump!
+    for (let i = 0; i < 200; i++) useLabStore.getState().advancePlumes(0.05); // 10 s
+    expect(useLabStore.getState().probes.thermometerTempK).toBeGreaterThan(356);
+
+    // Lift thermometer out of liquid: switches to 'vapor' and drops well below 90 °C
+    useLabStore.getState().setThermometerImmersed(false);
+    for (let i = 0; i < 300; i++) useLabStore.getState().advancePlumes(0.05); // 15 s
+    const lifted = useLabStore.getState().probes;
+    expect(lifted.thermometerMedium).toBe('vapor');
+    expect(lifted.thermometerTempK).toBeLessThan(335); // ~59°C steam vapor, ~30°C below 90°C water!
+
+    // Thermometer on an EMPTY beaker reads near ambient room air (~22 °C)
+    lab.resetBench();
+    const emptyVid = lab.spawnVessel('beaker', 'Empty Beaker', 250);
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === emptyVid ? { ...v, temperatureK: 350 } : v)),
+    }));
+    lab.moveThermometer([0, 0.85, 0.14], emptyVid);
+    for (let i = 0; i < 120; i++) useLabStore.getState().advancePlumes(0.05);
+    expect(useLabStore.getState().probes.thermometerMedium).toBe('vapor');
+    expect(useLabStore.getState().probes.thermometerTempK).toBeLessThan(308);
+
+    // Hotplate currentTempK ramps smoothly when turned ON and retains residual heat when OFF
+    lab.resetBench();
+    expect(useLabStore.getState().hotplate.currentTempK).toBeCloseTo(295.15, 1);
+    lab.setHotplate({ enabled: true, targetTempK: 523.15 });
+    for (let i = 0; i < 60; i++) useLabStore.getState().advancePlumes(0.05); // 3 s
+    const ramping = useLabStore.getState().hotplate.currentTempK;
+    expect(ramping).toBeGreaterThan(340);
+    expect(ramping).toBeLessThan(520);
+    lab.setHotplate({ enabled: false });
+    for (let i = 0; i < 20; i++) useLabStore.getState().advancePlumes(0.05); // 1 s off
+    const cooling = useLabStore.getState().hotplate.currentTempK;
+    expect(cooling).toBeLessThan(ramping);
+    expect(cooling).toBeGreaterThan(330); // retains residual heat!
+
+    // Boiling water loses volumeMl via latent heat evaporation
+    const bVid = lab.spawnVessel('beaker', 'Boil Beaker', 250);
+    lab.addReagent(bVid, 'h2o', 5.55, undefined, 100);
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === bVid ? { ...v, temperatureK: 373.15 } : v)),
+    }));
+    lab.setBurner({ gasFlow: 1.0, airCollarOpen: 1.0 });
+    lab.placeVesselOverBurner(bVid);
+    for (let i = 0; i < 200; i++) useLabStore.getState().advancePlumes(0.05); // 10 s boiling
+    expect(useLabStore.getState().vessels.find((v) => v.id === bVid)!.volumeMl).toBeLessThan(98);
   });
 });
