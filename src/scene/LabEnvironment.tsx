@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { ContactShadows, Environment, Grid, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import type { LabLightingMode } from '@/engine/types';
-import { BENCH_TOP_Y } from '@/store/labStore';
+import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
 
 interface LabEnvironmentProps {
   lightingMode: LabLightingMode;
@@ -492,27 +492,71 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
 
         {/* Utility Fixture Deck (DI Water Faucet + Brass Gas Turret) */}
         <group position={[-0.08, BENCH_TOP_Y, -0.44]}>
-          <mesh position={[0, 0.012, 0]}>
-            <cylinderGeometry args={[0.026, 0.03, 0.024, 20]} />
-            <meshStandardMaterial color="#b4bec9" roughness={0.3} metalness={0.82} />
-          </mesh>
-          <mesh position={[0, 0.14, 0]} castShadow>
-            <cylinderGeometry args={[0.011, 0.013, 0.24, 16]} />
-            <meshStandardMaterial color="#c4cdd6" roughness={0.26} metalness={0.86} />
-          </mesh>
-          <mesh position={[0, 0.26, 0.055]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.055, 0.01, 10, 20, Math.PI]} />
-            <meshStandardMaterial color="#c4cdd6" roughness={0.26} metalness={0.86} />
-          </mesh>
-          {/* Brass gas valve turret */}
+          {/* Clickable DI Water Gooseneck Faucet (adds 25 mL H2O to selected vessel) */}
+          <group
+            onClick={(e) => {
+              e.stopPropagation();
+              const s = useLabStore.getState();
+              const vid = s.selectedVesselId ?? s.vessels[0]?.id;
+              if (vid) {
+                s.addReagent(vid, 'h2o', 1.388, [0, 0.9, 0], 25);
+              }
+            }}
+          >
+            {/* Escutcheon flange base */}
+            <mesh position={[0, 0.012, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.026, 0.03, 0.024, 20]} />
+              <meshStandardMaterial color="#b4bec9" roughness={0.3} metalness={0.82} />
+            </mesh>
+            {/* Valve body collar */}
+            <mesh position={[0, 0.038, 0]} castShadow>
+              <cylinderGeometry args={[0.018, 0.02, 0.032, 16]} />
+              <meshStandardMaterial color="#bcc5cf" roughness={0.28} metalness={0.84} />
+            </mesh>
+            {/* Side cross-valve handle */}
+            <mesh position={[-0.026, 0.044, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.0055, 0.0055, 0.028, 12]} />
+              <meshStandardMaterial color="#9aa4b0" roughness={0.32} metalness={0.8} />
+            </mesh>
+            <mesh position={[-0.04, 0.044, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.004, 0.004, 0.036, 10]} />
+              <meshStandardMaterial color="#2563eb" roughness={0.45} metalness={0.15} />
+            </mesh>
+            {/* Vertical riser pipe (top exactly at y = 0.26) */}
+            <mesh position={[0, 0.148, 0]} castShadow>
+              <cylinderGeometry args={[0.01, 0.012, 0.224, 16]} />
+              <meshStandardMaterial color="#c4cdd6" roughness={0.26} metalness={0.86} />
+            </mesh>
+            {/* Vertical gooseneck arch connecting [0, 0.26, 0] over [0, 0.315, 0.055] down to [0, 0.26, 0.11] */}
+            <mesh position={[0, 0.26, 0.055]} rotation={[0, -Math.PI / 2, 0]} castShadow>
+              <torusGeometry args={[0.055, 0.01, 12, 24, Math.PI]} />
+              <meshStandardMaterial color="#c4cdd6" roughness={0.26} metalness={0.86} />
+            </mesh>
+            {/* Downward serrated DI water aerator spout tip */}
+            <mesh position={[0, 0.248, 0.11]} castShadow>
+              <cylinderGeometry args={[0.0095, 0.007, 0.024, 14]} />
+              <meshStandardMaterial color="#94a3b8" roughness={0.32} metalness={0.8} />
+            </mesh>
+          </group>
+          {/* Brass gas valve turret (stem cleanly joined to angled hose barb) */}
           <group position={[0.14, 0, 0]}>
-            <mesh position={[0, 0.014, 0]}>
+            <mesh position={[0, 0.014, 0]} castShadow receiveShadow>
               <cylinderGeometry args={[0.022, 0.026, 0.028, 16]} />
               <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
             </mesh>
-            <mesh position={[0, 0.045, 0.025]} rotation={[Math.PI / 3, 0, 0]}>
-              <cylinderGeometry args={[0.006, 0.008, 0.05, 12]} />
+            <mesh position={[0, 0.036, 0]} castShadow>
+              <cylinderGeometry args={[0.011, 0.014, 0.024, 14]} />
               <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
+            </mesh>
+            {/* Angled serrated hose barb connected directly into turret stem */}
+            <mesh position={[0, 0.044, 0.022]} rotation={[Math.PI * 0.36, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.0055, 0.0078, 0.048, 12]} />
+              <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
+            </mesh>
+            {/* Gas shutoff wing knob */}
+            <mesh position={[0, 0.056, -0.006]} castShadow>
+              <boxGeometry args={[0.03, 0.008, 0.012]} />
+              <meshStandardMaterial color="#92400e" roughness={0.55} metalness={0.2} />
             </mesh>
           </group>
         </group>

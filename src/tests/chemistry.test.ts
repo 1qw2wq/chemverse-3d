@@ -483,7 +483,7 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     ]) {
       expect(models.has(reqModel as typeof tools[number]['itemModel']), `Missing model: ${reqModel}`).toBe(true);
     }
-    expect(models.size).toBe(34); // 28 playable 3D bench models + 6 built-in equipment models
+    expect(models.size).toBe(37); // 28 playable 3D bench models + 6 built-in equipment models + 3 stand-rig routers
 
     const waterMetrics = computeVesselMetrics(makeTestVessel({ contents: { h2o: 5.55 } }));
     const blueSaltMetrics = computeVesselMetrics(

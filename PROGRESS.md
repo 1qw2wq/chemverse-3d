@@ -394,6 +394,29 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 15 — Dry Sodium Visibility, Movable Multi-Tool Retort Stand Rig, Faucet/Gas Turret Fix, Separatory Funnel & Burette Hardware, and 100% Working Tools Audit (Verified)
+- **Dry Sodium Visibility in Empty Beakers (`src/store/labStore.ts`, `src/scene/vfx/SolidsInSolution3D.tsx`, `src/scene/equipment/ReagentDispenser3D.tsx`):**
+  - Fixed fatal dry/airborne physics escape: zeroed high horizontal jet speeds when `!hasLiquid`, added gravity, damped floor bounce, dry-glass friction, radial glass-wall clamp (`maxR = 0.76`), stir-bar clearance nudge, and post-repulsion clamping so sodium chunks NEVER fly out of empty beakers.
+  - Added missing catalog aliases (`sodium_metal_piece`, `copper_wire`, `steel_wool`) across store, solids renderer, and dispenser.
+  - Pre-initialized `instanceColor` on all 4 `InstancedMesh` layers at mount to eliminate lazy `USE_INSTANCING_COLOR` issues on empty startup benches; animated full dry drop to glass floor; tuned metallic silvery-pewter dry nugget contrast (`#c6cfd9`, `metalness: 0.62`, `roughness: 0.34`).
+- **Movable Multi-Tool Retort Stand Rig + Under-Stand Burner & Lighter (`src/store/labStore.ts`, `src/scene/equipment/BuretteStand3D.tsx`, `BorosilicateVessel.tsx`, `BunsenBurner3D.tsx`, `LabLighter3D.tsx`, `LabScene.tsx`, `LabHUD.tsx`):**
+  - Added full `retortStand` state (`visible`, `position`, `mountedVesselId`, `mountedBottleId`, `mountedBenchItemIds`, `underStandHeat`).
+  - Made the stand base & vertical rod directly draggable so the ENTIRE connected rig (stand, mounted beaker/flask, bottle, burette, attached utility-clamp tools, thermometer, and burner/lighter underneath) moves together rigidly as one unit.
+  - Added steel support ring + ceramic-center wire gauze (`y = 0.185`), secondary side-clamp arms for additional bench tools, automatic upper burette clamp lift, auto-nudge of unmounted bottles clear of the burner base in `placeBurnerUnderStand`, upright centered `LabLighter3D` under the stand, and redundant tripod hiding on `BunsenBurner3D`.
+- **Benchtop DI Water Faucet & Brass Gas Turret Fix (`src/scene/LabEnvironment.tsx`):**
+  - Fixed horizontal/disconnected gooseneck torus rotation (`[0, -Math.PI / 2, 0]`) so the arch rises vertically from the riser straight down into a serrated aerator spout tip, added side blue cross-valve handle, connected brass gas turret stem cleanly to hose barb + wing knob, and made the faucet clickable to add 25 mL DI water.
+- **Separatory Funnel, Burette & Narrow Glassware Scales + Hardware (`glassGeometries.ts`, `BorosilicateVessel.tsx`, `labStore.ts`, `LabHUD.tsx`):**
+  - Added horizontal inverse-stretch compensation & Class A top-down scale to `createGraduationsTexture`; hugged conical `separatory_funnel` & `volumetric_flask` walls tightly; added clickable PTFE stopcock valves (`drainSeparatoryLayer` & `dispenseFromBuretteVessel`), ground-glass stopper, bench support ring cradle (separatory funnel), weighted base collars (`burette`/`test_tube`), and volumetric neck calibration ring.
+- **100% Working Tools Audit (`tools.json`, `labStore.ts`):**
+  - Fixed 10 mismapped `tools.json` entries (`watch_glass_100`, `cuvette_quartz`, `cuvette_ps`, `bomb_calorimeter`, `eudiometer_50`, `distillation_adapter`, `tripod_gauze`, `retort_stand`, `burette_clamp`, `bosshead_clamp`); routed `balance` (`enabled: true`), stand hardware, workspace kits, `magnetic_stir_bar`, `rubber_stopper`, `fire_extinguisher`, `spill_tray`, `fume_hood_sash`, `safety_goggles`; implemented ALL 9 previously generic `itemModel` handlers (`crucible`, `evaporating_dish`, `petri_dish`, `buchner_funnel`, `reagent_bottle`, `test_tube_rack`, `condenser`, `spatula`, `crucible_tongs`) plus upgraded `kipp_generator` & `dropper_pipette`.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 87/87 passed** (`chemistry` 35/35, `electro-bio-circuits` 20/20, `curriculum` 27/27, `replay` 5/5)
+  - `GITHUB_PAGES=true vite build` & local `vite build` -> **both exit 0** (`precache 27 entries / 17112.53 KiB`)
+  - Headless Chromium (**0 console/page/WebGL/GLSL errors**): confirmed fixed gooseneck faucet & gas turret (`s15-01`), separatory funnel & burette stopcocks/bases/unstretched scales (`s15-02`), 3 dry silvery-pewter `Na` chunks clearly visible inside empty `0/250 mL` beaker after 3.2 s (`s15-03`), and beaker mounted on Retort Stand with blue Bunsen flame cleanly underneath (`s15-04`).
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

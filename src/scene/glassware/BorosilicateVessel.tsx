@@ -3,7 +3,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FluidPlumeKind, VesselState } from '@/engine/types';
-import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
 import {
   buildLiquidGeometry,
   buildVesselSpec,
@@ -47,15 +47,6 @@ function plumeKindToFloat(kind: FluidPlumeKind): number {
 interface BorosilicateVesselProps {
   vesselId: string;
 }
-
-const STAND_MOUNTABLE_KINDS = new Set([
-  'test_tube',
-  'burette',
-  'separatory_funnel',
-  'round_bottom',
-  'graduated_cylinder',
-]);
-const STAND_POS: [number, number, number] = [-0.36, BENCH_TOP_Y, 0.14];
 
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 function createFloorCausticTexture(size = 128): THREE.CanvasTexture {
@@ -146,13 +137,52 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     [spec, fillQuantized]
   );
 
+  const gradThetaLen =
+    kind === 'burette'
+      ? Math.PI * 1.15
+      : kind === 'graduated_cylinder' || kind === 'test_tube'
+        ? Math.PI * 0.72
+        : 1.24;
+
+  const labelYBottom =
+    kind === 'separatory_funnel'
+      ? 0.145
+      : kind === 'volumetric_flask'
+        ? 0.035
+        : spec.labelYBottom;
+  const labelYTop =
+    kind === 'separatory_funnel'
+      ? 0.215
+      : kind === 'volumetric_flask'
+        ? 0.105
+        : spec.labelYTop;
+  const labelHeight = Math.max(0.02, labelYTop - labelYBottom);
+  const labelCenterY = labelYBottom + labelHeight * 0.5;
+  const labelRTop =
+    kind === 'erlenmeyer'
+      ? 0.044
+      : kind === 'separatory_funnel'
+        ? 0.0635
+        : kind === 'volumetric_flask'
+          ? 0.046
+          : kind === 'round_bottom' || kind === 'pressure_flask'
+            ? 0.088
+            : spec.labelRadius;
+  const labelRBottom =
+    kind === 'erlenmeyer'
+      ? 0.077
+      : kind === 'separatory_funnel'
+        ? 0.044
+        : kind === 'volumetric_flask'
+          ? 0.068
+          : kind === 'round_bottom' || kind === 'pressure_flask'
+            ? 0.088
+            : spec.labelRadius;
+
   const gradArcAspect = useMemo(() => {
-    const h = Math.max(0.02, spec.labelYTop - spec.labelYBottom);
-    const rTop = kind === 'erlenmeyer' ? 0.044 : kind === 'round_bottom' || kind === 'pressure_flask' ? 0.088 : spec.labelRadius;
-    const rBot = kind === 'erlenmeyer' ? 0.077 : kind === 'round_bottom' || kind === 'pressure_flask' ? 0.088 : spec.labelRadius;
-    const arcWidth = ((rTop + rBot) * 0.5) * 1.24;
-    return arcWidth / h;
-  }, [spec, kind]);
+    const arcWidth = ((labelRTop + labelRBottom) * 0.5) * gradThetaLen;
+    return arcWidth / labelHeight;
+  }, [labelRTop, labelRBottom, gradThetaLen, labelHeight]);
 
   const graduationsTex = useMemo(
     () => createGraduationsTexture(kind, capacityMl, gradArcAspect),
@@ -270,20 +300,25 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       };
       const hp = getEffectiveHotplate();
       const burner = getEffectiveBurner();
+      const standPos = store.retortStand.position;
       const distToHotplate = Math.hypot(pos.x - hp.position[0], pos.z - hp.position[2]);
       const distToBurner = Math.hypot(pos.x - burner.position[0], pos.z - burner.position[2]);
-      const distToStand = Math.hypot(pos.x - STAND_POS[0], pos.z - STAND_POS[2]);
+      const distToStand = Math.hypot(pos.x - standPos[0], pos.z - standPos[2]);
 
-      if (distToBurner <= 0.14) {
+      if (store.retortStand.visible && distToStand <= 0.13) {
+        extStand.mountVesselOnStand?.(vesselId);
+        commitVesselPosition(
+          vesselId,
+          [standPos[0], standPos[1] + STAND_RING_HEIGHT_OFFSET, standPos[2]],
+          false
+        );
+      } else if (distToBurner <= 0.14) {
         if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
         commitVesselPosition(vesselId, [burner.position[0], BENCH_TOP_Y + 0.185, burner.position[2]], false);
       } else if (distToHotplate <= 0.13) {
         if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
         extStand.setHotplate?.({ vesselId });
         commitVesselPosition(vesselId, [hp.position[0], hp.position[1], hp.position[2]], false);
-      } else if (STAND_MOUNTABLE_KINDS.has(kind) && distToStand <= 0.12) {
-        extStand.mountVesselOnStand?.(vesselId);
-        commitVesselPosition(vesselId, [STAND_POS[0], BENCH_TOP_Y + 0.18, STAND_POS[2]], false);
       } else {
         if (extStand.standMountedVesselId === vesselId) {
           extStand.mountVesselOnStand?.(null);
@@ -397,9 +432,13 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     } else {
       dragVelTiltRef.current.x = THREE.MathUtils.lerp(dragVelTiltRef.current.x, 0, Math.min(1, dt * 12));
       dragVelTiltRef.current.z = THREE.MathUtils.lerp(dragVelTiltRef.current.z, 0, Math.min(1, dt * 12));
-      const extStand = store as unknown as { standMountedVesselId?: string | null };
-      if (extStand.standMountedVesselId === vesselId) {
-        currentPosRef.current.set(STAND_POS[0], BENCH_TOP_Y + 0.18, STAND_POS[2]);
+      const liveStand = store.retortStand;
+      if (liveStand.mountedVesselId === vesselId) {
+        currentPosRef.current.set(
+          liveStand.position[0],
+          liveStand.position[1] + STAND_RING_HEIGHT_OFFSET,
+          liveStand.position[2]
+        );
       } else {
         currentPosRef.current.set(v.position[0], v.position[1], v.position[2]);
       }
@@ -596,24 +635,10 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     );
   };
 
-  const labelHeight = spec.labelYTop - spec.labelYBottom;
-  const labelCenterY = spec.labelYBottom + labelHeight * 0.5;
-  const labelRTop =
-    vesselMeta.kind === 'erlenmeyer'
-      ? 0.044
-      : vesselMeta.kind === 'round_bottom' || vesselMeta.kind === 'pressure_flask'
-        ? 0.088
-        : spec.labelRadius;
-  const labelRBottom =
-    vesselMeta.kind === 'erlenmeyer'
-      ? 0.077
-      : vesselMeta.kind === 'round_bottom' || vesselMeta.kind === 'pressure_flask'
-        ? 0.088
-        : spec.labelRadius;
-
   const overlayHeight = spec.height * 0.82;
   const overlayRTop = labelRTop + 0.0018;
   const overlayRBottom = labelRBottom + 0.0018;
+  const isMountedOnStand = useLabStore((s) => s.retortStand.mountedVesselId === vesselId);
 
   return (
     <group
@@ -691,13 +716,108 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             </>
           )}
 
-          {/* Optional rubber stopper when sealed */}
-          {vesselMeta.sealed && (
-            <mesh position={[0, spec.height + 0.004, 0]} castShadow>
-              <cylinderGeometry
-                args={[spec.rimRadius * 0.96, spec.rimRadius * 0.78, 0.028, 24]}
-              />
-              <meshStandardMaterial color="#1e293b" roughness={0.85} />
+          {/* Optional stopper when sealed (ground-glass for separatory funnel, rubber otherwise) */}
+          {vesselMeta.sealed &&
+            (vesselMeta.kind === 'separatory_funnel' ? (
+              <group position={[0, spec.height, 0]}>
+                <mesh position={[0, 0.006, 0]} castShadow>
+                  <cylinderGeometry args={[spec.rimRadius * 0.86, spec.rimRadius * 0.72, 0.022, 20]} />
+                  <meshPhysicalMaterial color="#e8eef3" roughness={0.62} transparent opacity={0.86} />
+                </mesh>
+                <mesh position={[0, 0.026, 0]} castShadow>
+                  <cylinderGeometry args={[spec.rimRadius * 1.15, spec.rimRadius * 0.9, 0.016, 20]} />
+                  <meshPhysicalMaterial color="#eef3f7" roughness={0.35} transparent opacity={0.82} />
+                </mesh>
+              </group>
+            ) : (
+              <mesh position={[0, spec.height + 0.004, 0]} castShadow>
+                <cylinderGeometry
+                  args={[spec.rimRadius * 0.96, spec.rimRadius * 0.78, 0.028, 24]}
+                />
+                <meshStandardMaterial color="#1e293b" roughness={0.85} />
+              </mesh>
+            ))}
+
+          {/* Realistic PTFE stopcock valves & compact benchtop support bases for narrow-stem glassware */}
+          {vesselMeta.kind === 'separatory_funnel' && (
+            <group>
+              {/* Clickable PTFE stopcock at stem throat */}
+              <group
+                position={[0, 0.052, 0]}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().drainSeparatoryLayer(vesselMeta.id);
+                }}
+              >
+                <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+                  <cylinderGeometry args={[0.0072, 0.0072, 0.044, 14]} />
+                  <meshStandardMaterial color="#f1f5f9" roughness={0.42} />
+                </mesh>
+                <mesh position={[0.024, 0, 0]} castShadow>
+                  <boxGeometry args={[0.007, 0.036, 0.013]} />
+                  <meshStandardMaterial color="#0284c7" roughness={0.45} metalness={0.18} />
+                </mesh>
+              </group>
+              {/* Brushed-steel bench support ring cradle (hidden when mounted on Retort Stand) */}
+              {!isMountedOnStand && (
+                <group>
+                  <mesh position={[0, 0.006, 0]} castShadow receiveShadow>
+                    <cylinderGeometry args={[0.054, 0.06, 0.012, 24]} />
+                    <meshStandardMaterial color="#334155" roughness={0.55} metalness={0.62} />
+                  </mesh>
+                  <mesh position={[0, 0.08, -0.052]} castShadow>
+                    <cylinderGeometry args={[0.0045, 0.0045, 0.148, 10]} />
+                    <meshStandardMaterial color="#94a3b8" roughness={0.42} metalness={0.65} />
+                  </mesh>
+                  <mesh position={[0, 0.15, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                    <torusGeometry args={[0.052, 0.0038, 8, 28]} />
+                    <meshStandardMaterial color="#64748b" roughness={0.46} metalness={0.68} />
+                  </mesh>
+                </group>
+              )}
+            </group>
+          )}
+
+          {vesselMeta.kind === 'burette' && (
+            <group>
+              {/* Clickable PTFE stopcock on burette vessel */}
+              <group
+                position={[0, 0.044, 0]}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().dispenseFromBuretteVessel(vesselMeta.id, 1.0);
+                }}
+              >
+                <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+                  <cylinderGeometry args={[0.006, 0.006, 0.038, 12]} />
+                  <meshStandardMaterial color="#f1f5f9" roughness={0.42} />
+                </mesh>
+                <mesh position={[0.021, 0, 0]} castShadow>
+                  <boxGeometry args={[0.006, 0.032, 0.012]} />
+                  <meshStandardMaterial color="#0369a1" roughness={0.44} metalness={0.2} />
+                </mesh>
+              </group>
+              {/* Weighted lab burette base collar (hidden when mounted on Retort Stand) */}
+              {!isMountedOnStand && (
+                <mesh position={[0, 0.008, 0]} castShadow receiveShadow>
+                  <cylinderGeometry args={[0.028, 0.034, 0.016, 20]} />
+                  <meshStandardMaterial color="#273240" roughness={0.58} metalness={0.58} />
+                </mesh>
+              )}
+            </group>
+          )}
+
+          {vesselMeta.kind === 'test_tube' && !isMountedOnStand && (
+            <mesh position={[0, 0.01, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.026, 0.03, 0.02, 20]} />
+              <meshStandardMaterial color="#334155" roughness={0.6} metalness={0.5} />
+            </mesh>
+          )}
+
+          {vesselMeta.kind === 'volumetric_flask' && (
+            <mesh position={[0, 0.195, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={5}>
+              <torusGeometry args={[0.0145, 0.001, 6, 24]} />
+              <meshBasicMaterial color="#e0f2fe" transparent opacity={0.9} />
             </mesh>
           )}
 
@@ -757,7 +877,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           {vesselMeta.kind !== 'round_bottom' && vesselMeta.kind !== 'pressure_flask' && (
             <mesh position={[0, labelCenterY, 0]} renderOrder={5}>
               <cylinderGeometry
-                args={[labelRTop, labelRBottom, labelHeight, 28, 1, true, -0.62, 1.24]}
+                args={[labelRTop, labelRBottom, labelHeight, 28, 1, true, -gradThetaLen * 0.5, gradThetaLen]}
               />
               <meshBasicMaterial
                 map={graduationsTex}
@@ -917,26 +1037,21 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
                 ? ` · ${(vesselMeta.pressurePa / 101325).toFixed(1)} atm`
                 : ''}
             </span>
-            {STAND_MOUNTABLE_KINDS.has(vesselMeta.kind) && (
-              <button
-                type="button"
-                title="Clamp on / take off Retort Stand"
-                style={{ pointerEvents: 'auto' }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const s = useLabStore.getState() as unknown as {
-                    standMountedVesselId?: string | null;
-                    mountVesselOnStand?: (id: string | null) => void;
-                  };
-                  const onStand = s.standMountedVesselId === vesselMeta.id;
-                  s.mountVesselOnStand?.(onStand ? null : vesselMeta.id);
-                }}
-                className="rounded bg-sky-500/25 px-1 text-[9px] font-semibold text-sky-200 transition-colors hover:bg-sky-500/45"
-              >
-                Stand
-              </button>
-            )}
+            <button
+              type="button"
+              title="Mount on / take off Retort Stand"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                const s = useLabStore.getState();
+                const onStand = s.retortStand.mountedVesselId === vesselMeta.id;
+                s.mountVesselOnStand(onStand ? null : vesselMeta.id);
+              }}
+              className="rounded bg-sky-500/25 px-1 text-[9px] font-semibold text-sky-200 transition-colors hover:bg-sky-500/45"
+            >
+              Stand
+            </button>
             <button
               type="button"
               title="Delete vessel (Del)"

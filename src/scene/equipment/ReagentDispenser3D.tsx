@@ -3,7 +3,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Phase } from '@/engine/types';
-import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import {
   GRAB_DEADZONE_PX,
@@ -50,8 +50,21 @@ interface ExtendedDispenserStore {
 
 type SolidArchetype = 'alkali' | 'metal' | 'crystal' | 'pellet' | 'powder';
 
-const ALKALI_METALS = new Set(['na', 'k', 'li']);
-const OTHER_METALS = new Set(['mg', 'zn', 'cu', 'fe', 'al', 'ca', 'pb', 'ag', 'sn', 'ni']);
+const ALKALI_METALS = new Set(['na', 'k', 'li', 'sodium_metal_piece']);
+const OTHER_METALS = new Set([
+  'mg',
+  'zn',
+  'cu',
+  'copper_wire',
+  'fe',
+  'steel_wool',
+  'al',
+  'ca',
+  'pb',
+  'ag',
+  'sn',
+  'ni',
+]);
 const CRYSTAL_SALTS = new Set([
   'cuso4',
   'kmno4',
@@ -75,13 +88,16 @@ const PELLET_SOLIDS = new Set(['naoh', 'koh']);
 
 const REAL_SOLID_COLORS: Record<string, string> = {
   na: '#8f98a6',
+  sodium_metal_piece: '#8f98a6',
   k: '#9ba4b2',
   li: '#7c8490',
   mg: '#c2cad4',
   al: '#bfc7d1',
   zn: '#86909c',
   fe: '#4d535c',
+  steel_wool: '#4d535c',
   cu: '#b5623a',
+  copper_wire: '#b5623a',
   ca: '#8a8f96',
   pb: '#545c66',
   ag: '#d4dae2',
@@ -662,6 +678,9 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         ? ext.activeStagedReagentId === bottleId
         : isActive;
 
+    const standState = store.retortStand;
+    const isMountedOnStand = standState.mountedBottleId === bottleId;
+
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     const pouringNow = activeBottle && liveBottle.isDispensing && !draggingRef.current;
@@ -685,6 +704,12 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
 
     if (draggingRef.current) {
       curBenchPosRef.current.lerp(dragTargetRef.current, Math.min(1, dt * 18));
+    } else if (isMountedOnStand) {
+      curBenchPosRef.current.set(
+        standState.position[0],
+        standState.position[1] + STAND_RING_HEIGHT_OFFSET,
+        standState.position[2]
+      );
     } else {
       curBenchPosRef.current.set(liveBottle.position[0], liveBottle.position[1], liveBottle.position[2]);
     }
@@ -694,9 +719,10 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
 
     // Screw cap resting cleanly OUTSIDE the active blue selection ring (15mm+ clearance!)
     if (capMeshRef.current) {
+      const capY = isMountedOnStand ? standState.position[1] + 0.011 : basePosY + 0.011;
       capMeshRef.current.position.set(
         basePosX + bottleR + 0.056,
-        basePosY + 0.011,
+        capY,
         basePosZ + 0.036
       );
     }
@@ -743,9 +769,10 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       );
     }
 
-    // Keep active blue selection ring strictly flat on the benchtop (NEVER lifts/tilts!)
+    // Keep active blue selection ring strictly flat on the benchtop (NEVER lifts/tilts, hidden while elevated on stand!)
     if (activeRingRef.current) {
-      activeRingRef.current.visible = activeBottle && !draggingRef.current && p < 0.06;
+      activeRingRef.current.visible =
+        activeBottle && !draggingRef.current && !isMountedOnStand && p < 0.06;
       activeRingRef.current.position.set(basePosX, BENCH_TOP_Y + 0.003, basePosZ);
     }
 
@@ -1025,7 +1052,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
                 </mesh>
               );
             }
-            if (solidId === 'cu') {
+            if (solidId === 'cu' || solidId === 'copper_wire') {
               return (
                 <mesh key={idx} position={mp.pos} rotation={mp.rot} scale={mp.s}>
                   <torusGeometry args={[0.0072, 0.0018, 6, 12, Math.PI * 1.55]} />
@@ -1033,7 +1060,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
                 </mesh>
               );
             }
-            if (solidId === 'fe') {
+            if (solidId === 'fe' || solidId === 'steel_wool') {
               return (
                 <mesh
                   key={idx}
@@ -1165,7 +1192,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
           </mesh>
         );
       }
-      if (solidId === 'cu') {
+      if (solidId === 'cu' || solidId === 'copper_wire') {
         return (
           <mesh position={[-0.011, 0.0, 0]} rotation={[0.8, 0.3, 0.4]}>
             <torusGeometry args={[0.0075, 0.0018, 6, 12, Math.PI * 1.6]} />

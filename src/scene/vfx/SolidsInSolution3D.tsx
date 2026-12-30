@@ -36,7 +36,7 @@ const MAX_CRYSTALS = 120;
 const MAX_PLATELETS = 420;
 const MAX_FLOCS = 420;
 
-const ALKALI_METALS = new Set(['na', 'k', 'li']);
+const ALKALI_METALS = new Set(['na', 'k', 'li', 'sodium_metal_piece']);
 const CRYSTAL_IDS = new Set([
   'cuso4',
   'kmno4',
@@ -54,7 +54,24 @@ const CRYSTAL_IDS = new Set([
   'k3fe_cn_6',
   'k4fe_cn_6',
 ]);
-const METAL_IDS = new Set(['na', 'k', 'li', 'ca', 'mg', 'al', 'zn', 'fe', 'cu', 'ag', 'pb', 'sn', 'ni']);
+const METAL_IDS = new Set([
+  'na',
+  'k',
+  'li',
+  'sodium_metal_piece',
+  'ca',
+  'mg',
+  'al',
+  'zn',
+  'fe',
+  'steel_wool',
+  'cu',
+  'copper_wire',
+  'ag',
+  'pb',
+  'sn',
+  'ni',
+]);
 const GOLD_PLATELET_HEXES = new Set(['#d19b12', '#eab308', '#facc15', '#ca8a04', '#d4a017', '#c89614']);
 
 const SPEC_CACHE: Record<string, VesselGeometrySpec> = {};
@@ -108,8 +125,9 @@ export function SolidsInSolution3D() {
     () =>
       new THREE.MeshStandardMaterial({
         color: '#ffffff',
-        metalness: 0.88,
-        roughness: 0.22,
+        metalness: 0.62,
+        roughness: 0.34,
+        envMapIntensity: 1.25,
       }),
     []
   );
@@ -152,6 +170,25 @@ export function SolidsInSolution3D() {
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const tmpColor = useMemo(() => new THREE.Color(), []);
+
+  // Pre-initialize instanceColor on all 4 InstancedMeshes at mount so starting on an empty bench
+  // compiles with USE_INSTANCING_COLOR before the first solid chunk spawns dynamically.
+  useEffect(() => {
+    const meshes = [
+      { inst: metalRef.current, mat: metalMat },
+      { inst: crystalRef.current, mat: crystalMat },
+      { inst: plateletRef.current, mat: plateletMat },
+      { inst: flocRef.current, mat: flocMat },
+    ];
+    const initColor = new THREE.Color('#ffffff');
+    for (const { inst, mat } of meshes) {
+      if (!inst) continue;
+      inst.setColorAt(0, initColor);
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.count = 0;
+      mat.needsUpdate = true;
+    }
+  }, [metalMat, crystalMat, plateletMat, flocMat]);
 
   useEffect(
     () => () => {
@@ -203,9 +240,12 @@ export function SolidsInSolution3D() {
       const fillFrac = THREE.MathUtils.clamp(v.volumeMl / Math.max(v.capacityMl, 1), 0.04, 0.96);
       const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
       const spanY = Math.max(0.02, topY - spec.liquidBaseY);
-      // In a dry empty beaker (volumeMl < 1), seat solids cleanly on the dry glass bottom!
+      const kind = inferKind(p);
+      // In a dry empty beaker (volumeMl < 1), animate the real fall and seat solids cleanly on the dry glass bottom!
+      const dryDropSpan = Math.max(0.06, spec.liquidMaxY - spec.liquidBaseY);
+      const dryRestOffset = kind === 'metal' ? 0.0068 : 0.0045;
       const localY = isDry
-        ? spec.liquidBaseY + 0.005 + Math.min(1, Math.max(0, p.localPos[1])) * 0.008
+        ? spec.liquidBaseY + dryRestOffset + Math.max(0, p.localPos[1] - 0.045) * dryDropSpan
         : spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
       const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.84);
       const isAlkaliMetal = ALKALI_METALS.has(p.reagentId.toLowerCase()) || p.floating;
@@ -224,7 +264,6 @@ export function SolidsInSolution3D() {
       }
 
       const seed = hashId(p.id);
-      const kind = inferKind(p);
       const baseScale =
         THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.25, 2.1) *
         Math.min(1.2, vScale);
@@ -243,9 +282,9 @@ export function SolidsInSolution3D() {
         const toneVar = 0.9 + seed * 0.2;
         if (isAlkaliMetal) {
           if (isDry || p.localPos[1] > 0.97) {
-            // Calm dry resting / falling freshly cut angular metallic pewter-silver nugget!
-            dummy.scale.set(baseScale * 1.05, baseScale * 0.84, baseScale * 0.92);
-            tmpColor.set('#8f98a6').multiplyScalar(toneVar);
+            // Calm dry resting / falling freshly cut angular metallic silvery-pewter nugget!
+            dummy.scale.set(baseScale * 1.32, baseScale * 1.02, baseScale * 1.15);
+            tmpColor.set('#c6cfd9').multiplyScalar(toneVar);
           } else {
             // Reacting on the meniscus: gleaming molten silvery-mercury bead
             const wobble = 1 + Math.sin(t * 14.0 + i * 2.1) * 0.08;
@@ -256,7 +295,7 @@ export function SolidsInSolution3D() {
           // Thin flat metallic magnesium ribbon strip
           dummy.scale.set(baseScale * 2.2, baseScale * 0.18, baseScale * 0.55);
           tmpColor.set(p.colorHex || '#c2cad4').multiplyScalar(toneVar);
-        } else if (elId === 'cu') {
+        } else if (elId === 'cu' || elId === 'copper_wire') {
           // Warm reddish-bronze copper wire/turning
           dummy.scale.set(baseScale * 1.85, baseScale * 0.28, baseScale * 0.34);
           tmpColor.set(p.colorHex || '#b5623a').multiplyScalar(toneVar);
@@ -264,8 +303,8 @@ export function SolidsInSolution3D() {
           // Jagged bluish-gray mossy zinc granule
           dummy.scale.set(baseScale * 1.25, baseScale * 0.78, baseScale * 0.96);
           tmpColor.set(p.colorHex || '#86909c').multiplyScalar(toneVar);
-        } else if (elId === 'fe') {
-          // Fine dark charcoal iron filings
+        } else if (elId === 'fe' || elId === 'steel_wool') {
+          // Fine dark charcoal iron filings / steel wool strands
           dummy.scale.set(baseScale * 0.58, baseScale * 0.32, baseScale * 0.38);
           tmpColor.set(p.colorHex || '#4d535c').multiplyScalar(toneVar);
         } else if (elId === 'al') {

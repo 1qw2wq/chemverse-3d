@@ -384,45 +384,95 @@ export function createGraduationsTexture(
   arcAspect = 0.78
 ): THREE.CanvasTexture {
   const width = 512;
-  const clampedAspect = Math.max(0.32, Math.min(2.2, arcAspect));
+  const clampedAspect = Math.max(0.28, Math.min(2.2, arcAspect));
   const height = Math.max(256, Math.min(1024, Math.round(width / clampedAspect)));
+  const effectiveCanvasAspect = width / height;
+  // Inverse horizontal stretch compensation so narrow cylinders/burettes display crisp 1:1 glyphs
+  const rawCompX = effectiveCanvasAspect / Math.max(0.06, arcAspect);
+  const compX = Math.max(1.0, Math.min(3.6, rawCompX));
+
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, width, height);
-    const stroke = 'rgba(235, 246, 255, 0.9)';
+    const stroke = 'rgba(235, 246, 255, 0.92)';
     ctx.strokeStyle = stroke;
     ctx.fillStyle = stroke;
     ctx.textBaseline = 'middle';
 
-    const cx = width * 0.44;
-    const ticks = kind === 'graduated_cylinder' || kind === 'burette' ? 10 : 5;
-    for (let i = 1; i <= ticks; i++) {
+    const drawTextUnstretched = (
+      txt: string,
+      x: number,
+      y: number,
+      font: string,
+      align: CanvasTextAlign,
+      fill?: string
+    ) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(compX, 1);
+      ctx.font = font;
+      ctx.textAlign = align;
+      if (fill) ctx.fillStyle = fill;
+      ctx.fillText(txt, 0, 0);
+      ctx.restore();
+    };
+
+    const isBurette = kind === 'burette';
+    const isNarrow = isBurette || kind === 'graduated_cylinder' || kind === 'test_tube';
+    const cx = width * (isBurette ? 0.34 : 0.44);
+    const ticks = isBurette || kind === 'graduated_cylinder' ? 10 : 5;
+    const majorHalfW = isNarrow ? Math.min(48, 22 * compX) : 58;
+    const minorHalfW = majorHalfW * 0.58;
+    const tickFontSize = isBurette ? 16 : isNarrow ? 24 : 36;
+    const minorFontSize = isBurette ? 13 : isNarrow ? 19 : 26;
+
+    for (let i = isBurette ? 0 : 1; i <= ticks; i++) {
       const frac = i / ticks;
-      const y = height - frac * (height * 0.78) - height * 0.14;
+      // Burette reads Class A top-down (0 at top -> capacityMl at bottom)
+      const y = isBurette
+        ? height * 0.08 + frac * (height * 0.78)
+        : height - frac * (height * 0.78) - height * 0.14;
       const major = i % 2 === 0 || ticks <= 5;
-      const halfW = major ? 58 : 34;
-      ctx.lineWidth = major ? 5 : 3;
+      const halfW = major ? majorHalfW : minorHalfW;
+      ctx.lineWidth = major ? (isNarrow ? 3.2 : 5) : (isNarrow ? 2 : 3);
       ctx.beginPath();
       ctx.moveTo(cx - halfW, y);
       ctx.lineTo(cx + halfW, y);
       ctx.stroke();
 
       const ml = Math.round(capacityMl * frac);
-      ctx.font = `700 ${major ? 36 : 26}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      ctx.textAlign = 'left';
-      ctx.fillText(`${ml}`, cx + halfW + 18, y);
+      const labelPad = isNarrow ? Math.max(8, 5 * compX) : 18;
+      if (!isBurette || major) {
+        drawTextUnstretched(
+          `${ml}`,
+          cx + halfW + labelPad,
+          y,
+          `700 ${major ? tickFontSize : minorFontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`,
+          'left',
+          stroke
+        );
+      }
     }
 
-    ctx.textAlign = 'center';
-    ctx.font = '700 44px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.88)';
-    ctx.fillText(`${capacityMl} mL`, width * 0.5, height * 0.9);
-    ctx.font = '600 22px ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.72)';
-    ctx.fillText('BORO 3.3', width * 0.5, height * 0.955);
+    drawTextUnstretched(
+      `${capacityMl} mL`,
+      width * 0.5,
+      height * (isBurette ? 0.92 : 0.9),
+      `700 ${isBurette ? 19 : isNarrow ? 28 : 44}px system-ui, -apple-system, sans-serif`,
+      'center',
+      'rgba(224, 242, 254, 0.92)'
+    );
+    drawTextUnstretched(
+      isBurette ? 'CLASS A · TD' : 'BORO 3.3',
+      width * 0.5,
+      height * (isBurette ? 0.96 : 0.955),
+      `600 ${isBurette ? 12 : isNarrow ? 15 : 22}px ui-monospace, monospace`,
+      'center',
+      'rgba(186, 230, 253, 0.78)'
+    );
   }
 
   const tex = new THREE.CanvasTexture(canvas);

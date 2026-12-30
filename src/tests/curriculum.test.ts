@@ -7,6 +7,8 @@ import {
   useCurriculumStore,
 } from '@/store/curriculumStore';
 import {
+  BENCH_TOP_Y,
+  STAND_RING_HEIGHT_OFFSET,
   getActiveVesselReactions,
   getAllowedDispenseModes,
   getVesselThermalStatus,
@@ -852,5 +854,186 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     const r = parseInt(basicWithInd.baseColorHex.slice(1, 3), 16);
     const g = parseInt(basicWithInd.baseColorHex.slice(3, 5), 16);
     expect(r).toBeGreaterThan(g + 40);
+  });
+
+  it('keeps dry sodium (na and sodium_metal_piece) trapped inside empty 0 mL beaker for 5s, then erupts on H2O', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    expect(useLabStore.getState().vessels[0]!.volumeMl).toBe(0);
+
+    // 1) Quick-add `na` directly into empty dry beaker
+    useLabStore.getState().addReagent(vid, 'na', 0.02);
+    // 2) Stage & dispense `sodium_metal_piece` via forceps into same empty beaker
+    useLabStore.getState().stageReagentBottle('sodium_metal_piece');
+    useLabStore.getState().dispenseFromStaged(0.02);
+
+    const afterAdd = useLabStore.getState();
+    expect(afterAdd.vessels.find((v) => v.id === vid)!.volumeMl).toBe(0);
+    const metalChunks = afterAdd.solidParticles.filter((p) => p.vesselId === vid && p.kind === 'metal');
+    expect(metalChunks.length).toBeGreaterThanOrEqual(3);
+    expect(metalChunks.some((p) => p.reagentId === 'na')).toBe(true);
+    expect(metalChunks.some((p) => p.reagentId === 'sodium_metal_piece')).toBe(true);
+
+    // Simulate 300 frames (5.0 s) of dry physics
+    for (let i = 0; i < 300; i++) {
+      useLabStore.getState().advancePlumes(1 / 60);
+    }
+    const settled = useLabStore.getState().solidParticles.filter((p) => p.vesselId === vid);
+    expect(settled.length).toBe(metalChunks.length);
+    for (const ch of settled) {
+      const r = Math.hypot(ch.localPos[0], ch.localPos[2]);
+      expect(r).toBeLessThanOrEqual(0.8);
+      expect(ch.localPos[1]).toBeLessThanOrEqual(0.06);
+      expect(ch.remainingFrac).toBe(1);
+    }
+
+    // Pour water in -> immediately flips effervescent=true and rises to liquid surface
+    useLabStore.getState().addReagent(vid, 'h2o', 4.5, undefined, 80);
+    for (let i = 0; i < 30; i++) {
+      useLabStore.getState().advancePlumes(1 / 60);
+    }
+    const wet = useLabStore.getState();
+    const wetVessel = wet.vessels.find((v) => v.id === vid)!;
+    expect(wetVessel.volumeMl).toBeGreaterThan(0);
+    const reacting = wet.solidParticles.filter((p) => p.vesselId === vid);
+    expect(reacting.length).toBeGreaterThan(0);
+    expect(reacting.every((p) => p.effervescent)).toBe(true);
+    expect(reacting.every((p) => p.localPos[1] > 0.85)).toBe(true);
+  });
+
+  it('moves retort stand rig rigidly with mounted beaker, attached tools, bottle, burner, and lighter under stand', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    useLabStore.getState().addReagent(vid, 'h2o', 5.5, undefined, 100);
+    const itemId = useLabStore.getState().spawnBenchItem({
+      id: 'crucible-1',
+      name: 'Porcelain Crucible',
+      category: 'heating',
+      itemModel: 'crucible',
+    });
+
+    // Mount beaker & tool onto retort stand + place burner under stand
+    useLabStore.getState().mountVesselOnStand(vid);
+    useLabStore.getState().toggleBenchItemOnStand(itemId);
+    useLabStore.getState().placeBurnerUnderStand();
+
+    const beforeTool = useLabStore.getState().benchItems.find((i) => i.id === itemId)!;
+    const beforeStand = useLabStore.getState().retortStand.position;
+    const dxTool = beforeTool.position[0] - beforeStand[0];
+    const dzTool = beforeTool.position[2] - beforeStand[2];
+
+    // Move entire stand rig to [0.12, BENCH_TOP_Y, 0.22]
+    useLabStore.getState().moveRetortStand([0.12, BENCH_TOP_Y, 0.22]);
+    const st = useLabStore.getState();
+    expect(st.retortStand.position[0]).toBeCloseTo(0.12, 3);
+    expect(st.retortStand.position[2]).toBeCloseTo(0.22, 3);
+
+    const v = st.vessels.find((item) => item.id === vid)!;
+    expect(v.position[0]).toBeCloseTo(0.12, 3);
+    expect(v.position[1]).toBeCloseTo(BENCH_TOP_Y + STAND_RING_HEIGHT_OFFSET, 3);
+    expect(v.position[2]).toBeCloseTo(0.22, 3);
+
+    const toolAfter = st.benchItems.find((i) => i.id === itemId)!;
+    expect(toolAfter.position[0]).toBeCloseTo(0.12 + dxTool, 3);
+    expect(toolAfter.position[2]).toBeCloseTo(0.22 + dzTool, 3);
+
+    expect(st.burner.position[0]).toBeCloseTo(0.12, 3);
+    expect(st.burner.position[2]).toBeCloseTo(0.22, 3);
+
+    // Burner under stand heats the mounted beaker!
+    const t0 = v.temperatureK;
+    for (let i = 0; i < 60; i++) {
+      useLabStore.getState().advancePlumes(0.05);
+    }
+    expect(useLabStore.getState().vessels.find((item) => item.id === vid)!.temperatureK).toBeGreaterThan(t0 + 1);
+
+    // Switch heat source to lighter under stand
+    useLabStore.getState().placeLighterUnderStand();
+    const afterLighter = useLabStore.getState();
+    expect(afterLighter.retortStand.underStandHeat).toBe('lighter');
+    const thermal = getVesselThermalStatus(
+      afterLighter.vessels.find((item) => item.id === vid)!,
+      afterLighter
+    );
+    expect(thermal.source).toBe('lighter');
+
+    // Bottle mounted on stand also moves rigidly with the stand
+    useLabStore.getState().stageReagentBottle('cuso4');
+    const bottleId = useLabStore.getState().activeStagedReagentId!;
+    useLabStore.getState().mountBottleOnStand(bottleId);
+    useLabStore.getState().moveRetortStand([-0.15, BENCH_TOP_Y, 0.18]);
+    const bAfter = useLabStore.getState().stagedReagents.find((b) => b.id === bottleId)!;
+    expect(bAfter.position[0]).toBeCloseTo(-0.15, 3);
+    expect(bAfter.position[1]).toBeCloseTo(BENCH_TOP_Y + STAND_RING_HEIGHT_OFFSET, 3);
+    expect(bAfter.position[2]).toBeCloseTo(0.18, 3);
+  });
+
+  it('supports separatory funnel draining, burette vessel dispensing, special tool routing, and all 28 bench itemModels', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+
+    // 1) Separatory funnel biphasic drain transfers bottom aqueous layer to receiving beaker
+    const sepId = lab.spawnVessel('separatory_funnel', 'Separatory Funnel 125 mL', 125);
+    useLabStore.getState().addReagent(sepId, 'h2o', 2.5, undefined, 45);
+    useLabStore.getState().addReagent(sepId, 'cuso4', 0.01, undefined, 2);
+    useLabStore.getState().addReagent(sepId, 'hexane', 0.25, undefined, 33);
+    useLabStore.getState().drainSeparatoryLayer(sepId);
+    const afterDrain = useLabStore.getState();
+    expect(afterDrain.vessels.length).toBeGreaterThanOrEqual(2);
+    const rxBeaker = afterDrain.vessels.find((v) => v.id !== sepId)!;
+    expect(rxBeaker.volumeMl).toBeGreaterThan(20);
+    expect((rxBeaker.contents['h2o'] ?? 0)).toBeGreaterThan(1);
+
+    // 2) Burette vessel stopcock dispenses accurately into receiving flask
+    const burId = useLabStore.getState().spawnVessel('burette', 'Burette 50 mL', 50);
+    useLabStore.getState().addReagent(burId, 'naoh', 0.01, undefined, 20);
+    const beforeBur = useLabStore.getState().vessels.find((v) => v.id === burId)!.volumeMl;
+    useLabStore.getState().dispenseFromBuretteVessel(burId, 2.5);
+    const afterBur = useLabStore.getState().vessels.find((v) => v.id === burId)!.volumeMl;
+    expect(afterBur).toBeCloseTo(beforeBur - 2.5, 1);
+
+    // 3) Special tool routing: balance enables balance, retort_stand shows stand, fire_extinguisher extinguishes flames
+    useLabStore.getState().spawnBenchItem({ id: 'balance_1', name: 'Analytical Balance', category: 'instrument', itemModel: 'balance' });
+    expect(useLabStore.getState().balance.enabled).toBe(true);
+
+    useLabStore.getState().resetBench();
+    const vid = useLabStore.getState().spawnVessel('beaker', '250 mL Beaker', 250);
+    useLabStore.getState().addReagent(vid, 'h2o', 5.5, undefined, 100);
+    useLabStore.getState().addReagent(vid, 'cuso4', 0.02, undefined, 2);
+    useLabStore.getState().selectVessel(vid);
+
+    useLabStore.getState().spawnBenchItem({ id: 'retort_stand', name: 'Retort Ring Stand', category: 'apparatus', itemModel: 'retort_stand' });
+    expect(useLabStore.getState().retortStand.visible).toBe(true);
+
+    useLabStore.getState().placeBurnerUnderStand();
+    expect(useLabStore.getState().burner.enabled).toBe(true);
+    useLabStore.getState().spawnBenchItem({ id: 'fire_extinguisher', name: 'CO2 Extinguisher', category: 'safety', itemModel: 'reagent_bottle' });
+    expect(useLabStore.getState().burner.enabled).toBe(false);
+    expect(useLabStore.getState().lighter.enabled).toBe(false);
+
+    // 4) ALL 28 bench itemModels execute real behavior (never bare 'Used')
+    const ALL_ITEM_MODELS = [
+      'crucible', 'evaporating_dish', 'petri_dish', 'buchner_funnel', 'mortar_pestle',
+      'reagent_bottle', 'dropper_pipette', 'test_tube_rack', 'condenser', 'ice_bath',
+      'centrifuge', 'uv_vis_spec', 'wash_bottle', 'ph_strip_pack', 'spatula',
+      'stir_rod', 'crucible_tongs', 'calorimeter_cup', 'gas_syringe', 'water_bath',
+      'distillation_rig', 'kipp_generator', 'pipette_pump', 'ph_meter_console',
+      'vortex_mixer', 'conductivity_meter', 'heating_mantle', 'vacuum_pump',
+    ];
+    for (const model of ALL_ITEM_MODELS) {
+      useLabStore.getState().clearBenchItems();
+      const iid = useLabStore.getState().spawnBenchItem({
+        id: `test-${model}`,
+        name: `Test ${model}`,
+        category: 'apparatus',
+        itemModel: model,
+      });
+      useLabStore.getState().interactBenchItem(iid);
+      const after = useLabStore.getState().benchItems.find((i) => i.id === iid)!;
+      expect(after.statusText).not.toBe('Used');
+      expect(after.statusText.length).toBeGreaterThan(3);
+    }
   });
 });

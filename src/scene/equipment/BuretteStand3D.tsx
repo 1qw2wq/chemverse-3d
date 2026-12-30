@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import {
   getEffectiveBurette,
@@ -69,7 +69,6 @@ function getTargetLiquidY(kind: string, capacityMl: number, volumeMl: number, ba
 }
 
 const DROP_COUNT = 5;
-const STAND_POS: [number, number, number] = [-0.36, BENCH_TOP_Y, 0.14];
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 
 interface ExtendedBuretteSlice {
@@ -93,7 +92,9 @@ interface ExtendedBuretteSlice {
 export function BuretteStand3D() {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const [standHovered, setStandHovered] = useState(false);
 
+  const standGroupRef = useRef<THREE.Group>(null);
   const tubeGroupRef = useRef<THREE.Group>(null);
   const stopcockRef = useRef<THREE.Group>(null);
   const liquidColRef = useRef<THREE.Mesh>(null);
@@ -108,6 +109,24 @@ export function BuretteStand3D() {
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
   const unmountedPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.08, BENCH_TOP_Y, 0.34));
+
+  // Stand drag state
+  const standPointerDownRef = useRef(false);
+  const standDraggingRef = useRef(false);
+  const standDragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const standDragOffsetRef = useRef(new THREE.Vector3());
+
+  const retortStand = useLabStore((s) => s.retortStand);
+  const standPos = retortStand.position;
+  const hasMainRingObject = Boolean(
+    retortStand.mountedVesselId ||
+      retortStand.mountedBottleId ||
+      retortStand.mountedBenchItemIds.length > 0
+  );
+  const connectedCount =
+    (retortStand.mountedVesselId ? 1 : 0) +
+    (retortStand.mountedBottleId ? 1 : 0) +
+    retortStand.mountedBenchItemIds.length;
 
   const buretteMounted = useLabStore((s) => {
     const ext = s as unknown as ExtendedBuretteSlice;
@@ -125,10 +144,7 @@ export function BuretteStand3D() {
     const ext = s as unknown as ExtendedBuretteSlice;
     return ext.burette?.volumeMl ?? 48.5;
   });
-  const hasStandVessel = useLabStore((s) => {
-    const ext = s as unknown as ExtendedBuretteSlice;
-    return (ext.standMountedVesselId ?? null) !== null;
-  });
+  const hasStandVessel = hasMainRingObject;
   const buretteVisible = useLabStore((s) => {
     const ext = s as unknown as ExtendedBuretteSlice;
     const b = ext.burette as (ExtendedBuretteSlice['burette'] & { visible?: boolean }) | undefined;
@@ -140,7 +156,7 @@ export function BuretteStand3D() {
     );
   });
 
-  // Global drag listeners with 6px deadzone, pointercancel & blur
+  // Burette tube drag listeners with 6px deadzone, pointercancel & blur
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
@@ -152,10 +168,11 @@ export function BuretteStand3D() {
       dom.style.cursor = 'auto';
       if (!commit) return;
       const p = unmountedPosRef.current;
-      const distToStand = Math.hypot(p.x - STAND_POS[0], p.z - STAND_POS[2]);
+      const liveStand = useLabStore.getState().retortStand.position;
+      const distToStand = Math.hypot(p.x - liveStand[0], p.z - liveStand[2]);
       const ext = useLabStore.getState() as unknown as ExtendedBuretteSlice;
       if (distToStand <= 0.14) {
-        ext.setBuretteMounted?.(true, STAND_POS);
+        ext.setBuretteMounted?.(true, liveStand);
       } else {
         ext.setBuretteMounted?.(false, [p.x, BENCH_TOP_Y, p.z]);
       }
@@ -201,9 +218,71 @@ export function BuretteStand3D() {
     };
   }, [camera, gl, raycaster]);
 
+  // Retort Stand drag listeners — moves entire connected rig as one whole!
+  useEffect(() => {
+    const dom = gl.domElement;
+    const finishStand = () => {
+      const wasDragging = standDraggingRef.current;
+      standPointerDownRef.current = false;
+      standDraggingRef.current = false;
+      if (!wasDragging) return;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+    };
+    const onStandMove = (ev: PointerEvent) => {
+      if (!standPointerDownRef.current) return;
+      if (!standDraggingRef.current) {
+        if (
+          Math.hypot(
+            ev.clientX - standDragStartPxRef.current.x,
+            ev.clientY - standDragStartPxRef.current.y
+          ) < GRAB_DEADZONE_PX
+        ) {
+          return;
+        }
+        standDraggingRef.current = true;
+        transientSceneState.orbitLockedByDrag = true;
+        dom.style.cursor = 'grabbing';
+      }
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const x = hitPointRef.current.x + standDragOffsetRef.current.x;
+        const z = hitPointRef.current.z + standDragOffsetRef.current.z;
+        useLabStore.getState().moveRetortStand([x, BENCH_TOP_Y, z]);
+      }
+    };
+    window.addEventListener('pointermove', onStandMove);
+    window.addEventListener('pointerup', finishStand);
+    window.addEventListener('pointercancel', finishStand);
+    window.addEventListener('blur', finishStand);
+    return () => {
+      window.removeEventListener('pointermove', onStandMove);
+      window.removeEventListener('pointerup', finishStand);
+      window.removeEventListener('pointercancel', finishStand);
+      window.removeEventListener('blur', finishStand);
+      finishStand();
+    };
+  }, [camera, gl, raycaster]);
+
   useFrame((state, delta) => {
     const store = useLabStore.getState();
     const extStore = store as unknown as ExtendedBuretteSlice;
+    const liveStand = store.retortStand;
+    const sPos = liveStand.position;
+    const hasMainObj = Boolean(
+      liveStand.mountedVesselId ||
+        liveStand.mountedBottleId ||
+        liveStand.mountedBenchItemIds.length > 0
+    );
+    const buretteYOffset = hasMainObj ? 0.14 : 0;
+
+    if (standGroupRef.current) {
+      standGroupRef.current.position.set(sPos[0], sPos[1], sPos[2]);
+    }
+
     const burette = getEffectiveBurette();
     const mounted = extStore.burette?.mountedOnStand ?? true;
     const openVal = extStore.burette?.stopcockOpen ?? burette.stopcockOpen;
@@ -215,7 +294,7 @@ export function BuretteStand3D() {
     // Position the Long Burette Tube (clamped upright on stand vs resting horizontally on bench)
     if (tubeGroupRef.current && !draggingRef.current) {
       if (mounted) {
-        tubeGroupRef.current.position.set(STAND_POS[0], STAND_POS[1], STAND_POS[2]);
+        tubeGroupRef.current.position.set(sPos[0], sPos[1] + buretteYOffset, sPos[2]);
         tubeGroupRef.current.rotation.set(0, 0, 0);
       } else {
         const bp = extStore.burette?.position ?? [unmountedPosRef.current.x, BENCH_TOP_Y, unmountedPosRef.current.z];
@@ -249,7 +328,9 @@ export function BuretteStand3D() {
     const dropSpan = targetVessel
       ? Math.max(
           0.04,
-          0.238 - (getTargetLiquidY(targetVessel.kind, targetVessel.capacityMl, targetVessel.volumeMl, targetVessel.position[1]) - STAND_POS[1])
+          0.238 +
+            buretteYOffset -
+            (getTargetLiquidY(targetVessel.kind, targetVessel.capacityMl, targetVessel.volumeMl, targetVessel.position[1]) - sPos[1])
         )
       : 0.135;
 
@@ -304,50 +385,169 @@ export function BuretteStand3D() {
     if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
       pointerDownRef.current = true;
       dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
-      const curX = tubeGroupRef.current?.position.x ?? STAND_POS[0];
-      const curZ = tubeGroupRef.current?.position.z ?? STAND_POS[2];
+      const curX = tubeGroupRef.current?.position.x ?? standPos[0];
+      const curZ = tubeGroupRef.current?.position.z ?? standPos[2];
       dragOffsetRef.current.set(curX - hit.x, 0, curZ - hit.z);
     }
   };
 
+  const handleStandPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const hit = new THREE.Vector3();
+    DRAG_PLANE.constant = -BENCH_TOP_Y;
+    if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
+      standPointerDownRef.current = true;
+      standDragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
+      const livePos = useLabStore.getState().retortStand.position;
+      standDragOffsetRef.current.set(livePos[0] - hit.x, 0, livePos[2] - hit.z);
+    }
+  };
+
+  const buretteClampOffset = hasStandVessel ? 0.14 : 0;
+
   return (
     <group>
-      {/* Heavy Retort Stand (fixed at [-0.36, BENCH_TOP_Y, 0.14]) */}
+      {/* Movable Heavy Retort Stand (drag base or rod to move entire connected rig!) */}
       <group
-        position={STAND_POS}
+        ref={standGroupRef}
+        position={standPos}
+        onPointerDown={handleStandPointerDown}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setStandHovered(true);
+        }}
+        onPointerOut={() => setStandHovered(false)}
         onDoubleClick={(e) => {
           e.stopPropagation();
-          safeFocusCameraOnPoint([STAND_POS[0], STAND_POS[1] + 0.34, STAND_POS[2]], 'Retort Stand', 0.72);
+          const p = useLabStore.getState().retortStand.position;
+          safeFocusCameraOnPoint([p[0], p[1] + 0.34, p[2]], 'Retort Stand Rig', 0.78);
         }}
       >
         <mesh position={[0, 0.008, -0.175]} castShadow receiveShadow>
           <boxGeometry args={[0.16, 0.016, 0.11]} />
           <meshStandardMaterial color="#1e293b" roughness={0.62} metalness={0.55} />
         </mesh>
-        <mesh position={[0, 0.36, -0.205]} castShadow>
-          <cylinderGeometry args={[0.007, 0.007, 0.71, 16]} />
+        <mesh position={[0, 0.39, -0.205]} castShadow>
+          <cylinderGeometry args={[0.0072, 0.0072, 0.78, 16]} />
           <meshStandardMaterial color="#94a3b8" roughness={0.45} metalness={0.55} />
         </mesh>
-        <mesh position={[0, 0.48, -0.102]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        {/* Main Support Ring + Ceramic-Center Wire Gauze at y = 0.185 (burner/lighter fits underneath!) */}
+        {hasMainRingObject && (
+          <group position={[0, STAND_RING_HEIGHT_OFFSET, 0]}>
+            <mesh position={[0, -0.004, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.072, 0.0045, 8, 28]} />
+              <meshStandardMaterial color="#475569" roughness={0.48} metalness={0.68} />
+            </mesh>
+            <mesh position={[0, -0.001, 0]}>
+              <boxGeometry args={[0.138, 0.003, 0.138]} />
+              <meshStandardMaterial color="#64748b" roughness={0.72} metalness={0.45} />
+            </mesh>
+            <mesh position={[0, 0.0008, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[0.048, 22]} />
+              <meshStandardMaterial color="#d6d3cb" roughness={0.92} />
+            </mesh>
+            {/* Bosshead & rod arm attaching ring back to stand rod */}
+            <mesh position={[0, -0.004, -0.138]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.005, 0.005, 0.135, 10]} />
+              <meshStandardMaterial color="#8090a3" roughness={0.48} metalness={0.55} />
+            </mesh>
+            <mesh position={[0, -0.004, -0.205]}>
+              <boxGeometry args={[0.026, 0.026, 0.026]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.6} />
+            </mesh>
+          </group>
+        )}
+        {/* Secondary Utility Clamp Arms for each additional attached bench item */}
+        {retortStand.mountedBenchItemIds.map((mid, idx) => {
+          const clampY = 0.24 + idx * 0.08;
+          return (
+            <group key={mid} position={[0, clampY, 0]}>
+              <mesh position={[0, 0, -0.205]}>
+                <boxGeometry args={[0.022, 0.022, 0.022]} />
+                <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.6} />
+              </mesh>
+              <mesh position={[0.0475, 0, -0.102]} rotation={[0, -0.43, Math.PI / 2]}>
+                <cylinderGeometry args={[0.0038, 0.0038, 0.225, 8]} />
+                <meshStandardMaterial color="#8c9aab" roughness={0.46} metalness={0.58} />
+              </mesh>
+              <mesh position={[0.095, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[0.018, 0.0028, 6, 16]} />
+                <meshStandardMaterial color="#38bdf8" roughness={0.46} metalness={0.25} />
+              </mesh>
+            </group>
+          );
+        })}
+        {/* Upper Burette Clamp Arm (lifts cleanly above mounted vessel!) */}
+        <mesh position={[0, 0.48 + buretteClampOffset, -0.102]} rotation={[Math.PI / 2, 0, 0]} castShadow>
           <cylinderGeometry args={[0.0055, 0.0055, 0.21, 12]} />
           <meshStandardMaterial color="#8090a3" roughness={0.48} metalness={0.52} />
         </mesh>
-        <mesh position={[0, 0.48, -0.205]}>
+        <mesh position={[0, 0.48 + buretteClampOffset, -0.205]}>
           <boxGeometry args={[0.028, 0.032, 0.028]} />
           <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.6} />
         </mesh>
-        {/* Clamp jaws (empty ring when vessel/burette is taken off) */}
-        <mesh position={[0, 0.48, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[hasStandVessel ? 0.028 : 0.013, 0.0032, 8, 20]} />
+        <mesh position={[0, 0.48 + buretteClampOffset, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[hasStandVessel ? 0.022 : 0.013, 0.0032, 8, 20]} />
           <meshStandardMaterial color="#38bdf8" roughness={0.48} metalness={0.2} />
         </mesh>
+
+        {/* Interactive hover pill on Stand Rig */}
+        {standHovered && (
+          <Html position={[0, 0.82, -0.16]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+            <div className="flex items-center gap-1 whitespace-nowrap rounded border border-cyan-400/45 bg-slate-950/90 px-2 py-0.5 text-[9px] font-medium text-cyan-100 shadow-lg backdrop-blur-sm">
+              <span>
+                Retort Stand · Drag to move rig
+                {connectedCount > 0 ? ` (${connectedCount})` : ''}
+              </span>
+              <button
+                type="button"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().placeBurnerUnderStand();
+                }}
+                className="rounded bg-orange-500/25 px-1 font-semibold text-orange-200 hover:bg-orange-500/45"
+              >
+                Burner
+              </button>
+              <button
+                type="button"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().placeLighterUnderStand();
+                }}
+                className="rounded bg-amber-500/25 px-1 font-semibold text-amber-200 hover:bg-amber-500/45"
+              >
+                Lighter
+              </button>
+              {retortStand.underStandHeat !== 'none' && (
+                <button
+                  type="button"
+                  style={{ pointerEvents: 'auto' }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().removeHeatUnderStand();
+                  }}
+                  className="rounded bg-slate-700/80 px-1 text-slate-200 hover:bg-slate-600"
+                >
+                  Clear Heat
+                </button>
+              )}
+            </div>
+          </Html>
+        )}
       </group>
 
       {/* Grabbable Long Burette Tube (50 mL) */}
       {buretteVisible && (
         <group
           ref={tubeGroupRef}
-          position={STAND_POS}
+          position={standPos}
           onPointerDown={handleTubePointerDown}
           onDoubleClick={(e) => {
             e.stopPropagation();
@@ -466,9 +666,10 @@ export function BuretteStand3D() {
                     e.stopPropagation();
                     const ext = useLabStore.getState() as unknown as ExtendedBuretteSlice;
                     const nextMounted = !(ext.burette?.mountedOnStand ?? true);
+                    const livePos = useLabStore.getState().retortStand.position;
                     ext.setBuretteMounted?.(
                       nextMounted,
-                      nextMounted ? STAND_POS : [-0.08, BENCH_TOP_Y, 0.34]
+                      nextMounted ? livePos : [livePos[0] + 0.28, BENCH_TOP_Y, livePos[2] + 0.2]
                     );
                   }}
                   className="rounded bg-slate-700/80 px-1 text-slate-200 hover:bg-slate-600"

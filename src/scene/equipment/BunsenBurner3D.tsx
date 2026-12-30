@@ -161,9 +161,26 @@ export function BunsenBurner3D() {
         Math.hypot(v.position[0] - burner.position[0], v.position[2] - burner.position[2]) < 0.145 &&
         v.position[1] > BENCH_TOP_Y + 0.09
     );
+    const retortStand = useLabStore.getState().retortStand;
+    const underRetortStand =
+      retortStand.visible &&
+      Math.hypot(
+        retortStand.position[0] - burner.position[0],
+        retortStand.position[2] - burner.position[2]
+      ) < 0.12;
+    const standSupportsObject =
+      underRetortStand &&
+      Boolean(
+        retortStand.mountedVesselId ||
+          retortStand.mountedBottleId ||
+          retortStand.mountedBenchItemIds.length > 0
+      );
     const hideFlameInsideVessel = Boolean(lowCollidingVessel);
+    const clampFlameForGauze = hasVesselAbove || standSupportsObject;
     if (tripodRef.current) {
-      tripodRef.current.visible = hasVesselAbove || hideFlameInsideVessel;
+      // Hide redundant 3-leg tripod when sitting cleanly under the Retort Stand ring
+      tripodRef.current.visible =
+        !standSupportsObject && (hasVesselAbove || hideFlameInsideVessel);
     }
     if (collarRef.current) {
       collarRef.current.rotation.y = collar * Math.PI * 0.65;
@@ -177,9 +194,9 @@ export function BunsenBurner3D() {
         const flicker = 1 + Math.sin(t * 24.0) * 0.035 + Math.cos(t * 17.0) * 0.02;
         const rawHeightScale = (0.44 + gas * 0.92) * (1.16 - collar * 0.22) * flicker;
         const maxScaleUnderGauze = (TRIPOD_TOP_Y - 0.002 - NOZZLE_TOP_Y) / BASE_FLAME_HEIGHT;
-        const heightScale = hasVesselAbove ? Math.min(rawHeightScale, maxScaleUnderGauze) : rawHeightScale;
+        const heightScale = clampFlameForGauze ? Math.min(rawHeightScale, maxScaleUnderGauze) : rawHeightScale;
         const baseWidth = (0.78 + gas * 0.42) * (1.06 - collar * 0.14);
-        const widthScale = hasVesselAbove ? baseWidth * 1.32 : baseWidth;
+        const widthScale = clampFlameForGauze ? baseWidth * 1.32 : baseWidth;
 
         flameRigRef.current.scale.set(widthScale, heightScale, widthScale);
 
@@ -192,14 +209,14 @@ export function BunsenBurner3D() {
         fu.uTime!.value = t;
         fu.uAirCollar!.value = collar;
         fu.uGasFlow!.value = gas;
-        fu.uClamped!.value = hasVesselAbove ? 1.0 : 0.0;
+        fu.uClamped!.value = clampFlameForGauze ? 1.0 : 0.0;
         fu.uSaltMix!.value = saltHex ? 0.9 : 0.0;
         if (saltHex) (fu.uSaltColor!.value as THREE.Color).copy(saltTint);
         fu.uOpacityScale!.value = burner.flameSaltId === 'mg' ? 1.45 : 1.08;
 
         if (undersideHaloRef.current) {
-          undersideHaloRef.current.visible = hasVesselAbove;
-          if (hasVesselAbove) {
+          undersideHaloRef.current.visible = clampFlameForGauze;
+          if (clampFlameForGauze) {
             const spread = 0.072 + gas * 0.055;
             undersideHaloRef.current.scale.set(spread, spread, 1);
             const su = spreadMat.uniforms;

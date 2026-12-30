@@ -258,6 +258,7 @@ function EquipmentGroup() {
   });
   const showBurette = useLabStore((s) => {
     const ext = s as unknown as {
+      retortStand?: { visible?: boolean };
       burette?: {
         visible?: boolean;
         dropping?: boolean;
@@ -269,7 +270,8 @@ function EquipmentGroup() {
       equipment?: { buretteOpen?: boolean };
     };
     return Boolean(
-      ext.burette?.visible ||
+      ext.retortStand?.visible ||
+        ext.burette?.visible ||
         ext.burette?.dropping ||
         (ext.burette?.stopcockOpen ?? 0) > 0 ||
         (ext.burette?.targetVesselId ?? null) !== null ||

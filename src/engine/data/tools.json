@@ -438,9 +438,9 @@
     "category": "glassware",
     "description": "Evaporating cover and weighing dish.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "evaporating_dish",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to evaporate sample"
   },
   {
     "id": "petri_dish_90",
@@ -498,9 +498,9 @@
     "category": "glassware",
     "description": "3-way 24/40 ground-glass joint.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "distillation_rig",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to run reflux/distillation"
   },
   {
     "id": "gas_syringe_100",
@@ -518,9 +518,9 @@
     "category": "glassware",
     "description": "Inverted water-displacement H2 molar volume tube.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "gas_syringe",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to collect evolved gas"
   },
   {
     "id": "cuvette_quartz",
@@ -528,9 +528,9 @@
     "category": "glassware",
     "description": "UV-Vis Beer-Lambert optical sample cell.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "uv_vis_spec",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to measure absorbance"
   },
   {
     "id": "cuvette_ps",
@@ -538,9 +538,9 @@
     "category": "glassware",
     "description": "Visible-range colorimetry cell.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "uv_vis_spec",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to measure absorbance"
   },
   {
     "id": "desiccator_glass",
@@ -628,9 +628,9 @@
     "category": "apparatus",
     "description": "Ceramic-center gauze support over Bunsen burner.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "burner",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Ignite burner under stand/vessel"
   },
   {
     "id": "retort_stand",
@@ -638,9 +638,9 @@
     "category": "apparatus",
     "description": "Heavy cast-iron base with vertical steel rod.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "retort_stand",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Show movable Retort Stand rig"
   },
   {
     "id": "burette_clamp",
@@ -648,9 +648,9 @@
     "category": "apparatus",
     "description": "Spring-loaded rubber-jaw titration clamp.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "burette_clamp",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Mount burette on Retort Stand"
   },
   {
     "id": "bosshead_clamp",
@@ -658,9 +658,9 @@
     "category": "apparatus",
     "description": "Universal flask mounting clamp.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "bosshead_clamp",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Mount selected vessel on Stand"
   },
   {
     "id": "test_tube_rack",
@@ -918,9 +918,9 @@
     "category": "instrument",
     "description": "Constant-volume combustion enthalpy analyzer.",
     "spawnType": "bench_item",
-    "itemModel": "reagent_bottle",
+    "itemModel": "calorimeter_cup",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to measure enthalpy q"
   },
   {
     "id": "smoke_generator",

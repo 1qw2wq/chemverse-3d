@@ -105,6 +105,7 @@ export function LabHUD() {
   const hotplate = useLabStore((s) => s.hotplate);
   const lighter = useLabStore((s) => s.lighter);
   const burette = useLabStore((s) => s.burette);
+  const retortStand = useLabStore((s) => s.retortStand);
   const probes = useLabStore((s) => s.probes);
   const standMountedVesselId = useLabStore((s) => s.standMountedVesselId);
   const smokeGenerator = useLabStore((s) => s.smokeGenerator);
@@ -140,6 +141,12 @@ export function LabHUD() {
   const moveVesselOffHeat = useLabStore((s) => s.moveVesselOffHeat);
   const setBurette = useLabStore((s) => s.setBurette);
   const setBuretteMounted = useLabStore((s) => s.setBuretteMounted);
+  const setRetortStandVisible = useLabStore((s) => s.setRetortStandVisible);
+  const mountBottleOnStand = useLabStore((s) => s.mountBottleOnStand);
+  const toggleBenchItemOnStand = useLabStore((s) => s.toggleBenchItemOnStand);
+  const placeBurnerUnderStand = useLabStore((s) => s.placeBurnerUnderStand);
+  const placeLighterUnderStand = useLabStore((s) => s.placeLighterUnderStand);
+  const removeHeatUnderStand = useLabStore((s) => s.removeHeatUnderStand);
   const refillBurette = useLabStore((s) => s.refillBurette);
   const setupTitrationBench = useLabStore((s) => s.setupTitrationBench);
   const mountVesselOnStand = useLabStore((s) => s.mountVesselOnStand);
@@ -591,6 +598,53 @@ export function LabHUD() {
                 </div>
               )}
 
+              {(selectedVessel.kind === 'separatory_funnel' || selectedVessel.kind === 'burette') && (
+                <div className="grid grid-cols-2 gap-1.5 border-t border-slate-700/45 pt-2">
+                  {selectedVessel.kind === 'separatory_funnel' ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-[10px]"
+                        onClick={() => useLabStore.getState().drainSeparatoryLayer(selectedVessel.id)}
+                      >
+                        Drain Bottom Layer
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="text-[10px]"
+                        onClick={() => {
+                          useLabStore.getState().updateVesselParam(selectedVessel.id, { stirRpm: 600 });
+                          window.setTimeout(() => useLabStore.getState().updateVesselParam(selectedVessel.id, { stirRpm: 0 }), 900);
+                        }}
+                      >
+                        Shake &amp; Mix
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-[10px]"
+                        onClick={() => useLabStore.getState().dispenseFromBuretteVessel(selectedVessel.id, 0.05)}
+                      >
+                        Drop 0.05 mL
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="text-[10px]"
+                        onClick={() => useLabStore.getState().dispenseFromBuretteVessel(selectedVessel.id, 1.0)}
+                      >
+                        Drain 1 mL
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-1.5 border-t border-slate-700/45 pt-2">
                 <Button
                   size="sm"
@@ -788,6 +842,57 @@ export function LabHUD() {
             <Slider label="Air Collar" displayValue={burner.airCollarOpen > 0.5 ? 'Blue' : 'Yellow'} min={0} max={1} step={0.05} value={burner.airCollarOpen} onChange={(airCollarOpen) => setBurner({ airCollarOpen })} />
           </div>
 
+          {/* Retort Stand Rig */}
+          <div className="rounded-lg border border-sky-500/35 bg-slate-900/70 p-2 space-y-2">
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="truncate font-semibold text-white">Retort Stand Rig</span>
+                <Badge variant="secondary" className="text-[8px] px-1 py-0">
+                  {(retortStand.mountedVesselId ? 1 : 0) +
+                    (retortStand.mountedBottleId ? 1 : 0) +
+                    retortStand.mountedBenchItemIds.length} on stand
+                </Badge>
+              </div>
+              <Button
+                size="sm"
+                variant={retortStand.visible ? 'default' : 'outline'}
+                className="h-5 px-1.5 text-[9px]"
+                onClick={() => setRetortStandVisible(!retortStand.visible)}
+              >
+                {retortStand.visible ? 'Hide' : 'Show'}
+              </Button>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              <Button
+                size="sm"
+                variant={retortStand.underStandHeat === 'burner' ? 'default' : 'outline'}
+                className="h-6 px-1 text-[9px]"
+                onClick={placeBurnerUnderStand}
+              >
+                Burner Under
+              </Button>
+              <Button
+                size="sm"
+                variant={retortStand.underStandHeat === 'lighter' ? 'default' : 'outline'}
+                className="h-6 px-1 text-[9px]"
+                onClick={placeLighterUnderStand}
+              >
+                Lighter Under
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-6 px-1 text-[9px]"
+                onClick={removeHeatUnderStand}
+              >
+                No Heat
+              </Button>
+            </div>
+            <p className="text-[8.5px] leading-tight text-slate-400">
+              Drag the stand base/rod in 3D to move all connected vessels, bottles, tools &amp; burner together.
+            </p>
+          </div>
+
           {/* Long Tube (50 mL Burette) */}
           <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-2">
             <div className="flex items-center justify-between gap-1">
@@ -904,6 +1009,14 @@ export function LabHUD() {
                   <div className="flex items-center justify-between gap-1">
                     <span className="truncate font-semibold text-white text-[10px]">{it.name}</span>
                     <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant={retortStand.mountedBenchItemIds.includes(it.id) ? 'default' : 'outline'}
+                        className="h-5 px-1.5 text-[9px]"
+                        onClick={() => toggleBenchItemOnStand(it.id)}
+                      >
+                        {retortStand.mountedBenchItemIds.includes(it.id) ? 'Unclamp' : 'Stand'}
+                      </Button>
                       <Button size="sm" variant="outline" className="h-5 px-1.5 text-[9px]" onClick={() => interactBenchItem(it.id)}>Use</Button>
                       <Button
                         size="icon"
@@ -1722,6 +1835,18 @@ export function LabHUD() {
               </Button>
             )}
 
+            <Button
+              size="sm"
+              variant={retortStand.mountedBottleId === stagedReagent.id ? 'default' : 'outline'}
+              className="h-7 px-2 text-[9.5px]"
+              onClick={() =>
+                mountBottleOnStand(
+                  retortStand.mountedBottleId === stagedReagent.id ? null : stagedReagent.id
+                )
+              }
+            >
+              {retortStand.mountedBottleId === stagedReagent.id ? 'Off Stand' : 'Stand'}
+            </Button>
             <Button
               size="icon"
               variant="ghost"

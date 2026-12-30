@@ -22,7 +22,10 @@ const LIGHTER_FLAME_H = 0.056;
  */
 export function LabLighter3D() {
   const enabled = useLabStore((s) =>
-    Boolean((s as unknown as ExtendedLighterSlice).lighter?.enabled)
+    Boolean(
+      (s as unknown as ExtendedLighterSlice).lighter?.enabled ||
+        s.retortStand.underStandHeat === 'lighter'
+    )
   );
   const targetVesselId = useLabStore(
     (s) => (s as unknown as ExtendedLighterSlice).lighter?.targetVesselId ?? null
@@ -30,6 +33,7 @@ export function LabLighter3D() {
 
   const rootRef = useRef<THREE.Group>(null);
   const flameRigRef = useRef<THREE.Group>(null);
+  const flameWrapRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
 
   const flamePlaneGeo = useMemo(() => {
@@ -51,15 +55,21 @@ export function LabLighter3D() {
     if (!rootRef.current) return;
     const store = useLabStore.getState();
     const l = (store as unknown as ExtendedLighterSlice).lighter;
-    if (!l?.enabled) {
+    const stand = store.retortStand;
+    const underStandLighter = stand.visible && stand.underStandHeat === 'lighter';
+    if (!l?.enabled && !underStandLighter) {
       rootRef.current.visible = false;
       if (lightRef.current) lightRef.current.intensity = 0;
       return;
     }
 
-    const vId = l.targetVesselId ?? store.selectedVesselId;
-    const v = store.vessels.find((item) => item.id === vId);
-    if (!v || v.shattered) {
+    const vId = l?.targetVesselId ?? stand.mountedVesselId ?? store.selectedVesselId;
+    const v = vId ? store.vessels.find((item) => item.id === vId) : undefined;
+    const targetOnStand = Boolean(
+      underStandLighter || (stand.visible && v && v.id === stand.mountedVesselId)
+    );
+
+    if (!targetOnStand && (!v || v.shattered)) {
       rootRef.current.visible = false;
       if (lightRef.current) lightRef.current.intensity = 0;
       return;
@@ -67,10 +77,18 @@ export function LabLighter3D() {
 
     rootRef.current.visible = true;
     const t = state.clock.elapsedTime;
-    const power = THREE.MathUtils.clamp(l.flamePower ?? 0.7, 0.2, 1.0);
-    // Position handheld lighter angled neatly right beside/under the vessel's right lower edge
-    rootRef.current.position.set(v.position[0] + 0.075, v.position[1] + 0.018, v.position[2] + 0.03);
-    rootRef.current.rotation.set(0, -0.35, 0.92);
+    const power = THREE.MathUtils.clamp(l?.flamePower ?? 0.7, 0.2, 1.0);
+    if (targetOnStand) {
+      // Upright directly centered underneath the Retort Stand ring/gauze!
+      rootRef.current.position.set(stand.position[0], stand.position[1] + 0.088, stand.position[2]);
+      rootRef.current.rotation.set(0, 0, 0);
+      if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
+    } else if (v) {
+      // Handheld lighter angled neatly right beside/under the bench vessel's right lower edge
+      rootRef.current.position.set(v.position[0] + 0.075, v.position[1] + 0.018, v.position[2] + 0.03);
+      rootRef.current.rotation.set(0, -0.35, 0.92);
+      if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, -0.92);
+    }
 
     const flicker = 1 + Math.sin(t * 27.0) * 0.06 + Math.cos(t * 19.0) * 0.035;
     if (flameRigRef.current) {
@@ -117,16 +135,18 @@ export function LabLighter3D() {
         <meshStandardMaterial color="#1f2937" roughness={0.82} />
       </mesh>
       {/* Volumetric 3-plane crossed GLSL turbulent pocket torch flame pointing upward */}
-      <group ref={flameRigRef} position={[0, 0.004, 0]} rotation={[0, 0, -0.92]}>
-        {FLAME_PLANE_ANGLES.map((ang, i) => (
-          <mesh
-            key={i}
-            geometry={flamePlaneGeo}
-            material={flameMat}
-            rotation={[0, ang, 0]}
-            renderOrder={8}
-          />
-        ))}
+      <group ref={flameWrapRef} position={[0, 0.004, 0]} rotation={[0, 0, -0.92]}>
+        <group ref={flameRigRef}>
+          {FLAME_PLANE_ANGLES.map((ang, i) => (
+            <mesh
+              key={i}
+              geometry={flamePlaneGeo}
+              material={flameMat}
+              rotation={[0, ang, 0]}
+              renderOrder={8}
+            />
+          ))}
+        </group>
       </group>
       <pointLight
         ref={lightRef}
