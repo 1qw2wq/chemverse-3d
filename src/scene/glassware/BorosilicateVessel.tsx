@@ -146,9 +146,17 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     [spec, fillQuantized]
   );
 
+  const gradArcAspect = useMemo(() => {
+    const h = Math.max(0.02, spec.labelYTop - spec.labelYBottom);
+    const rTop = kind === 'erlenmeyer' ? 0.044 : kind === 'round_bottom' || kind === 'pressure_flask' ? 0.088 : spec.labelRadius;
+    const rBot = kind === 'erlenmeyer' ? 0.077 : kind === 'round_bottom' || kind === 'pressure_flask' ? 0.088 : spec.labelRadius;
+    const arcWidth = ((rTop + rBot) * 0.5) * 1.24;
+    return arcWidth / h;
+  }, [spec, kind]);
+
   const graduationsTex = useMemo(
-    () => createGraduationsTexture(kind, capacityMl),
-    [kind, capacityMl]
+    () => createGraduationsTexture(kind, capacityMl, gradArcAspect),
+    [kind, capacityMl, gradArcAspect]
   );
   const crackTex = useMemo(() => createGlassCrackTexture(512), []);
   const frostTex = useMemo(() => createFrostTexture(512), []);
@@ -745,14 +753,16 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             renderOrder={4}
           />
 
-          {/* White enamel volumetric graduation markings */}
+          {/* White enamel volumetric graduation markings (unstretched front-facing curved arc) */}
           {vesselMeta.kind !== 'round_bottom' && vesselMeta.kind !== 'pressure_flask' && (
-            <mesh position={[0, labelCenterY, 0]} rotation={[0, Math.PI, 0]} renderOrder={5}>
-              <cylinderGeometry args={[labelRTop, labelRBottom, labelHeight, 36, 1, true]} />
+            <mesh position={[0, labelCenterY, 0]} renderOrder={5}>
+              <cylinderGeometry
+                args={[labelRTop, labelRBottom, labelHeight, 28, 1, true, -0.62, 1.24]}
+              />
               <meshBasicMaterial
                 map={graduationsTex}
                 transparent
-                opacity={0.9}
+                opacity={0.92}
                 depthWrite={false}
                 side={THREE.FrontSide}
               />

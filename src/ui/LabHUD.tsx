@@ -1635,23 +1635,29 @@ export function LabHUD() {
             </div>
 
             <div className="flex items-center gap-1 rounded-lg border border-slate-700/70 bg-slate-900/90 p-0.5">
-              {(['pour', 'pipette', 'spoon'] as DispenseToolMode[]).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => {
-                    stopPourHold();
-                    setStagedToolMode(m);
-                  }}
-                  className={cn(
-                    'rounded-md px-2 py-1 text-[10px] font-medium capitalize cursor-pointer',
-                    stagedReagent.toolMode === m
-                      ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50'
-                      : 'text-slate-400 hover:text-white'
-                  )}
-                >
-                  {m}
-                </button>
-              ))}
+              {(['pour', 'pipette', 'spoon'] as DispenseToolMode[]).map((m) => {
+                const isPieceMetal = new Set(['na', 'k', 'li', 'mg', 'zn', 'cu', 'ca']).has(
+                  stagedReagent.reagentId
+                );
+                const label = m === 'spoon' && isPieceMetal ? 'Forceps' : m;
+                return (
+                  <button
+                    key={m}
+                    onClick={() => {
+                      stopPourHold();
+                      setStagedToolMode(m);
+                    }}
+                    className={cn(
+                      'rounded-md px-2 py-1 text-[10px] font-medium capitalize cursor-pointer',
+                      stagedReagent.toolMode === m
+                        ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50'
+                        : 'text-slate-400 hover:text-white'
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
             {stagedReagent.toolMode === 'pour' ? (
@@ -1697,7 +1703,9 @@ export function LabHUD() {
                   window.setTimeout(() => setStagedDispensing(false), 380);
                 }}
               >
-                Scoop (Spoon)
+                {new Set(['na', 'k', 'li', 'mg', 'zn', 'cu', 'ca']).has(stagedReagent.reagentId)
+                  ? 'Drop Piece (Forceps)'
+                  : 'Scoop (Spoon)'}
               </Button>
             )}
 

@@ -688,6 +688,15 @@ export function resolveLiveDragPosition(
       });
     }
   }
+  // Treat the Bunsen burner barrel as a solid bench obstacle for non-vessel items & bottles
+  if (dragId !== 'builtin-burner' && !allowPourTarget) {
+    const burnerPos = getEffectiveBurner().position;
+    obstacles.push({
+      x: burnerPos[0],
+      z: burnerPos[2],
+      r: 0.068,
+    });
+  }
 
   // 6-pass circle separation + fume hood left wall exclusion + bench clamp
   if (!pourTargetVesselId) {

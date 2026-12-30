@@ -764,4 +764,26 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     expect(useLabStore.getState().solidParticles.some((sp) => sp.vesselId === vid && sp.kind === 'floc')).toBe(false);
     expect(useLabStore.getState().benchItems.find((b) => b.id === vacId)!.statusText).toContain('Filtered');
   });
+
+  it('prevents Bunsen burner from ever piercing a beaker (elevates vessel onto tripod at +0.185 m)', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const vid = lab.spawnVessel('beaker', '400 mL Beaker', 400);
+    const bp = useLabStore.getState().burner.position;
+
+    // 1) Moving vessel onto the burner elevates it cleanly onto the tripod gauze
+    lab.moveVessel(vid, [bp[0], bp[1], bp[2]]);
+    const vOnTripod = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(vOnTripod.position[1]).toBeCloseTo(bp[1] + 0.185, 3);
+    expect(useLabStore.getState().burner.attachedVesselId).toBe(vid);
+
+    // 2) Moving vessel away drops it back to bench level, then moving burner under it elevates it again!
+    lab.moveVesselOffHeat(vid);
+    const vBench = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(vBench.position[1]).toBeCloseTo(bp[1], 3);
+
+    useLabStore.getState().setBurner({ position: [vBench.position[0], bp[1], vBench.position[2]] });
+    const vElevated = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(vElevated.position[1]).toBeCloseTo(bp[1] + 0.185, 3);
+  });
 });

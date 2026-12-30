@@ -313,6 +313,34 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 10 — Real-Life Solid Colors/Morphologies, Mineral-Oil `Na` Jar & Forceps, Curved Labels, Unstretched Graduations & Burner Collision (Verified)
+- **Authentic Real-Life Solid Colors (`@chem-engine`):**
+  - `src/engine/data/reagents.json`: Updated 26 solid reagents to true physical colors (`na: #8f98a6`, `k: #9ba4b2`, `li: #7c8490`, `mg: #c2cad4`, `cu: #b5623a`, `zn: #86909c`, `fe: #4d535c`, `cuso4: #1868b8`, `kmno4: #3d144d`, `k2cr2o7: #cf4a12`, `k2cro4: #d9ad14`, `i2: #2c1a38`, `sulfur: #d4b81e`, `mno2: #22252a`, `fe2o3: #7c2d1d`, `niso4: #1f8a64`, `cocl2: #9e2246`, `fecl3: #8f5416`).
+  - `src/engine/chemistry/colorMixer.ts`: Added `AQUEOUS_ION_COLOR` override map so dark bulk solids retain rich Beer–Lambert aqueous transmittance colors (e.g., magenta-violet `KMnO₄(aq)`).
+- **Realistic Jar Interiors, Lab Forceps, Curved Labels, Pyrex Graduations & Particle Shapes (`@scene-vfx`):**
+  - `src/scene/equipment/ReagentDispenser3D.tsx`:
+    - 5 solid archetypes (`alkali` mineral oil + 6 submerged cut pewter chunks + spring-joined **stainless-steel lab forceps**, `metal` ribbons/turnings/granules/filings, `crystal` bumpy heap + 14 top prisms + 8-shard spoon cluster, `pellet` pearls, `powder` granular matte mound).
+    - Resting forceps/spoon placed cleanly beside the jar (overhead arc `+0.14 m` on dispense) — **zero glass neck clipping**; cap offset cleanly outside the blue selection ring.
+    - Replaced flat protruding `planeGeometry` bottle label with **curved cylinder arc** (`thetaStart=-0.78, thetaLength=1.56`, `320×210`) hugging the glass wall.
+  - `src/scene/vfx/SolidsInSolution3D.tsx`: Alkali chunks fall as angular pewter nuggets and morph into gleaming molten silver beads on the meniscus; distinct shapes for `Mg`, `Cu`, `Zn`, `Fe`, `Al`; per-grain luminance variation for crystals & flocs.
+  - `src/scene/glassware/glassGeometries.ts` & `BorosilicateVessel.tsx`: Mapped enamel graduations onto a front-facing curved arc (`thetaStart=-0.62, thetaLength=1.24`) with aspect-matched canvas for crisp 1:1 unstretched `400 mL / BORO 3.3` & `250 mL` typography.
+  - `src/scene/vfx/sceneBridge.ts` & `src/scene/equipment/BunsenBurner3D.tsx`: Added burner (`r=0.068`) obstacle and flame-hide + tripod auto-elevation safety.
+- **Solid Spawn, Forceps UI Label & Bidirectional Burner Collision (`@ui-curriculum`):**
+  - `src/store/labStore.ts`: Updated `SOLUBLE_SALTS_COLOR`; alkali scoop spawns `3` varied cut chunks (max `6` active per vessel); added `burner` obstacle in all spawn/move actions; both `moveVessel` over burner and `setBurner` under vessel auto-elevate the vessel onto `BENCH_TOP_Y + 0.185`.
+  - `src/ui/LabHUD.tsx`: Dispenser Bar shows **`Forceps` / `Drop Piece (Forceps)`** for piece metals.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 82/82 passed** (`Duration 3.75s`: `chemistry` 35/35, `electro-bio-circuits` 20/20, `curriculum` 22/22, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (`3349 modules`, `precache 27 entries / 17068.62 KiB`)
+  - Local `npm run build` (`/` base in `dist/`) -> **exit 0** (`3349 modules`, `precache 27 entries / 17068.43 KiB`)
+  - Headless Chromium (**0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**):
+    - `s10b-01-na-jar-forceps.png`: Translucent mineral oil `Na` jar with submerged cut pewter-silver chunks (zero white chalk), curved label, forceps resting flat outside glass neck, cap clear of blue ring, `Forceps` UI label.
+    - `s10b-02-cuso4-spoon-crystals.png`: Vivid cobalt-blue `CuSO₄` jar, spoon clear above neck holding clustered crystal shards, varied translucent blue crystals inside `400 mL` beaker.
+    - `s10-03-cu-kmno4-jars-erlenmeyer.png`: Curved `KMnO₄` & `CuSO₄` labels hugging cylinders, cap clear of ring, unstretched `250 mL` Erlenmeyer markings.
+    - `s10b-03-burner-tripod-400ml.png`: `400 mL / BORO 3.3` beaker unstretched 1:1 typography elevated cleanly on tripod wire gauze (`y + 0.185 m`), zero burner-through-beaker overlap.
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

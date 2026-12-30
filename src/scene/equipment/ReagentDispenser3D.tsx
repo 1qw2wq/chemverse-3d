@@ -48,6 +48,79 @@ interface ExtendedDispenserStore {
   dispenseFromStaged?: (amountMol?: number) => void;
 }
 
+type SolidArchetype = 'alkali' | 'metal' | 'crystal' | 'pellet' | 'powder';
+
+const ALKALI_METALS = new Set(['na', 'k', 'li']);
+const OTHER_METALS = new Set(['mg', 'zn', 'cu', 'fe', 'al', 'ca', 'pb', 'ag', 'sn', 'ni']);
+const CRYSTAL_SALTS = new Set([
+  'cuso4',
+  'kmno4',
+  'k2cr2o7',
+  'k2cro4',
+  'niso4',
+  'cocl2',
+  'fecl3',
+  'i2',
+  's',
+  'nacl',
+  'ki',
+  'sucrose',
+  'glucose',
+  'na_acetate',
+  'crcl3',
+  'k3fe_cn_6',
+  'k4fe_cn_6',
+]);
+const PELLET_SOLIDS = new Set(['naoh', 'koh']);
+
+const REAL_SOLID_COLORS: Record<string, string> = {
+  na: '#8f98a6',
+  k: '#9ba4b2',
+  li: '#7c8490',
+  mg: '#c2cad4',
+  al: '#bfc7d1',
+  zn: '#86909c',
+  fe: '#4d535c',
+  cu: '#b5623a',
+  ca: '#8a8f96',
+  pb: '#545c66',
+  ag: '#d4dae2',
+  cuso4: '#1868b8',
+  kmno4: '#3d144d',
+  k2cr2o7: '#cf4a12',
+  k2cro4: '#d9ad14',
+  i2: '#2c1a38',
+  s: '#d4b81e',
+  mno2: '#22252a',
+  cuo: '#242629',
+  fe2o3: '#7c2d1d',
+  niso4: '#1f8a64',
+  cocl2: '#9e2246',
+  fecl3: '#8f5416',
+};
+
+function classifySolid(reagentId: string): SolidArchetype {
+  const id = reagentId.toLowerCase();
+  if (ALKALI_METALS.has(id)) return 'alkali';
+  if (OTHER_METALS.has(id)) return 'metal';
+  if (PELLET_SOLIDS.has(id)) return 'pellet';
+  if (CRYSTAL_SALTS.has(id)) return 'crystal';
+  return 'powder';
+}
+
+function getTrueSolidColor(reagentId: string, fallback: string): string {
+  const id = reagentId.toLowerCase();
+  return REAL_SOLID_COLORS[id] ?? fallback;
+}
+
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
 const NECK_Y = 0.152;
 const TILT_ANGLE = 1.18; // ~67.6 degrees
 const FALLING_GRAINS = 8;
@@ -120,35 +193,109 @@ function updateDynamicStreamGeometry(
   geo.computeBoundingSphere();
 }
 
-function createBottleLabelTexture(formula: string, name: string): THREE.CanvasTexture {
+function createBottleLabelTexture(formula: string, name: string, subline: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 144;
+  canvas.width = 320;
+  canvas.height = 210;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = '#ece8de';
-    ctx.fillRect(0, 0, 256, 144);
+    ctx.fillRect(0, 0, 320, 210);
     ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(5, 5, 246, 134);
+    ctx.lineWidth = 6;
+    ctx.strokeRect(7, 7, 306, 196);
     ctx.fillStyle = '#0f172a';
-    ctx.font = '700 34px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = '700 50px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const shortFormula = formula.length > 10 ? formula.slice(0, 10) : formula;
-    ctx.fillText(shortFormula, 128, 54);
+    ctx.fillText(shortFormula, 160, 74);
     ctx.fillStyle = '#334155';
-    ctx.font = '600 18px system-ui, sans-serif';
-    const shortName = name.length > 20 ? `${name.slice(0, 19)}…` : name;
-    ctx.fillText(shortName, 128, 96);
+    ctx.font = '600 26px system-ui, sans-serif';
+    const shortName = name.length > 18 ? `${name.slice(0, 17)}…` : name;
+    ctx.fillText(shortName, 160, 134);
     ctx.fillStyle = '#64748b';
-    ctx.font = '500 11px ui-monospace, monospace';
-    ctx.fillText('CHEMVERSE REAGENT', 128, 124);
+    ctx.font = '600 14px ui-monospace, monospace';
+    ctx.fillText(subline, 160, 178);
   }
   const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Generates a realistic micro-grain bump + subtle tonal variation texture
+ * for crystalline salts and matte mineral powders inside jars.
+ */
+function createGranularTexture(baseHex: string, isCrystal: boolean): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 128;
+  const cMap = document.createElement('canvas');
+  cMap.width = size;
+  cMap.height = size;
+  const cBump = document.createElement('canvas');
+  cBump.width = size;
+  cBump.height = size;
+  const ctxM = cMap.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+  const base = new THREE.Color(baseHex);
+  const rand = seededRand(isCrystal ? 4242 : 9191);
+
+  if (ctxM && ctxB) {
+    const r0 = Math.round(base.r * 255);
+    const g0 = Math.round(base.g * 255);
+    const b0 = Math.round(base.b * 255);
+    ctxM.fillStyle = `rgb(${r0},${g0},${b0})`;
+    ctxM.fillRect(0, 0, size, size);
+    ctxB.fillStyle = '#808080';
+    ctxB.fillRect(0, 0, size, size);
+
+    const specks = isCrystal ? 900 : 1600;
+    for (let i = 0; i < specks; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const rad = isCrystal ? 1.2 + rand() * 3.0 : 0.8 + rand() * 2.0;
+      const v = isCrystal ? 0.72 + rand() * 0.56 : 0.86 + rand() * 0.24;
+      const rr = Math.min(255, Math.round(r0 * v));
+      const gg = Math.min(255, Math.round(g0 * v));
+      const bb = Math.min(255, Math.round(b0 * v));
+      ctxM.fillStyle = `rgb(${rr},${gg},${bb})`;
+      if (isCrystal) {
+        ctxM.save();
+        ctxM.translate(x, y);
+        ctxM.rotate(rand() * Math.PI);
+        ctxM.fillRect(-rad * 0.5, -rad * 0.5, rad, rad * (0.6 + rand() * 0.8));
+        ctxM.restore();
+      } else {
+        ctxM.beginPath();
+        ctxM.arc(x, y, rad, 0, Math.PI * 2);
+        ctxM.fill();
+      }
+
+      const bVal = Math.round(60 + rand() * 170);
+      ctxB.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+      ctxB.beginPath();
+      ctxB.arc(x, y, rad, 0, Math.PI * 2);
+      ctxB.fill();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cMap);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.needsUpdate = true;
+
+  return { map, bumpMap };
 }
 
 interface TargetRimDims {
@@ -172,6 +319,61 @@ function getTargetRimDims(kind: string): TargetRimDims {
   return HEIGHT_CACHE[kind]!;
 }
 
+// Pre-computed organic jar chunk/crystal/ribbon positions (deterministic per index)
+const ALKALI_JAR_CHUNKS = [
+  { pos: [-0.014, 0.015, 0.008] as [number, number, number], rot: [0.3, 0.6, 0.2] as [number, number, number], scale: [1.15, 0.9, 1.0] as [number, number, number], shade: 0.95 },
+  { pos: [0.013, 0.014, 0.01] as [number, number, number], rot: [0.7, 1.4, -0.3] as [number, number, number], scale: [0.95, 1.05, 1.1] as [number, number, number], shade: 1.04 },
+  { pos: [0.001, 0.016, -0.015] as [number, number, number], rot: [-0.2, 2.2, 0.5] as [number, number, number], scale: [1.22, 0.85, 0.95] as [number, number, number], shade: 0.88 },
+  { pos: [-0.01, 0.029, -0.004] as [number, number, number], rot: [0.5, 0.2, 0.8] as [number, number, number], scale: [0.92, 0.82, 1.08] as [number, number, number], shade: 1.08 },
+  { pos: [0.012, 0.027, -0.006] as [number, number, number], rot: [-0.4, 1.8, -0.6] as [number, number, number], scale: [0.85, 0.95, 0.92] as [number, number, number], shade: 0.92 },
+  { pos: [-0.001, 0.031, 0.011] as [number, number, number], rot: [0.2, -0.9, 0.4] as [number, number, number], scale: [0.98, 0.76, 0.88] as [number, number, number], shade: 1.02 },
+];
+
+const METAL_JAR_PIECES = Array.from({ length: 14 }, (_, i) => {
+  const rand = seededRand(1337 + i * 97);
+  const a = rand() * Math.PI * 2;
+  const r = Math.sqrt(rand()) * 0.024;
+  return {
+    pos: [Math.cos(a) * r, 0.012 + (i / 14) * 0.044, Math.sin(a) * r] as [number, number, number],
+    rot: [rand() * 3.14, rand() * 3.14, rand() * 3.14] as [number, number, number],
+    s: 0.75 + rand() * 0.55,
+    shade: 0.86 + rand() * 0.26,
+  };
+});
+
+const CRYSTAL_CROWN_PIECES = Array.from({ length: 14 }, (_, i) => {
+  const rand = seededRand(5051 + i * 73);
+  const a = rand() * Math.PI * 2;
+  const r = Math.sqrt(rand()) * 0.026;
+  return {
+    pos: [Math.cos(a) * r, 0.066 + rand() * 0.012, Math.sin(a) * r] as [number, number, number],
+    rot: [rand() * 1.4, rand() * 3.14, rand() * 1.4] as [number, number, number],
+    sx: 0.7 + rand() * 0.65,
+    sy: 0.8 + rand() * 0.9,
+    sz: 0.65 + rand() * 0.55,
+    shade: 0.84 + rand() * 0.3,
+  };
+});
+
+const SPOON_CRYSTAL_SHARDS = [
+  { pos: [-0.008, 0.005, 0.002] as [number, number, number], rot: [0.2, 0.4, 0.1] as [number, number, number], s: [0.85, 1.25, 0.75] as [number, number, number], shade: 1.08 },
+  { pos: [-0.002, 0.004, -0.004] as [number, number, number], rot: [0.6, 1.2, -0.3] as [number, number, number], s: [0.78, 0.95, 0.82] as [number, number, number], shade: 0.9 },
+  { pos: [-0.012, 0.004, -0.003] as [number, number, number], rot: [-0.3, 0.8, 0.5] as [number, number, number], s: [0.72, 1.15, 0.68] as [number, number, number], shade: 1.12 },
+  { pos: [-0.005, 0.007, 0.005] as [number, number, number], rot: [0.9, -0.5, 0.2] as [number, number, number], s: [0.68, 0.88, 0.72] as [number, number, number], shade: 0.86 },
+  { pos: [-0.01, 0.008, 0.0] as [number, number, number], rot: [0.4, 2.0, -0.4] as [number, number, number], s: [0.62, 1.05, 0.62] as [number, number, number], shade: 1.02 },
+  { pos: [-0.003, 0.004, 0.005] as [number, number, number], rot: [-0.5, 1.5, 0.3] as [number, number, number], s: [0.74, 0.8, 0.66] as [number, number, number], shade: 0.94 },
+  { pos: [-0.007, 0.003, -0.006] as [number, number, number], rot: [0.1, -1.2, 0.6] as [number, number, number], s: [0.66, 0.92, 0.7] as [number, number, number], shade: 1.06 },
+  { pos: [-0.014, 0.003, 0.004] as [number, number, number], rot: [0.7, 0.3, -0.5] as [number, number, number], s: [0.6, 0.86, 0.62] as [number, number, number], shade: 0.88 },
+];
+
+const SPOON_POWDER_LOBES = [
+  { pos: [-0.006, 0.0045, 0] as [number, number, number], s: [1.1, 0.62, 0.95] as [number, number, number], shade: 1.0 },
+  { pos: [-0.011, 0.0035, 0.004] as [number, number, number], s: [0.78, 0.48, 0.72] as [number, number, number], shade: 0.94 },
+  { pos: [-0.001, 0.0032, -0.004] as [number, number, number], s: [0.74, 0.44, 0.68] as [number, number, number], shade: 0.9 },
+  { pos: [-0.009, 0.0058, -0.003] as [number, number, number], s: [0.68, 0.5, 0.64] as [number, number, number], shade: 1.04 },
+  { pos: [-0.003, 0.005, 0.003] as [number, number, number], s: [0.62, 0.42, 0.6] as [number, number, number], shade: 0.96 },
+];
+
 interface BottleUnitProps {
   bottle: StagedReagentState;
   bottleId: string;
@@ -191,7 +393,9 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
   const pipetteBulbRef = useRef<THREE.Mesh>(null);
   const pipetteDropRefs = useRef<Array<THREE.Mesh | null>>([]);
   const spoonGroupRef = useRef<THREE.Group>(null);
-  const spoonMoundRef = useRef<THREE.Mesh>(null);
+  const spoonPayloadRef = useRef<THREE.Group>(null);
+  const forcepsLeftRef = useRef<THREE.Mesh>(null);
+  const forcepsRightRef = useRef<THREE.Mesh>(null);
   const grainRefs = useRef<Array<THREE.Mesh | null>>([]);
 
   const pointerDownRef = useRef(false);
@@ -209,21 +413,52 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
   const grainPhasesRef = useRef<number[]>([0, 0.12, 0.25, 0.37, 0.5, 0.62, 0.75, 0.87]);
 
   const isSolid = bottle.phase === 'solid';
+  const solidId = bottle.reagentId.toLowerCase();
+  const archetype: SolidArchetype = isSolid ? classifySolid(solidId) : 'powder';
+  const isAlkali = isSolid && archetype === 'alkali';
+  const isMetal = isSolid && (archetype === 'alkali' || archetype === 'metal');
+  const isForceps = isMetal;
+  const trueSolidHex = isSolid ? getTrueSolidColor(solidId, bottle.colorHex) : bottle.colorHex;
+
   const isAmber =
-    bottle.category === 'oxidizer' ||
-    bottle.category === 'indicator' ||
-    bottle.category === 'fluorophore';
+    !isAlkali &&
+    (bottle.category === 'oxidizer' ||
+      bottle.category === 'indicator' ||
+      bottle.category === 'fluorophore');
   const bottleR = isSolid ? 0.042 : 0.036;
   const neckR = isSolid ? 0.031 : 0.015;
   const collisionR = bottleR + 0.01;
 
+  const labelSubline = isAlkali
+    ? 'STORED IN MINERAL OIL'
+    : archetype === 'metal'
+      ? 'REAGENT GRADE METAL'
+      : archetype === 'crystal'
+        ? 'CRYSTALLINE SOLID'
+        : 'CHEMVERSE REAGENT';
+
   const labelTex = useMemo(
-    () => createBottleLabelTexture(bottle.formula || bottle.reagentId, bottle.name || bottle.reagentId),
-    [bottle.formula, bottle.name, bottle.reagentId]
+    () =>
+      createBottleLabelTexture(
+        bottle.formula || bottle.reagentId,
+        bottle.name || bottle.reagentId,
+        labelSubline
+      ),
+    [bottle.formula, bottle.name, bottle.reagentId, labelSubline]
+  );
+
+  const granularTex = useMemo(
+    () =>
+      isSolid && (archetype === 'crystal' || archetype === 'powder')
+        ? createGranularTexture(trueSolidHex, archetype === 'crystal')
+        : null,
+    [isSolid, archetype, trueSolidHex]
   );
 
   const streamGeo = useMemo(() => createDynamicStreamGeometry(), []);
   const grainGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0034, 0), []);
+  const chunkGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0105, 0), []);
+  const crystalShardGeo = useMemo(() => new THREE.OctahedronGeometry(0.0044, 0), []);
   const dropGeo = useMemo(() => new THREE.SphereGeometry(0.0032, 8, 8), []);
 
   const mats = useMemo(
@@ -246,6 +481,15 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         clearcoat: 0.12,
         depthWrite: false,
       }),
+      mineralOil: new THREE.MeshPhysicalMaterial({
+        color: '#d8cca0',
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.14,
+        metalness: 0.0,
+        clearcoat: 0.28,
+        depthWrite: false,
+      }),
       streamMat: new THREE.MeshPhysicalMaterial({
         color: '#cde4f2',
         transparent: true,
@@ -258,7 +502,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         side: THREE.DoubleSide,
       }),
       capMat: new THREE.MeshStandardMaterial({ color: '#262d36', roughness: 0.82, metalness: 0.05 }),
-      steelMat: new THREE.MeshStandardMaterial({ color: '#9aa4b0', roughness: 0.42, metalness: 0.62 }),
+      steelMat: new THREE.MeshStandardMaterial({ color: '#a5aeb8', roughness: 0.34, metalness: 0.74 }),
       rubberMat: new THREE.MeshStandardMaterial({ color: '#3b424c', roughness: 0.88, metalness: 0.0 }),
       pipetteGlass: new THREE.MeshPhysicalMaterial({
         color: '#f2f5f8',
@@ -267,19 +511,48 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         roughness: 0.14,
         depthWrite: false,
       }),
+      metalChunk: new THREE.MeshStandardMaterial({
+        color: trueSolidHex,
+        metalness: 0.86,
+        roughness: isAlkali ? 0.3 : 0.28,
+      }),
+      pelletMat: new THREE.MeshStandardMaterial({
+        color: '#e8e4da',
+        roughness: 0.46,
+        metalness: 0.02,
+      }),
     }),
-    []
+    [trueSolidHex, isAlkali]
   );
+
+  // Pre-build tinted shade variants for natural crystals/chunks/powders (disposed on unmount)
+  const shadeColors = useMemo(() => {
+    const base = new THREE.Color(trueSolidHex);
+    return (shade: number) =>
+      new THREE.Color(
+        Math.min(1, base.r * shade),
+        Math.min(1, base.g * shade),
+        Math.min(1, base.b * shade)
+      );
+  }, [trueSolidHex]);
 
   useEffect(() => () => labelTex.dispose(), [labelTex]);
   useEffect(() => {
     return () => {
+      granularTex?.map.dispose();
+      granularTex?.bumpMap.dispose();
+    };
+  }, [granularTex]);
+  useEffect(() => {
+    return () => {
       streamGeo.dispose();
       grainGeo.dispose();
+      chunkGeo.dispose();
+      crystalShardGeo.dispose();
       dropGeo.dispose();
       Object.values(mats).forEach((m) => m.dispose());
     };
-  }, [streamGeo, grainGeo, dropGeo, mats]);
+  }, [streamGeo, grainGeo, chunkGeo, crystalShardGeo, dropGeo, mats]);
 
   // Tactile drag-to-move with 6px deadzone, +0.032m lift, collision & vessel retargeting
   useEffect(() => {
@@ -409,7 +682,6 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       targetPos[1] +
       THREE.MathUtils.lerp(targetDims.liquidBaseY, targetDims.liquidMaxY, fillFrac) * targetScale;
 
-    // Resting bench coordinates come from persistent bottle.position (or live dragged coords)
     if (draggingRef.current) {
       curBenchPosRef.current.lerp(dragTargetRef.current, Math.min(1, dt * 18));
     } else {
@@ -419,9 +691,13 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     const basePosY = curBenchPosRef.current.y;
     const basePosZ = curBenchPosRef.current.z;
 
-    // Grounded screw cap stays flat beside THIS bottle's resting spot
+    // Screw cap resting cleanly OUTSIDE the active blue selection ring (15mm+ clearance!)
     if (capMeshRef.current) {
-      capMeshRef.current.position.set(basePosX + bottleR + 0.024, basePosY + 0.011, basePosZ + 0.018);
+      capMeshRef.current.position.set(
+        basePosX + bottleR + 0.056,
+        basePosY + 0.011,
+        basePosZ + 0.036
+      );
     }
 
     const goal = pouringNow ? 1 : 0;
@@ -468,7 +744,8 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
 
     // Dynamic World-Space Curved Liquid Stream
     if (pourStreamRef.current) {
-      const showStream = liveBottle.toolMode === 'pour' && p > 0.55 && Boolean(target) && !draggingRef.current;
+      const showStream =
+        liveBottle.toolMode === 'pour' && p > 0.55 && Boolean(target) && !draggingRef.current;
       pourStreamRef.current.visible = showStream;
       if (showStream) {
         updateDynamicStreamGeometry(
@@ -493,13 +770,15 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       }
     }
 
-    // Glass Pasteur Pipette (only active bottle shows pipette)
+    // Glass Pasteur Pipette (active bottle only, clear of bottle neck)
     if (pipetteGroupRef.current) {
-      pipetteGroupRef.current.visible = activeBottle && liveBottle.toolMode === 'pipette' && !draggingRef.current;
+      pipetteGroupRef.current.visible =
+        activeBottle && liveBottle.toolMode === 'pipette' && !draggingRef.current;
       if (pipetteGroupRef.current.visible) {
-        const px = THREE.MathUtils.lerp(basePosX, targetPos[0] + 0.008, p);
-        const py = THREE.MathUtils.lerp(basePosY + 0.14, rimY + 0.055, p);
-        const pz = THREE.MathUtils.lerp(basePosZ, targetPos[2], p);
+        const arcLift = Math.sin(p * Math.PI) * 0.08;
+        const px = THREE.MathUtils.lerp(basePosX + bottleR + 0.045, targetPos[0] + 0.008, p);
+        const py = THREE.MathUtils.lerp(basePosY + 0.11, rimY + 0.058, p) + arcLift;
+        const pz = THREE.MathUtils.lerp(basePosZ - 0.025, targetPos[2], p);
         pipetteGroupRef.current.position.set(px, py, pz);
         pipetteGroupRef.current.rotation.z = THREE.MathUtils.lerp(0.18, 0.02, p);
 
@@ -528,49 +807,85 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       }
     }
 
-    // Stainless-Steel Lab Spoon / Spatula (only active bottle shows spoon)
+    // Stainless-Steel Lab Forceps (metals) or Spatula/Spoon (crystals/pellets/powders):
+    // Rests cleanly on the benchtop BESIDE the jar (ZERO clipping through the glass neck!),
+    // arcing cleanly overhead when dispensing into the beaker.
     if (spoonGroupRef.current) {
-      spoonGroupRef.current.visible = activeBottle && liveBottle.toolMode === 'spoon' && !draggingRef.current;
+      spoonGroupRef.current.visible =
+        activeBottle && liveBottle.toolMode === 'spoon' && !draggingRef.current;
       if (spoonGroupRef.current.visible) {
-        const sx = THREE.MathUtils.lerp(basePosX - 0.03, targetPos[0] + 0.02, p);
-        const sy = THREE.MathUtils.lerp(basePosY + 0.135, rimY + 0.048, p);
-        const sz = THREE.MathUtils.lerp(basePosZ, targetPos[2], p);
-        spoonGroupRef.current.position.set(sx, sy, sz);
-        spoonGroupRef.current.rotation.z = pouringNow && p > 0.5 ? 0.58 + Math.sin(t * 8.0) * 0.08 : -0.06;
+        const restX = basePosX + bottleR + 0.046;
+        const restY = basePosY + 0.012;
+        const restZ = basePosZ - 0.038;
+        const arcLift = Math.sin(p * Math.PI) * 0.14;
+        const sx = THREE.MathUtils.lerp(restX, targetPos[0] + 0.016, p);
+        const sy = THREE.MathUtils.lerp(restY, rimY + 0.056, p) + arcLift;
+        const sz = THREE.MathUtils.lerp(restZ, targetPos[2], p);
 
-        if (spoonMoundRef.current) {
-          const moundScale = pouringNow && p > 0.55 ? 0.45 + 0.55 * Math.max(0, 1 - (t % 1.2)) : 1.0;
-          spoonMoundRef.current.scale.set(1, moundScale, 1);
-          (spoonMoundRef.current.material as THREE.MeshStandardMaterial).color.set(
-            liveBottle.colorHex || '#d8d4c8'
-          );
+        spoonGroupRef.current.position.set(sx, sy, sz);
+        spoonGroupRef.current.rotation.y = THREE.MathUtils.lerp(-0.38, 0.0, p);
+        spoonGroupRef.current.rotation.z =
+          pouringNow && p > 0.5
+            ? isForceps
+              ? 0.28 + Math.sin(t * 7.0) * 0.04
+              : 0.58 + Math.sin(t * 8.0) * 0.08
+            : THREE.MathUtils.lerp(-0.04, -0.06, p);
+
+        // Gently open forceps jaws on release
+        if (isForceps && forcepsLeftRef.current && forcepsRightRef.current) {
+          const jawSpread = pouringNow && p > 0.55 ? 0.0085 : 0.0046;
+          forcepsLeftRef.current.position.z = jawSpread;
+          forcepsRightRef.current.position.z = -jawSpread;
         }
 
-        const dropSpan = Math.max(0.05, rimY + 0.032 - landY);
+        if (spoonPayloadRef.current) {
+          const payloadScale =
+            pouringNow && p > 0.55
+              ? isForceps
+                ? 0.0
+                : 0.42 + 0.58 * Math.max(0, 1 - (t % 1.2))
+              : 1.0;
+          spoonPayloadRef.current.visible = payloadScale > 0.05;
+          spoonPayloadRef.current.scale.set(1, payloadScale, 1);
+        }
+
+        const dropSpan = Math.max(0.05, rimY + 0.038 - landY);
+        const activeDrops = isForceps ? 2 : FALLING_GRAINS;
         for (let i = 0; i < FALLING_GRAINS; i++) {
           const gMesh = grainRefs.current[i];
           if (!gMesh) continue;
-          if (pouringNow && p > 0.55) {
-            grainPhasesRef.current[i] = (grainPhasesRef.current[i]! + dt * 1.9) % 1.0;
+          if (pouringNow && p > 0.55 && i < activeDrops) {
+            grainPhasesRef.current[i] =
+              (grainPhasesRef.current[i]! + dt * (isForceps ? 1.35 : 1.9)) % 1.0;
             const gp = grainPhasesRef.current[i]!;
-            const spreadX = Math.sin(i * 2.1 + t) * 0.012 * gp;
-            const spreadZ = Math.cos(i * 1.7 + t) * 0.012 * gp;
+            const spreadX = isForceps
+              ? (i === 0 ? -0.004 : 0.005) * gp
+              : Math.sin(i * 2.1 + t) * 0.012 * gp;
+            const spreadZ = isForceps
+              ? (i === 0 ? 0.003 : -0.004) * gp
+              : Math.cos(i * 1.7 + t) * 0.012 * gp;
             gMesh.position.set(
               targetPos[0] + spreadX,
-              rimY + 0.032 - gp * gp * dropSpan,
+              rimY + 0.038 - gp * gp * dropSpan,
               targetPos[2] + spreadZ
             );
             gMesh.rotation.set(t * 3 + i, t * 2, i);
-            (gMesh.material as THREE.MeshStandardMaterial).color.set(liveBottle.colorHex || '#d8d4c8');
+            const gs = isForceps ? 1.55 : 0.9 + (i % 3) * 0.18;
+            gMesh.scale.set(gs * 1.05, gs * 0.85, gs);
             gMesh.visible = true;
           } else {
             gMesh.visible = false;
           }
         }
+      } else {
+        for (let i = 0; i < FALLING_GRAINS; i++) {
+          const gMesh = grainRefs.current[i];
+          if (gMesh) gMesh.visible = false;
+        }
       }
     }
 
-    // SINGLE continuous dispense driver — only ticks for active bottle once tilted/positioned (p > 0.55)
+    // SINGLE continuous dispense driver — only ticks for active bottle once positioned (p > 0.55)
     if (activeBottle && pouringNow && p > 0.55 && target && typeof ext.dispenseFromStaged === 'function') {
       dispenseAccumRef.current += dt;
       const tickInterval = liveBottle.toolMode === 'pour' ? 0.2 : 0.42;
@@ -593,7 +908,11 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
       pointerDownRef.current = true;
       dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
-      dragOffsetRef.current.set(curBenchPosRef.current.x - hit.x, 0, curBenchPosRef.current.z - hit.z);
+      dragOffsetRef.current.set(
+        curBenchPosRef.current.x - hit.x,
+        0,
+        curBenchPosRef.current.z - hit.z
+      );
       dragTargetRef.current.copy(curBenchPosRef.current);
     }
   };
@@ -612,6 +931,279 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     e.stopPropagation();
     e.nativeEvent.preventDefault();
     (useLabStore.getState() as unknown as ExtendedDispenserStore).dismissStagedBottle?.(bottleId);
+  };
+
+  const renderJarInterior = () => {
+    if (!isSolid) {
+      return (
+        <mesh position={[0, 0.042, 0]}>
+          <cylinderGeometry args={[bottleR - 0.004, bottleR - 0.004, 0.076, 18]} />
+          <meshStandardMaterial
+            color={bottle.opacity <= 0.3 ? '#d4e4ee' : bottle.colorHex}
+            transparent
+            opacity={Math.max(0.22, bottle.opacity)}
+            roughness={0.3}
+            metalness={0.02}
+          />
+        </mesh>
+      );
+    }
+
+    if (archetype === 'alkali') {
+      // Real-life alkali metals stored under translucent pale-straw mineral oil!
+      return (
+        <group>
+          <mesh position={[0, 0.042, 0]} material={mats.mineralOil} renderOrder={2}>
+            <cylinderGeometry args={[bottleR - 0.0038, bottleR - 0.0038, 0.078, 20]} />
+          </mesh>
+          <mesh
+            position={[0, 0.0812, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            material={mats.mineralOil}
+            renderOrder={2}
+          >
+            <circleGeometry args={[bottleR - 0.004, 20]} />
+          </mesh>
+          {ALKALI_JAR_CHUNKS.map((ch, idx) => (
+            <mesh
+              key={idx}
+              geometry={chunkGeo}
+              position={ch.pos}
+              rotation={ch.rot}
+              scale={ch.scale}
+              renderOrder={1}
+            >
+              <meshStandardMaterial
+                color={shadeColors(ch.shade)}
+                metalness={0.86}
+                roughness={0.3}
+              />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+
+    if (archetype === 'metal') {
+      // Morphology-specific real metallic jar fillings
+      return (
+        <group>
+          {METAL_JAR_PIECES.map((mp, idx) => {
+            if (solidId === 'mg') {
+              return (
+                <mesh
+                  key={idx}
+                  position={mp.pos}
+                  rotation={mp.rot}
+                  scale={[mp.s * 1.9, mp.s * 0.16, mp.s * 0.55]}
+                >
+                  <boxGeometry args={[0.015, 0.01, 0.01]} />
+                  <meshStandardMaterial color={shadeColors(mp.shade)} metalness={0.85} roughness={0.28} />
+                </mesh>
+              );
+            }
+            if (solidId === 'cu') {
+              return (
+                <mesh key={idx} position={mp.pos} rotation={mp.rot} scale={mp.s}>
+                  <torusGeometry args={[0.0072, 0.0018, 6, 12, Math.PI * 1.55]} />
+                  <meshStandardMaterial color={shadeColors(mp.shade)} metalness={0.88} roughness={0.26} />
+                </mesh>
+              );
+            }
+            if (solidId === 'fe') {
+              return (
+                <mesh
+                  key={idx}
+                  position={[mp.pos[0], mp.pos[1] * 0.85, mp.pos[2]]}
+                  rotation={mp.rot}
+                  scale={[mp.s * 0.55, mp.s * 0.36, mp.s * 0.42]}
+                  geometry={chunkGeo}
+                >
+                  <meshStandardMaterial color={shadeColors(mp.shade)} metalness={0.78} roughness={0.44} />
+                </mesh>
+              );
+            }
+            return (
+              <mesh
+                key={idx}
+                geometry={chunkGeo}
+                position={mp.pos}
+                rotation={mp.rot}
+                scale={[mp.s * 0.85, mp.s * 0.65, mp.s * 0.78]}
+              >
+                <meshStandardMaterial color={shadeColors(mp.shade)} metalness={0.84} roughness={0.32} />
+              </mesh>
+            );
+          })}
+        </group>
+      );
+    }
+
+    if (archetype === 'crystal') {
+      // Vivid faceted crystalline heap topped with real crystal prisms
+      return (
+        <group>
+          <mesh position={[0, 0.036, 0]}>
+            <cylinderGeometry args={[bottleR - 0.0042, bottleR - 0.0042, 0.064, 20]} />
+            <meshStandardMaterial
+              color="#ffffff"
+              map={granularTex?.map}
+              bumpMap={granularTex?.bumpMap}
+              bumpScale={0.0022}
+              roughness={0.34}
+              metalness={0.06}
+            />
+          </mesh>
+          {CRYSTAL_CROWN_PIECES.map((cp, idx) => (
+            <mesh
+              key={idx}
+              geometry={crystalShardGeo}
+              position={cp.pos}
+              rotation={cp.rot}
+              scale={[cp.sx, cp.sy, cp.sz]}
+            >
+              <meshStandardMaterial
+                color={shadeColors(cp.shade)}
+                roughness={0.26}
+                metalness={0.08}
+                transparent
+                opacity={0.92}
+              />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+
+    if (archetype === 'pellet') {
+      // Waxy pearl pellets (NaOH / KOH)
+      return (
+        <group>
+          <mesh position={[0, 0.032, 0]} material={mats.pelletMat}>
+            <cylinderGeometry args={[bottleR - 0.0045, bottleR - 0.0045, 0.056, 18]} />
+          </mesh>
+          {CRYSTAL_CROWN_PIECES.map((cp, idx) => (
+            <mesh
+              key={idx}
+              position={[cp.pos[0], cp.pos[1] - 0.006, cp.pos[2]]}
+              scale={0.8 + (idx % 3) * 0.14}
+              material={mats.pelletMat}
+            >
+              <sphereGeometry args={[0.0065, 10, 8]} />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+
+    // Fine matte mineral powder bed with procedural micro-grain bump texture
+    return (
+      <group>
+        <mesh position={[0, 0.036, 0]}>
+          <cylinderGeometry args={[bottleR - 0.0042, bottleR - 0.0042, 0.064, 20]} />
+          <meshStandardMaterial
+            color="#ffffff"
+            map={granularTex?.map}
+            bumpMap={granularTex?.bumpMap}
+            bumpScale={0.0018}
+            roughness={0.94}
+            metalness={0.0}
+          />
+        </mesh>
+        <mesh position={[0.003, 0.068, -0.002]} scale={[1, 0.36, 0.94]}>
+          <sphereGeometry args={[bottleR - 0.006, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+          <meshStandardMaterial
+            color="#ffffff"
+            map={granularTex?.map}
+            bumpMap={granularTex?.bumpMap}
+            bumpScale={0.0015}
+            roughness={0.95}
+            metalness={0.0}
+          />
+        </mesh>
+      </group>
+    );
+  };
+
+  const renderToolPayload = () => {
+    if (archetype === 'alkali') {
+      return (
+        <mesh geometry={chunkGeo} position={[-0.011, 0.0, 0]} rotation={[0.35, 0.8, 0.25]} scale={[0.92, 0.72, 0.86]}>
+          <meshStandardMaterial color={trueSolidHex} metalness={0.88} roughness={0.26} />
+        </mesh>
+      );
+    }
+    if (archetype === 'metal') {
+      if (solidId === 'mg') {
+        return (
+          <mesh position={[-0.012, 0.0, 0]} rotation={[0.15, 0.25, 0.08]} scale={[2.1, 0.16, 0.52]}>
+            <boxGeometry args={[0.014, 0.01, 0.01]} />
+            <meshStandardMaterial color={trueSolidHex} metalness={0.86} roughness={0.26} />
+          </mesh>
+        );
+      }
+      if (solidId === 'cu') {
+        return (
+          <mesh position={[-0.011, 0.0, 0]} rotation={[0.8, 0.3, 0.4]}>
+            <torusGeometry args={[0.0075, 0.0018, 6, 12, Math.PI * 1.6]} />
+            <meshStandardMaterial color={trueSolidHex} metalness={0.88} roughness={0.24} />
+          </mesh>
+        );
+      }
+      return (
+        <mesh geometry={chunkGeo} position={[-0.011, 0.0, 0]} rotation={[0.5, 1.1, 0.2]} scale={[0.82, 0.65, 0.76]}>
+          <meshStandardMaterial color={trueSolidHex} metalness={0.84} roughness={0.32} />
+        </mesh>
+      );
+    }
+    if (archetype === 'crystal') {
+      return (
+        <group>
+          {SPOON_CRYSTAL_SHARDS.map((sh, idx) => (
+            <mesh
+              key={idx}
+              geometry={crystalShardGeo}
+              position={sh.pos}
+              rotation={sh.rot}
+              scale={sh.s}
+            >
+              <meshStandardMaterial
+                color={shadeColors(sh.shade)}
+                roughness={0.26}
+                metalness={0.08}
+                transparent
+                opacity={0.92}
+              />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+    if (archetype === 'pellet') {
+      return (
+        <group>
+          {SPOON_POWDER_LOBES.map((lb, idx) => (
+            <mesh key={idx} position={lb.pos} material={mats.pelletMat}>
+              <sphereGeometry args={[0.0046, 10, 8]} />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+    // Irregular multi-lobe granular powder mound (ZERO smooth white snowball!)
+    return (
+      <group>
+        {SPOON_POWDER_LOBES.map((lb, idx) => (
+          <mesh key={idx} position={lb.pos} scale={lb.s} geometry={grainGeo}>
+            <meshStandardMaterial
+              color={shadeColors(lb.shade)}
+              roughness={0.94}
+              metalness={0.0}
+            />
+          </mesh>
+        ))}
+      </group>
+    );
   };
 
   return (
@@ -638,19 +1230,13 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         <mesh position={[0, 0.142, 0]} material={bottleMat}>
           <cylinderGeometry args={[neckR, neckR, 0.022, 18]} />
         </mesh>
-        <mesh position={[0, 0.042, 0]}>
-          <cylinderGeometry args={[bottleR - 0.004, bottleR - 0.004, isSolid ? 0.068 : 0.076, 18]} />
-          <meshStandardMaterial
-            color={bottle.opacity <= 0.3 && !isSolid ? '#d4e4ee' : bottle.colorHex}
-            transparent={!isSolid}
-            opacity={isSolid ? 0.95 : Math.max(0.22, bottle.opacity)}
-            roughness={isSolid ? 0.86 : 0.3}
-            metalness={0.02}
+        {renderJarInterior()}
+        {/* Curved cylindrical label hugging the curved glass wall (zero flat corners) */}
+        <mesh position={[0, 0.056, 0]}>
+          <cylinderGeometry
+            args={[bottleR + 0.0009, bottleR + 0.0009, 0.044, 24, 1, true, -0.78, 1.56]}
           />
-        </mesh>
-        <mesh position={[0, 0.056, bottleR + 0.0008]}>
-          <planeGeometry args={[bottleR * 1.4, 0.042]} />
-          <meshStandardMaterial map={labelTex} roughness={0.9} />
+          <meshStandardMaterial map={labelTex} roughness={0.9} side={THREE.FrontSide} />
         </mesh>
         {/* Subtle active bottle ring on bench */}
         {isActive && (
@@ -661,10 +1247,14 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         )}
       </group>
 
-      {/* Open screw cap ALWAYS resting flat beside this bottle */}
+      {/* Open screw cap ALWAYS resting flat cleanly outside the blue selection ring */}
       <mesh
         ref={capMeshRef}
-        position={[bottle.position[0] + bottleR + 0.024, BENCH_TOP_Y + 0.011, bottle.position[2] + 0.018]}
+        position={[
+          bottle.position[0] + bottleR + 0.056,
+          BENCH_TOP_Y + 0.011,
+          bottle.position[2] + 0.036,
+        ]}
         material={mats.capMat}
         castShadow
       >
@@ -682,7 +1272,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         <meshBasicMaterial color="#10b981" transparent opacity={0.55} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Upright floating Html label decoupled from tilt (shown on hover or when active) */}
+      {/* Upright floating Html label decoupled from tilt */}
       <group
         ref={labelAnchorRef}
         position={[bottle.position[0], BENCH_TOP_Y + 0.195, bottle.position[2]]}
@@ -691,7 +1281,9 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
           <Html center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
             <div className="whitespace-nowrap rounded border border-slate-500/40 bg-slate-950/82 px-1.5 py-0.5 text-[9px] font-medium text-slate-100 backdrop-blur-sm">
               {bottle.formula}
-              {isActive ? ` · ${bottle.toolMode}` : ' · Click / Drag'}
+              {isActive
+                ? ` · ${isForceps && bottle.toolMode === 'spoon' ? 'forceps' : bottle.toolMode}`
+                : ' · Click / Drag'}
             </div>
           </Html>
         )}
@@ -743,31 +1335,63 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         ))}
       </group>
 
-      {/* Stainless-Steel Lab Spoon / Spatula (active bottle only) */}
+      {/* Stainless-Steel Lab Forceps (metals) OR Spatula/Spoon (crystals/pellets/powders) */}
       <group ref={spoonGroupRef} visible={false} onDoubleClick={handleDoubleFocus}>
-        <mesh position={[0.068, 0, 0]} material={mats.steelMat} castShadow>
-          <boxGeometry args={[0.135, 0.0032, 0.009]} />
-        </mesh>
-        <mesh position={[-0.006, -0.002, 0]} material={mats.steelMat} castShadow>
-          <cylinderGeometry args={[0.015, 0.011, 0.006, 14]} />
-        </mesh>
-        <mesh ref={spoonMoundRef} position={[-0.006, 0.005, 0]}>
-          <sphereGeometry args={[0.012, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6]} />
-          <meshStandardMaterial color={bottle.colorHex} roughness={0.9} metalness={0.02} />
-        </mesh>
+        {isForceps ? (
+          <group>
+            {/* Spring-joined precision stainless-steel lab forceps (tweezers) */}
+            <mesh position={[0.078, 0, 0]} material={mats.steelMat} castShadow>
+              <boxGeometry args={[0.016, 0.004, 0.014]} />
+            </mesh>
+            <mesh
+              ref={forcepsLeftRef}
+              position={[0.032, 0, 0.0048]}
+              rotation={[0, 0.055, 0]}
+              material={mats.steelMat}
+              castShadow
+            >
+              <boxGeometry args={[0.095, 0.0028, 0.0045]} />
+            </mesh>
+            <mesh
+              ref={forcepsRightRef}
+              position={[0.032, 0, -0.0048]}
+              rotation={[0, -0.055, 0]}
+              material={mats.steelMat}
+              castShadow
+            >
+              <boxGeometry args={[0.095, 0.0028, 0.0045]} />
+            </mesh>
+          </group>
+        ) : (
+          <group>
+            <mesh position={[0.068, 0, 0]} material={mats.steelMat} castShadow>
+              <boxGeometry args={[0.135, 0.0032, 0.009]} />
+            </mesh>
+            <mesh position={[-0.006, -0.002, 0]} material={mats.steelMat} castShadow>
+              <cylinderGeometry args={[0.015, 0.011, 0.006, 14]} />
+            </mesh>
+          </group>
+        )}
+        <group ref={spoonPayloadRef}>{renderToolPayload()}</group>
       </group>
 
-      {/* Falling solid grains tipped from spoon */}
+      {/* Falling metallic chunks or solid crystal/powder grains */}
       {Array.from({ length: FALLING_GRAINS }).map((_, i) => (
         <mesh
           key={i}
           ref={(el) => {
             grainRefs.current[i] = el;
           }}
-          geometry={grainGeo}
+          geometry={isForceps ? chunkGeo : archetype === 'crystal' ? crystalShardGeo : grainGeo}
           visible={false}
         >
-          <meshStandardMaterial color={bottle.colorHex} roughness={0.86} metalness={0.04} />
+          <meshStandardMaterial
+            color={shadeColors(0.9 + (i % 3) * 0.08)}
+            metalness={isForceps ? 0.86 : archetype === 'crystal' ? 0.08 : 0.0}
+            roughness={isForceps ? 0.28 : archetype === 'crystal' ? 0.28 : 0.92}
+            transparent={archetype === 'crystal'}
+            opacity={archetype === 'crystal' ? 0.92 : 1.0}
+          />
         </mesh>
       ))}
     </group>

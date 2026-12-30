@@ -103,12 +103,12 @@ export function SolidsInSolution3D() {
   const plateletRef = useRef<THREE.InstancedMesh>(null);
   const flocRef = useRef<THREE.InstancedMesh>(null);
 
-  const metalGeo = useMemo(() => new THREE.IcosahedronGeometry(0.0052, 1), []);
+  const metalGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0052, 0), []);
   const metalMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         color: '#ffffff',
-        metalness: 0.86,
+        metalness: 0.88,
         roughness: 0.22,
       }),
     []
@@ -228,16 +228,45 @@ export function SolidsInSolution3D() {
       dummy.position.set(wx, wy, wz);
 
       if (kind === 'metal' && mCount < MAX_METALS) {
+        const elId = p.reagentId.toLowerCase();
         const spd = p.vel ? Math.hypot(p.vel[0], p.vel[1], p.vel[2]) : Math.abs(p.velY);
         const spin = isAlkaliMetal ? t * 4.5 + i : (v.stirRpm > 60 ? t * 1.4 : spd * 6.0) + i * 1.1;
         dummy.rotation.set(spin * 0.5, spin, spin * 0.35);
+        const toneVar = 0.9 + seed * 0.2;
         if (isAlkaliMetal) {
-          const wobble = 1 + Math.sin(t * 14.0 + i * 2.1) * 0.08;
-          dummy.scale.set(baseScale * 1.04 * wobble, baseScale * 0.72 / wobble, baseScale * 1.04);
-          tmpColor.set('#cbd5e1');
+          if (p.localPos[1] > 0.97) {
+            // Falling freshly cut angular metallic pewter-silver nugget!
+            dummy.scale.set(baseScale * 1.05, baseScale * 0.84, baseScale * 0.92);
+            tmpColor.set('#8f98a6').multiplyScalar(toneVar);
+          } else {
+            // Reacting on the meniscus: gleaming molten silvery-mercury bead
+            const wobble = 1 + Math.sin(t * 14.0 + i * 2.1) * 0.08;
+            dummy.scale.set(baseScale * 1.06 * wobble, baseScale * 0.72 / wobble, baseScale * 1.06);
+            tmpColor.set('#b4becb').multiplyScalar(0.95 + seed * 0.12);
+          }
+        } else if (elId === 'mg') {
+          // Thin flat metallic magnesium ribbon strip
+          dummy.scale.set(baseScale * 2.2, baseScale * 0.18, baseScale * 0.55);
+          tmpColor.set(p.colorHex || '#c2cad4').multiplyScalar(toneVar);
+        } else if (elId === 'cu') {
+          // Warm reddish-bronze copper wire/turning
+          dummy.scale.set(baseScale * 1.85, baseScale * 0.28, baseScale * 0.34);
+          tmpColor.set(p.colorHex || '#b5623a').multiplyScalar(toneVar);
+        } else if (elId === 'zn') {
+          // Jagged bluish-gray mossy zinc granule
+          dummy.scale.set(baseScale * 1.25, baseScale * 0.78, baseScale * 0.96);
+          tmpColor.set(p.colorHex || '#86909c').multiplyScalar(toneVar);
+        } else if (elId === 'fe') {
+          // Fine dark charcoal iron filings
+          dummy.scale.set(baseScale * 0.58, baseScale * 0.32, baseScale * 0.38);
+          tmpColor.set(p.colorHex || '#4d535c').multiplyScalar(toneVar);
+        } else if (elId === 'al') {
+          // Crinkled silver aluminum foil flake
+          dummy.scale.set(baseScale * 1.5, baseScale * 0.18, baseScale * 0.85);
+          tmpColor.set(p.colorHex || '#bfc7d1').multiplyScalar(toneVar);
         } else {
           dummy.scale.set(baseScale * 0.95, baseScale * 0.72, baseScale * 1.1);
-          tmpColor.set(p.colorHex || '#94a3b8');
+          tmpColor.set(p.colorHex || '#94a3b8').multiplyScalar(toneVar);
         }
         dummy.updateMatrix();
         mInst.setMatrixAt(mCount, dummy.matrix);
@@ -250,7 +279,7 @@ export function SolidsInSolution3D() {
             x: wx,
             y: wy,
             z: wz,
-            element: p.reagentId.toLowerCase(),
+            element: elId,
             radius: 0.0052 * baseScale,
           });
         }
@@ -267,7 +296,8 @@ export function SolidsInSolution3D() {
         }
         dummy.updateMatrix();
         cInst.setMatrixAt(cCount, dummy.matrix);
-        tmpColor.set(p.colorHex || '#1c7ca6');
+        // Subtle per-grain natural luminance variation (±12%)
+        tmpColor.set(p.colorHex || '#1868b8').multiplyScalar(0.88 + seed * 0.24);
         cInst.setColorAt(cCount, tmpColor);
         cCount++;
       } else if ((kind === 'floc' || kind === 'powder') && isGoldPlatelet(p) && pCount < MAX_PLATELETS) {
@@ -286,11 +316,11 @@ export function SolidsInSolution3D() {
       } else if (fCount < MAX_FLOCS) {
         const spin = t * (v.stirRpm > 40 ? 1.8 : 0.25) + i * 0.9;
         dummy.rotation.set(spin, spin * 0.6, spin * 0.3);
-        const fScale = baseScale * (0.65 + seed * 0.85);
+        const fScale = baseScale * (0.62 + seed * 0.9);
         dummy.scale.set(fScale * 1.35, fScale * 0.52, fScale * 1.15);
         dummy.updateMatrix();
+        tmpColor.set(p.colorHex || '#d4d8dd').multiplyScalar(0.86 + seed * 0.26);
         fInst.setMatrixAt(fCount, dummy.matrix);
-        tmpColor.set(p.colorHex || '#d4d8dd');
         fInst.setColorAt(fCount, tmpColor);
         fCount++;
       }

@@ -309,6 +309,19 @@ const MEDIUM_TRANSITION_IONS = new Set([
 ]);
 
 /**
+ * Aqueous hydrated-ion spectrophotometric colors where the dissolved ion differs
+ * from the dark lustrous bulk solid crystal (e.g. solid KMnO₄ is bronze-black #3d144d,
+ * while dilute MnO₄⁻(aq) transmits rich magenta-violet #6b1580).
+ */
+const AQUEOUS_ION_COLOR: Record<string, string> = {
+  kmno4: '#6b1580',
+  cuso4: '#1b78bd',
+  k2cr2o7: '#c44b14',
+  fecl3: '#a86419',
+  cocl2: '#c25270',
+};
+
+/**
  * Computes physically grounded Beer-Lambert bulk aqueous color, optical opacity,
  * dynamic coordination-complex / equilibrium colors, and optional immiscible phase layers
  * (with nonpolar I2/Br2/Sudan III extraction tinting).
@@ -471,7 +484,7 @@ export function computeLiquidVisuals(
     if (effectiveMoles <= 1e-9) continue;
 
     const indicatorHex = getIndicatorColorForPH(id, safePH);
-    const hex = indicatorHex ?? r.colorHex;
+    const hex = indicatorHex ?? AQUEOUS_ION_COLOR[id] ?? r.colorHex;
     const concM = effectiveMoles / (r.miscibilityGroup === 'nonpolar' ? npVolumeL : aqVolumeL);
 
     if (r.miscibilityGroup === 'nonpolar') {

@@ -374,51 +374,55 @@ export function buildVesselSpec(kind: VesselKind): VesselGeometrySpec {
 }
 
 /**
- * Generates a crisp, transparent CanvasTexture with white/cyan enamel
+ * Generates a crisp, unstretched transparent CanvasTexture with white/cyan enamel
  * volumetric markings mimicking real Pyrex / Duran borosilicate glassware.
+ * Aspect ratio matches the front-facing curved cylinder arc (`thetaLength = 1.24`).
  */
 export function createGraduationsTexture(
   kind: VesselKind,
-  capacityMl: number
+  capacityMl: number,
+  arcAspect = 0.78
 ): THREE.CanvasTexture {
   const width = 512;
-  const height = 512;
+  const clampedAspect = Math.max(0.32, Math.min(2.2, arcAspect));
+  const height = Math.max(256, Math.min(1024, Math.round(width / clampedAspect)));
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, width, height);
-    const stroke = 'rgba(235, 246, 255, 0.86)';
+    const stroke = 'rgba(235, 246, 255, 0.9)';
     ctx.strokeStyle = stroke;
     ctx.fillStyle = stroke;
     ctx.textBaseline = 'middle';
 
-    const cx = width * 0.5;
+    const cx = width * 0.44;
     const ticks = kind === 'graduated_cylinder' || kind === 'burette' ? 10 : 5;
     for (let i = 1; i <= ticks; i++) {
       const frac = i / ticks;
-      const y = height - frac * (height * 0.84) - height * 0.08;
-      const halfW = i % 2 === 0 || ticks <= 5 ? 36 : 22;
-      ctx.lineWidth = i % 2 === 0 || ticks <= 5 ? 3 : 2;
+      const y = height - frac * (height * 0.78) - height * 0.14;
+      const major = i % 2 === 0 || ticks <= 5;
+      const halfW = major ? 58 : 34;
+      ctx.lineWidth = major ? 5 : 3;
       ctx.beginPath();
       ctx.moveTo(cx - halfW, y);
       ctx.lineTo(cx + halfW, y);
       ctx.stroke();
 
       const ml = Math.round(capacityMl * frac);
-      ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.font = `700 ${major ? 36 : 26}px ui-monospace, SFMono-Regular, Menlo, monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText(`${ml}`, cx + halfW + 10, y);
+      ctx.fillText(`${ml}`, cx + halfW + 18, y);
     }
 
     ctx.textAlign = 'center';
-    ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.78)';
-    ctx.fillText(`${capacityMl} mL`, cx, height * 0.94);
-    ctx.font = '500 12px ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.62)';
-    ctx.fillText('BORO 3.3', cx, height * 0.975);
+    ctx.font = '700 44px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.88)';
+    ctx.fillText(`${capacityMl} mL`, width * 0.5, height * 0.9);
+    ctx.font = '600 22px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.72)';
+    ctx.fillText('BORO 3.3', width * 0.5, height * 0.955);
   }
 
   const tex = new THREE.CanvasTexture(canvas);

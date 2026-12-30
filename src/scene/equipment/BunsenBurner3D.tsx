@@ -64,6 +64,7 @@ export function BunsenBurner3D() {
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
   const localPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.98, BENCH_TOP_Y, 0.18));
+  const lastAutoElevateRef = useRef<number>(-10);
 
   const flameGeo = useMemo(() => {
     const pts: THREE.Vector2[] = [
@@ -166,24 +167,41 @@ export function BunsenBurner3D() {
       localPosRef.current.set(...burner.position);
     }
     const vessels = useLabStore.getState().vessels;
+    const lowCollidingVessel = vessels.find(
+      (v) =>
+        !v.shattered &&
+        Math.hypot(v.position[0] - burner.position[0], v.position[2] - burner.position[2]) < 0.135 &&
+        v.position[1] < BENCH_TOP_Y + 0.14
+    );
+    // Safety auto-elevate: NEVER allow the burner barrel or flame to pierce through a bench-level vessel!
+    if (lowCollidingVessel && !draggingRef.current && t - lastAutoElevateRef.current > 0.35) {
+      lastAutoElevateRef.current = t;
+      useLabStore.getState().moveVessel(lowCollidingVessel.id, [
+        burner.position[0],
+        BENCH_TOP_Y + TRIPOD_TOP_Y,
+        burner.position[2],
+      ]);
+    }
     const hasVesselAbove = vessels.some(
       (v) =>
         !v.shattered &&
         Math.hypot(v.position[0] - burner.position[0], v.position[2] - burner.position[2]) < 0.145 &&
         v.position[1] > BENCH_TOP_Y + 0.09
     );
+    const hideFlameInsideVessel = Boolean(lowCollidingVessel);
     if (tripodRef.current) {
-      tripodRef.current.visible = hasVesselAbove;
+      tripodRef.current.visible = hasVesselAbove || hideFlameInsideVessel;
     }
     if (collarRef.current) {
       collarRef.current.rotation.y = collar * Math.PI * 0.65;
     }
 
     if (outerFlameRef.current && innerFlameRef.current) {
-      outerFlameRef.current.visible = on;
-      innerFlameRef.current.visible = on && collar > 0.18;
+      const showFlame = on && !hideFlameInsideVessel;
+      outerFlameRef.current.visible = showFlame;
+      innerFlameRef.current.visible = showFlame && collar > 0.18;
 
-      if (on) {
+      if (showFlame) {
         const flicker = 1 + Math.sin(t * 27.0) * 0.045 + Math.cos(t * 19.0) * 0.025;
         // Clearly visible height scaling with gasFlow (0.1..1.0), strictly clamped below gauze when vessel sits above
         const rawHeightScale = (0.38 + gas * 1.15) * (1.2 - collar * 0.25) * flicker;

@@ -92,15 +92,31 @@ const EFFERVESCENT_SOLIDS = new Set([
   'co2_solid',
 ]);
 const SOLUBLE_SALTS_COLOR: Record<string, string> = {
-  cuso4: '#1c7ca6',
+  na: '#8f98a6',
+  k: '#9ba4b2',
+  li: '#7c8490',
+  mg: '#c2cad4',
+  al: '#bfc7d1',
+  zn: '#86909c',
+  fe: '#4d535c',
+  cu: '#b5623a',
+  ca: '#8a8f96',
+  pb: '#545c66',
+  ag: '#d4dae2',
+  cuso4: '#1868b8',
   cucl2: '#1c8566',
-  kmno4: '#5c116e',
-  k2cro4: '#d4a017',
-  k2cr2o7: '#c45b18',
-  fecl3: '#a65c14',
+  kmno4: '#3d144d',
+  k2cro4: '#d9ad14',
+  k2cr2o7: '#cf4a12',
+  i2: '#2c1a38',
+  s: '#d4b81e',
+  mno2: '#22252a',
+  cuo: '#242629',
+  fe2o3: '#7c2d1d',
+  fecl3: '#8f5416',
   feso4: '#5c8f68',
-  niso4: '#2f855a',
-  cocl2: '#a6365c',
+  niso4: '#1f8a64',
+  cocl2: '#9e2246',
   k3fecn6: '#b56e14',
   k4fecn6: '#d4be68',
   ki: '#e6e2c8',
@@ -733,7 +749,7 @@ function buildSolidChunksForAddition(
   const isFloating = ALKALI_METALS.has(reagentId);
   const kind = classifySolidKind(reagentId);
   const actualCount = isFloating
-    ? Math.max(3, Math.min(6, Math.round(count / 2.2)))
+    ? 3 // 2–3 realistic cut alkali metal chunks per scoop (capped at 6 active per vessel)
     : count;
   const hasAcid =
     (vesselContents['hcl'] ?? 0) > 0.002 ||
@@ -776,7 +792,7 @@ function buildSolidChunksForAddition(
       vel: [vx, vy, vz],
       velY: vy,
       size: isFloating
-        ? 0.55 + Math.random() * 0.8
+        ? 0.85 + Math.random() * 0.45
         : kind === 'crystal'
           ? 0.62 + Math.random() * 0.58
           : 0.72 + Math.random() * 0.62,
@@ -3009,9 +3025,43 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     set((s) => {
       const target = s.vessels.find((v) => v.id === vesselId);
       if (!target || target.shattered) return s;
+
+      // Moving a bench-level vessel within 0.135 m of the Bunsen burner ALWAYS elevates it onto the tripod gauze!
+      const distToBurner = Math.hypot(
+        position[0] - s.burner.position[0],
+        position[2] - s.burner.position[2]
+      );
+      if (position[1] < BENCH_TOP_Y + 0.14 && distToBurner < 0.135) {
+        const tripodPos: [number, number, number] = [
+          s.burner.position[0],
+          BENCH_TOP_Y + BURNER_TRIPOD_HEIGHT_OFFSET,
+          s.burner.position[2],
+        ];
+        return {
+          standMountedVesselId:
+            s.standMountedVesselId === vesselId ? null : s.standMountedVesselId,
+          burner: { ...s.burner, attachedVesselId: vesselId },
+          hotplate:
+            s.hotplate.vesselId === vesselId
+              ? { ...s.hotplate, vesselId: null }
+              : s.hotplate,
+          vessels: s.vessels.map((v) =>
+            v.id === vesselId
+              ? {
+                  ...v,
+                  position: tripodPos,
+                  rotation: rotation ?? v.rotation,
+                  inFumeHood: false,
+                }
+              : v
+          ),
+        };
+      }
+
       // If elevated on the retort stand, allow exact placement; otherwise enforce bench collision & bounds
       const isStandPos = s.standMountedVesselId === vesselId;
       const obstacles: BenchObstacle[] = [
+        { x: s.burner.position[0], z: s.burner.position[2], r: 0.068 },
         ...s.vessels
           .filter((v) => v.id !== vesselId && v.id !== s.standMountedVesselId)
           .map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
@@ -3022,12 +3072,17 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       const safePos: [number, number, number] = isStandPos
         ? position
         : resolveSafeBenchPos(position[0], position[2], estimateVesselRadius(target.capacityMl), obstacles, true);
+      const keepY = position[1] >= BENCH_TOP_Y + 0.14 ? position[1] : safePos[1];
       return {
+        burner:
+          s.burner.attachedVesselId === vesselId && distToBurner >= 0.135
+            ? { ...s.burner, attachedVesselId: null }
+            : s.burner,
         vessels: s.vessels.map((v) =>
           v.id === vesselId
             ? {
                 ...v,
-                position: safePos,
+                position: [safePos[0], keepY, safePos[2]],
                 rotation: rotation ?? v.rotation,
                 inFumeHood: safePos[0] > 0.465 && safePos[2] < 0.22,
               }
@@ -3278,7 +3333,11 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
       };
 
       // Spawn visible 3D solid granules/crystals whenever a solid reagent is added
+      // Cap active alkali metal chunks at 6 per vessel so repeated scoops stay clean & realistic
       const targetAfter = nextVessels.find((v) => v.id === vesselId);
+      const existingAlkaliCount = ALKALI_METALS.has(reagentId)
+        ? s.solidParticles.filter((p) => p.vesselId === vesselId && p.floating).length
+        : 0;
       const spawnSolids =
         meta && meta.phase === 'solid' && targetAfter
           ? buildSolidChunksForAddition(
@@ -3287,7 +3346,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
               SOLUBLE_SALTS_COLOR[reagentId] ?? meta.colorHex ?? '#cbd5e1',
               Math.min(18, Math.max(8, Math.round(moles * 240))),
               targetAfter.contents
-            )
+            ).slice(0, ALKALI_METALS.has(reagentId) ? Math.max(0, 6 - existingAlkaliCount) : 99)
           : [];
       const allNewParticles = [...spawnSolids, ...spawnedFlocs];
       const nextSolids =
@@ -3373,6 +3432,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     const desiredX = Math.min(0.32, -0.58 + (count % 5) * 0.22);
     const desiredZ = 0.14 + Math.floor(count / 5) * 0.14;
     const obstacles: BenchObstacle[] = [
+      { x: state.burner.position[0], z: state.burner.position[2], r: 0.068 },
       ...state.vessels.map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
       ...state.benchItems.map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
     ];
@@ -3532,6 +3592,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     const desiredX = baseSlot[0] + wrapRow * 0.06;
     const desiredZ = baseSlot[1] + (baseSlot[1] > 0 ? wrapRow * 0.04 : -wrapRow * 0.04);
     const obstacles: BenchObstacle[] = [
+      { x: state.burner.position[0], z: state.burner.position[2], r: 0.068 },
       ...state.vessels.map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
       ...state.benchItems.map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
     ];
@@ -3565,6 +3626,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   moveBenchItem: (id, position) =>
     set((s) => {
       const obstacles: BenchObstacle[] = [
+        { x: s.burner.position[0], z: s.burner.position[2], r: 0.068 },
         ...s.vessels.map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
         ...s.benchItems.filter((it) => it.id !== id).map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
       ];
@@ -3776,9 +3838,38 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   },
 
   setBurner: (patch) =>
-    set((s) => ({
-      burner: { ...s.burner, ...patch },
-    })),
+    set((s) => {
+      const nextBurner = { ...s.burner, ...patch };
+      if (!patch.position) {
+        return { burner: nextBurner };
+      }
+      // If burner moves under any bench-level vessel (< 0.135 m), elevate that vessel cleanly onto the tripod gauze!
+      let nextAttached = nextBurner.attachedVesselId;
+      const nextVessels = s.vessels.map((v) => {
+        if (v.shattered) return v;
+        const dist = Math.hypot(
+          v.position[0] - nextBurner.position[0],
+          v.position[2] - nextBurner.position[2]
+        );
+        if (dist < 0.135 && v.position[1] < BENCH_TOP_Y + 0.14) {
+          nextAttached = v.id;
+          return {
+            ...v,
+            position: [
+              nextBurner.position[0],
+              BENCH_TOP_Y + BURNER_TRIPOD_HEIGHT_OFFSET,
+              nextBurner.position[2],
+            ] as [number, number, number],
+            inFumeHood: false,
+          };
+        }
+        return v;
+      });
+      return {
+        burner: { ...nextBurner, attachedVesselId: nextAttached },
+        vessels: nextVessels,
+      };
+    }),
   setHotplate: (patch) =>
     set((s) => {
       const nextHp = { ...s.hotplate, ...patch };
@@ -4038,6 +4129,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
     const desiredX = target ? target.position[0] + 0.18 + Math.cos(angleOffset) * 0.08 * (bIdx > 0 ? 1 : 0) : 0.12 + (bIdx % 4) * 0.14;
     const desiredZ = target ? target.position[2] + 0.04 + Math.sin(angleOffset) * 0.10 * (bIdx > 0 ? 1 : 0) : 0.18;
     const obstacles: BenchObstacle[] = [
+      { x: curState.burner.position[0], z: curState.burner.position[2], r: 0.068 },
       ...curState.vessels.map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
       ...curState.benchItems.map((it) => ({ x: it.position[0], z: it.position[2], r: 0.065 })),
       ...curState.stagedReagents.map((b) => ({ x: b.position[0], z: b.position[2], r: 0.058 })),
@@ -4092,6 +4184,7 @@ export const useLabStore = create<LabStoreState>((set, get) => ({
   moveStagedBottle: (bottleId, position, targetVesselId) =>
     set((s) => {
       const obstacles: BenchObstacle[] = [
+        { x: s.burner.position[0], z: s.burner.position[2], r: 0.068 },
         ...s.vessels.map((v) => ({ x: v.position[0], z: v.position[2], r: estimateVesselRadius(v.capacityMl) })),
         ...s.benchItems
           .filter((it) => it.itemModel !== 'heating_mantle')
