@@ -341,6 +341,34 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 11/12 — Photorealistic Architectural Lighting Rig, GLSL Volumetric Turbulent Flames & Camera Room-Wall Bounds (Verified)
+- **Custom GLSL Turbulent Laboratory Flames (`@scene-vfx`):**
+  - `src/scene/equipment/flameShader.ts`: New `createLabFlameMaterial()` and `createGauzeSpreadFlameMaterial()` (3-octave upward/radial FBM turbulence, additive double-sided, `precision highp float;` across vertex & fragment stages matching Three.js default `highp` uniforms after headless Chromium caught a `uTime` precision mismatch!).
+  - `BunsenBurner3D.tsx` & `LabLighter3D.tsx`: Replaced solid `LatheGeometry` `MeshBasicMaterial` cones with 3-plane crossed volumetric rigs (`0°/60°/120°`).
+    - Roaring Blue (`airCollar → 1`): electric-cyan primary inner combustion cone inside fluttering sapphire-violet outer mantle.
+    - Yellow Safety (`airCollar → 0`): pale-blue radical base → incandescent white-yellow core → curling orange-amber turbulent tip.
+    - Tripod Gauze: vertical flame strictly clamped beneath gauze (`y <= 0.183`) with horizontal GLSL radial underside flame sheet (`y = 0.182`).
+    - Flame Test emission spectra tinting (`Na`, `K`, `Cu`, `Sr`, `Ba`, `Ca`, `Li`, `Mg`).
+- **Photorealistic Multi-Light Architectural Rig (`@scene-vfx`):**
+  - `src/scene/LabEnvironment.tsx`: Dropped flat ambient wash (`ambientLight: 0.14 / 0.05 / 0.025`, `hemisphereLight: 0.34 / 0.10 / 0.05`); added soft overhead daylight key (`[-1.4, 4.6, 2.4]`, `1.55`, `shadow-radius={4.0}`, tight frustum), cool window fill (`[3.2, 2.4, 2.2]`, `0.42`), back-top rim light, focused warm/cool Dim Lab task lamp, restrained `365 nm` UV Darkroom tube; upgraded `<Environment resolution={256} frames={1}>` w/ linear troffers & cool window; glazed ceramic subway tiles with matching `roughnessMap` (`~0.22` tile / `~0.94` grout); room enclosure w/ brushed-aluminum overhead LED troffers; satin-glass riser bottles with curved labels.
+  - `src/scene/LabScene.tsx`: Enabled `shadows="soft"` (desktop) / `"percentage"` (mobile) and `ExposureSync` (`daylight: 0.96`, `dim: 0.92`, `uv_darkroom: 0.90`).
+- **Rock-Solid Camera Angle & Room-Wall Bounds (`@scene-vfx`):**
+  - `src/scene/LabScene.tsx` (`CameraRig`): Explicit `<OrbitControls>` azimuth (`±0.46π`), polar (`[0.14, 0.475π]`), distance (`[0.28, 3.9]`), plus per-frame clamping of `controls.target`, `camera.position` (`z >= -0.38`, `y >= BENCH_TOP_Y + 0.07`), and fume-hood left divider wall nudge.
+- **Verified Outputs:**
+  - `tsc --noEmit` & `-p tsconfig.node.json` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 82/82 passed** (`Duration 4.10s`: `chemistry` 35/35, `electro-bio-circuits` 20/20, `curriculum` 22/22, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (`3350 modules`, `precache 27 entries / 17078.84 KiB`)
+  - Local `npm run build` (`/` base in `dist/`) -> **exit 0** (`3350 modules`, `precache 27 entries / 17078.65 KiB`)
+  - Headless Chromium (**0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**):
+    - `s12-01-lighting-daylight.png`: Soft diffused overhead shadows, glazed subway tiles w/ matte grout, satin-glass shelf bottles, zero harsh diagonal slash.
+    - `s12-05-uv-darkroom.png`: Authentic restrained `365 nm` UV blacklight lab (zero flat purple wash).
+    - `s12-06-camera-wall-clamp.png`: Extreme left/right/down/pan `-Z` stress test stays cleanly inside tiled walls & above benchtop.
+    - `s12b-01-blue-bunsen-flame.png`: Volumetric roaring blue GLSL Bunsen flame w/ cyan inner cone & sapphire mantle.
+    - `s12b-02-yellow-bunsen-flame.png`: Luminous yellow GLSL safety flame w/ blue base & curling amber tips.
+    - `s12b-03-tripod-and-lighter.png`: GLSL piezo lighter flame + `400 mL` beaker elevated on tripod with flame strictly beneath gauze.
+
+---
+
 ## Bugs Caught & Fixed During Verification
 1. `src/scene/glassware/BorosilicateVessel.tsx`: Removed `distanceFactor={2.6}` from floating `<Html>` vessel badge so labels stay crisp fixed screen-space size in close-up views.
 2. `src/scene/LabScene.tsx`: Guarded `<VfxGroup />` with `{!showSandbox && <VfxGroup />}` to eliminate stray chemistry vessel bubbles while viewing the Electro/Bio/Circuits rig.

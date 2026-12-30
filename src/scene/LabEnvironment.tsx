@@ -10,42 +10,119 @@ interface LabEnvironmentProps {
   mobileMode?: boolean;
 }
 
-function createTileTexture(dark: boolean): THREE.CanvasTexture {
-  const size = 256;
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/**
+ * Generates glazed ceramic subway tile albedo texture with natural per-tile
+ * tone variation (±4%) and subtle recessed bevel shading along tile edges.
+ */
+function createTileTexture(mode: LabLightingMode): THREE.CanvasTexture {
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = dark ? '#111827' : '#d5dde6';
+    const isDay = mode === 'daylight';
+    const isUv = mode === 'uv_darkroom';
+    const groutCol = isDay ? '#8d98a5' : isUv ? '#0e0b1a' : '#111824';
+    ctx.fillStyle = groutCol;
     ctx.fillRect(0, 0, size, size);
-    ctx.strokeStyle = dark ? 'rgba(148,163,184,0.14)' : 'rgba(71,85,105,0.28)';
-    ctx.lineWidth = 2;
+
     const cols = 4;
     const rows = 8;
     const cw = size / cols;
     const rh = size / rows;
-    for (let r = 0; r <= rows; r++) {
-      const y = r * rh;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(size, y);
-      ctx.stroke();
+    const grout = 3;
+    const rand = seededRand(41203);
+
+    const baseR = isDay ? 214 : isUv ? 34 : 52;
+    const baseG = isDay ? 221 : isUv ? 29 : 60;
+    const baseB = isDay ? 227 : isUv ? 48 : 74;
+
+    for (let r = 0; r < rows; r++) {
       const offset = r % 2 === 0 ? 0 : cw * 0.5;
-      for (let c = 0; c <= cols; c++) {
-        const x = c * cw + offset;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + rh);
-        ctx.stroke();
+      for (let c = -1; c <= cols; c++) {
+        const x = c * cw + offset + grout * 0.5;
+        const y = r * rh + grout * 0.5;
+        const w = cw - grout;
+        const h = rh - grout;
+        // Subtle per-tile ceramic firing shade variation (±4%)
+        const v = 0.96 + rand() * 0.08;
+        const tr = Math.min(255, Math.round(baseR * v));
+        const tg = Math.min(255, Math.round(baseG * v));
+        const tb = Math.min(255, Math.round(baseB * v));
+        ctx.fillStyle = `rgb(${tr},${tg},${tb})`;
+        ctx.fillRect(x, y, w, h);
+
+        // Subtle bevel highlight (top/left) & soft shade (bottom/right)
+        ctx.fillStyle = isDay ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x, y, w, 3);
+        ctx.fillRect(x, y, 2, h);
+        ctx.fillStyle = isDay ? 'rgba(30,41,59,0.12)' : 'rgba(0,0,0,0.24)';
+        ctx.fillRect(x, y + h - 3, w, 3);
+        ctx.fillRect(x + w - 2, y, 2, h);
       }
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 2.6);
+  tex.repeat.set(5.5, 2.5);
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Matching roughnessMap for ceramic subway tile:
+ * glazed tile face ≈ 0.22 (smooth ceramic sheen), recessed grout lines ≈ 0.94 (completely matte).
+ */
+function createTileRoughnessTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Grout = 0.94 roughness -> ~240
+    ctx.fillStyle = 'rgb(240,240,240)';
+    ctx.fillRect(0, 0, size, size);
+
+    const cols = 4;
+    const rows = 8;
+    const cw = size / cols;
+    const rh = size / rows;
+    const grout = 4;
+    const rand = seededRand(41203);
+
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 === 0 ? 0 : cw * 0.5;
+      for (let c = -1; c <= cols; c++) {
+        const x = c * cw + offset + grout * 0.5;
+        const y = r * rh + grout * 0.5;
+        const w = cw - grout;
+        const h = rh - grout;
+        // Glazed tile roughness ≈ 0.20..0.26 -> 51..66
+        const rv = Math.round(51 + rand() * 15);
+        ctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        ctx.fillRect(x, y, w, h);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(5.5, 2.5);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -56,14 +133,10 @@ function createEpoxyGrainRoughnessTexture(size = 256): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const img = ctx.createImageData(size, size);
-    let seed = 88421;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
+    const rand = seededRand(88421);
     for (let i = 0; i < img.data.length; i += 4) {
-      // Subtle matte epoxy roughness micro-grain (~0.52..0.68)
-      const val = Math.round(134 + rand() * 38);
+      // Realistic satin-matte epoxy benchtop micro-grain (~0.56..0.72)
+      const val = Math.round(142 + rand() * 42);
       img.data[i] = val;
       img.data[i + 1] = val;
       img.data[i + 2] = val;
@@ -79,116 +152,211 @@ function createEpoxyGrainRoughnessTexture(size = 256): THREE.CanvasTexture {
   return tex;
 }
 
+const DECOR_BOTTLES = [
+  { x: -0.32, color: '#78350f', h: 0.145, cap: '#0f172a' },
+  { x: -0.18, color: '#1e3a8a', h: 0.16, cap: '#1e293b' },
+  { x: -0.04, color: '#92400e', h: 0.135, cap: '#991b1b' },
+  { x: 0.12, color: '#115e59', h: 0.15, cap: '#334155' },
+  { x: 0.28, color: '#5c2410', h: 0.14, cap: '#0f172a' },
+];
+
 export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: LabEnvironmentProps) {
   const shadowSize = mobileMode ? 512 : 1024;
   const isDay = lightingMode === 'daylight';
   const isUv = lightingMode === 'uv_darkroom';
 
-  const bgHex = isDay ? '#dbe6f2' : isUv ? '#070312' : '#090f1d';
-  const fogHex = isDay ? '#cfdeee' : isUv ? '#090418' : '#0a1224';
+  const bgHex = isDay ? '#cfd8e3' : isUv ? '#05030c' : '#080c16';
+  const fogHex = isDay ? '#c7d2de' : isUv ? '#06030f' : '#090f1c';
 
-  const tileTex = useMemo(() => createTileTexture(!isDay), [isDay]);
+  const tileTex = useMemo(() => createTileTexture(lightingMode), [lightingMode]);
+  const tileRoughTex = useMemo(() => createTileRoughnessTexture(), []);
   const epoxyRoughTex = useMemo(() => createEpoxyGrainRoughnessTexture(256), []);
+
   useEffect(() => () => tileTex.dispose(), [tileTex]);
+  useEffect(() => () => tileRoughTex.dispose(), [tileRoughTex]);
   useEffect(() => () => epoxyRoughTex.dispose(), [epoxyRoughTex]);
 
-  const benchColor = isDay ? '#26303d' : isUv ? '#121221' : '#18212f';
-  const accentLedColor = isUv ? '#6d28d9' : isDay ? '#e2e8f0' : '#cbd5e1';
-  const accentLedIntensity = isUv ? 1.15 : isDay ? 0.25 : 0.45;
+  const benchColor = isDay ? '#222a34' : isUv ? '#0f0e1c' : '#161d28';
+  const wallColor = isDay ? '#d4dae1' : isUv ? '#0c0918' : '#18202c';
+  const ceilingColor = isDay ? '#e2e6eb' : isUv ? '#090612' : '#131924';
+  const hoodLedColor = isUv ? '#5b21b6' : isDay ? '#f8fafc' : '#e0f2fe';
+  const hoodLedEmissive = isUv ? 0.95 : isDay ? 0.42 : 0.72;
+  const trofferColor = isUv ? '#3b0764' : isDay ? '#fffdf8' : '#cbd5e1';
+  const trofferEmissive = isUv ? 0.14 : isDay ? 1.05 : 0.16;
 
   return (
     <group>
       <color attach="background" args={[bgHex]} />
-      <fog attach="fog" args={[fogHex, 4.2, 11]} />
+      <fog attach="fog" args={[fogHex, 4.4, 10.5]} />
 
-      {/* Soft restrained HDR Environment reflections for neutral borosilicate glass */}
-      <Environment resolution={256} frames={1} environmentIntensity={isDay ? 0.45 : isUv ? 0.15 : 0.25}>
+      {/* Photorealistic Studio HDRI Reflections: linear troffers, cool window, warm bounce & dark contrast strips */}
+      <Environment resolution={256} frames={1} environmentIntensity={isDay ? 0.58 : isUv ? 0.16 : 0.34}>
+        {/* Two overhead linear LED laboratory troffer panels */}
         <Lightformer
           form="rect"
-          intensity={isDay ? 1.15 : isUv ? 0.55 : 0.85}
-          color={isUv ? '#8b5cf6' : '#f1f5f9'}
-          scale={[6, 2, 1]}
-          position={[0, 4, 0]}
+          intensity={isDay ? 2.4 : isUv ? 0.25 : 0.72}
+          color={isUv ? '#6d28d9' : '#fffdf8'}
+          scale={[3.2, 0.55, 1]}
+          position={[-1.4, 3.2, 0.2]}
           rotation={[Math.PI / 2, 0, 0]}
         />
         <Lightformer
           form="rect"
-          intensity={isDay ? 0.85 : 0.55}
-          color={isUv ? '#38bdf8' : '#e2e8f0'}
-          scale={[2, 4, 1]}
-          position={[-4, 2, 2]}
-          rotation={[0, Math.PI / 3, 0]}
+          intensity={isDay ? 2.1 : isUv ? 0.2 : 0.65}
+          color={isUv ? '#5b21b6' : '#f8fafc'}
+          scale={[3.2, 0.55, 1]}
+          position={[1.4, 3.2, 0.2]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+        {/* Cool natural daylight window on the right */}
+        <Lightformer
+          form="rect"
+          intensity={isDay ? 1.65 : isUv ? 0.22 : 0.35}
+          color={isUv ? '#4c1d95' : '#dbeafe'}
+          scale={[3.0, 2.4, 1]}
+          position={[4.5, 2.2, 1.2]}
+          rotation={[0, -Math.PI / 2.2, 0]}
+        />
+        {/* Subtle dark contrast strips for crisp glass/steel edge reflections */}
+        <Lightformer
+          form="rect"
+          intensity={0.08}
+          color="#0f172a"
+          scale={[4.5, 3.0, 1]}
+          position={[-4.5, 1.8, -0.5]}
+          rotation={[0, Math.PI / 2, 0]}
         />
         <Lightformer
           form="rect"
-          intensity={isDay ? 0.8 : isUv ? 0.6 : 0.5}
-          color={isUv ? '#a78bfa' : '#e2e8f0'}
-          scale={[2.5, 3, 1]}
-          position={[4, 2.2, 1.5]}
-          rotation={[0, -Math.PI / 3, 0]}
+          intensity={0.06}
+          color="#0b1120"
+          scale={[8.0, 3.0, 1]}
+          position={[0, 1.6, -4.0]}
+          rotation={[0, 0, 0]}
+        />
+        {/* Subtle warm floor bounce */}
+        <Lightformer
+          form="rect"
+          intensity={isDay ? 0.32 : 0.1}
+          color="#524a42"
+          scale={[8, 6, 1]}
+          position={[0, -2.5, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
         />
       </Environment>
 
-      {/* Lighting Rig per Lab Mode */}
+      {/* Physically Calibrated Multi-Light Architectural Rig (no flat CG ambient wash!) */}
       <ambientLight
-        intensity={isDay ? 0.65 : isUv ? 0.14 : 0.24}
-        color={isUv ? '#6d28d9' : '#e2e8f0'}
+        intensity={isDay ? 0.14 : isUv ? 0.025 : 0.05}
+        color={isUv ? '#5b21b6' : '#e2e8f0'}
       />
       <hemisphereLight
-        intensity={isDay ? 0.85 : isUv ? 0.2 : 0.32}
-        color={isUv ? '#8b5cf6' : '#f8fafc'}
-        groundColor={isDay ? '#475569' : '#0f172a'}
+        intensity={isDay ? 0.34 : isUv ? 0.05 : 0.1}
+        color={isUv ? '#6d28d9' : isDay ? '#eef4fa' : '#cbd5e1'}
+        groundColor={isDay ? '#374151' : isUv ? '#05030c' : '#0f172a'}
       />
+
+      {/* Primary Soft Overhead Daylight Key (sculpts natural soft shadows, zero jagged slash) */}
       <directionalLight
-        position={[2.6, 4.4, 2.8]}
-        intensity={isDay ? 1.95 : isUv ? 0.38 : 0.88}
-        color={isUv ? '#a78bfa' : isDay ? '#fffaf0' : '#dbeafe'}
+        position={[-1.4, 4.6, 2.4]}
+        intensity={isDay ? 1.55 : isUv ? 0.08 : 0.28}
+        color={isUv ? '#a78bfa' : isDay ? '#fffdf8' : '#e2e8f0'}
         castShadow
         shadow-mapSize-width={shadowSize}
         shadow-mapSize-height={shadowSize}
         shadow-camera-near={0.5}
-        shadow-camera-far={10}
-        shadow-camera-left={-2.2}
-        shadow-camera-right={2.2}
-        shadow-camera-top={2.2}
-        shadow-camera-bottom={-1.6}
-        shadow-bias={-0.0004}
+        shadow-camera-far={9.5}
+        shadow-camera-left={-2.0}
+        shadow-camera-right={2.0}
+        shadow-camera-top={2.0}
+        shadow-camera-bottom={-1.4}
+        shadow-normalBias={0.02}
+        shadow-bias={-0.0002}
+        shadow-radius={4.0}
       />
-      {/* Offset soft task light away from the burette vertical axis */}
-      <pointLight
-        position={[-0.78, 1.42, 0.52]}
-        intensity={isDay ? 0.32 : isUv ? 0.95 : 0.48}
-        distance={3.2}
-        decay={2}
+
+      {/* Cool Natural Window Fill (front-right, no shadow) */}
+      <directionalLight
+        position={[3.2, 2.4, 2.2]}
+        intensity={isDay ? 0.42 : isUv ? 0.04 : 0.12}
+        color={isUv ? '#6366f1' : '#dbeafe'}
+      />
+
+      {/* Subtle Back-Top Rim Light for crisp glassware, steel forceps & burette separation */}
+      <directionalLight
+        position={[0.2, 3.0, -1.8]}
+        intensity={isDay ? 0.28 : isUv ? 0.15 : 0.22}
         color={isUv ? '#8b5cf6' : '#f1f5f9'}
       />
-      {/* Fume Hood Overhead Task Light */}
+
+      {/* Focused Bench Task Light (warm moody desk pool in Dim Lab; clean overhead pool in Daylight) */}
       <pointLight
-        position={[0.85, 1.52, -0.2]}
-        intensity={isUv ? 1.6 : isDay ? 0.85 : 1.3}
-        distance={2.2}
+        position={isDay ? [0.0, 1.85, 0.25] : [-0.25, 1.62, 0.25]}
+        intensity={isDay ? 0.35 : isUv ? 0.55 : 1.15}
+        distance={isDay ? 3.4 : 2.8}
         decay={2}
-        color={accentLedColor}
+        color={isUv ? '#5b21b6' : isDay ? '#fffaf2' : '#ffedd5'}
       />
+
+      {/* Fume Hood Interior LED / UV Tube */}
+      <pointLight
+        position={[0.85, 1.54, -0.15]}
+        intensity={isDay ? 0.65 : isUv ? 0.95 : 1.05}
+        distance={2.3}
+        decay={2}
+        color={hoodLedColor}
+      />
+
+      {/* Subtle Architectural Lab Room Enclosure */}
+      <group>
+        {/* Matte painted drywall left & right side walls */}
+        <mesh position={[-2.6, 1.45, 0.7]} receiveShadow>
+          <boxGeometry args={[0.08, 3.0, 3.4]} />
+          <meshStandardMaterial color={wallColor} roughness={0.92} metalness={0.0} />
+        </mesh>
+        <mesh position={[2.6, 1.45, 0.7]} receiveShadow>
+          <boxGeometry args={[0.08, 3.0, 3.4]} />
+          <meshStandardMaterial color={wallColor} roughness={0.92} metalness={0.0} />
+        </mesh>
+        {/* Subtle ceiling plane at y = 2.85 */}
+        <mesh position={[0, 2.85, 0.6]} rotation={[Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[5.4, 3.8]} />
+          <meshStandardMaterial color={ceilingColor} roughness={0.94} metalness={0.0} />
+        </mesh>
+        {/* Two recessed brushed-aluminum overhead LED light troffer fixtures */}
+        {[-0.85, 0.85].map((tx, i) => (
+          <group key={i} position={[tx, 2.835, 0.15]}>
+            <mesh>
+              <boxGeometry args={[1.18, 0.025, 0.34]} />
+              <meshStandardMaterial color="#94a3b8" roughness={0.42} metalness={0.7} />
+            </mesh>
+            <mesh position={[0, -0.014, 0]}>
+              <planeGeometry args={[1.08, 0.26]} />
+              <meshStandardMaterial
+                color={trofferColor}
+                emissive={trofferColor}
+                emissiveIntensity={trofferEmissive}
+                roughness={0.4}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
 
       {/* Lab Floor */}
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[16, 16]} />
+        <planeGeometry args={[14, 14]} />
         <meshStandardMaterial
-          color={isDay ? '#b8c4d2' : isUv ? '#090612' : '#0f1623'}
-          roughness={0.78}
-          metalness={0.08}
+          color={isDay ? '#aeb8c4' : isUv ? '#06040d' : '#0d121d'}
+          roughness={0.82}
+          metalness={0.04}
         />
       </mesh>
 
       {/* Main Epoxy-Resin Chemical Lab Bench */}
       <group position={[0, 0, -0.08]}>
         {/* Countertop Slab (top surface at y = BENCH_TOP_Y = 0.78) */}
-        <mesh
-          position={[0, BENCH_TOP_Y - 0.024, 0]}
-          castShadow
-          receiveShadow
-        >
+        <mesh position={[0, BENCH_TOP_Y - 0.024, 0]} castShadow receiveShadow>
           <boxGeometry args={[2.85, 0.048, 1.18]} />
           <meshStandardMaterial
             color={benchColor}
@@ -201,7 +369,7 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
         {/* Brushed aluminum front drip lip edge */}
         <mesh position={[0, BENCH_TOP_Y - 0.024, 0.594]}>
           <boxGeometry args={[2.86, 0.012, 0.01]} />
-          <meshStandardMaterial color="#64748b" roughness={0.28} metalness={0.82} />
+          <meshStandardMaterial color="#6b7684" roughness={0.34} metalness={0.78} />
         </mesh>
 
         {/* Subtle Snap Grid overlay projected flush on benchtop */}
@@ -220,123 +388,131 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
           />
         )}
 
-        {/* Steel Under-Bench Cabinet Drawers & Frame */}
+        {/* Matte powder-coated steel under-bench cabinets */}
         <mesh position={[-0.78, 0.365, -0.02]} castShadow receiveShadow>
           <boxGeometry args={[0.92, 0.68, 0.96]} />
           <meshStandardMaterial
-            color={isDay ? '#475569' : '#162032'}
-            roughness={0.52}
-            metalness={0.45}
+            color={isDay ? '#4b5563' : '#18202c'}
+            roughness={0.62}
+            metalness={0.32}
           />
         </mesh>
         <mesh position={[0.78, 0.365, -0.02]} castShadow receiveShadow>
           <boxGeometry args={[0.92, 0.68, 0.96]} />
           <meshStandardMaterial
-            color={isDay ? '#475569' : '#162032'}
-            roughness={0.52}
-            metalness={0.45}
+            color={isDay ? '#4b5563' : '#18202c'}
+            roughness={0.62}
+            metalness={0.32}
           />
         </mesh>
-        {/* Drawer pulls */}
+        {/* Brushed stainless drawer pulls */}
         {[-0.78, 0.78].map((x) =>
           [0.58, 0.4, 0.22].map((y) => (
             <mesh key={`${x}-${y}`} position={[x, y, 0.468]}>
               <boxGeometry args={[0.32, 0.014, 0.018]} />
-              <meshStandardMaterial color="#94a3b8" roughness={0.25} metalness={0.85} />
+              <meshStandardMaterial color="#94a3b8" roughness={0.32} metalness={0.78} />
             </mesh>
           ))
         )}
 
-        {/* Rear Ceramic Tiled Backsplash Wall */}
+        {/* Glazed Ceramic Subway Tile Backsplash Wall w/ matte grout roughnessMap */}
         <mesh position={[0, 1.55, -0.62]} receiveShadow>
-          <boxGeometry args={[3.4, 2.3, 0.06]} />
+          <boxGeometry args={[5.2, 2.5, 0.06]} />
           <meshStandardMaterial
             map={tileTex}
-            roughness={isDay ? 0.38 : 0.62}
-            metalness={0.04}
+            roughness={1.0}
+            roughnessMap={tileRoughTex}
+            metalness={0.02}
           />
         </mesh>
 
-        {/* Left-Side Reagent Riser Shelf & Decorative Amber Bottles */}
+        {/* Left-Side Reagent Riser Shelf & Satin Glass Decorative Bottles */}
         <group position={[-0.78, BENCH_TOP_Y, -0.36]}>
           {/* Uprights */}
           <mesh position={[-0.42, 0.22, -0.08]} castShadow>
             <boxGeometry args={[0.026, 0.44, 0.026]} />
-            <meshStandardMaterial color="#475569" roughness={0.3} metalness={0.8} />
+            <meshStandardMaterial color="#4b5563" roughness={0.42} metalness={0.7} />
           </mesh>
           <mesh position={[0.42, 0.22, -0.08]} castShadow>
             <boxGeometry args={[0.026, 0.44, 0.026]} />
-            <meshStandardMaterial color="#475569" roughness={0.3} metalness={0.8} />
+            <meshStandardMaterial color="#4b5563" roughness={0.42} metalness={0.7} />
           </mesh>
           {/* Shelf board */}
           <mesh position={[0, 0.36, 0]} castShadow receiveShadow>
             <boxGeometry args={[0.92, 0.022, 0.22]} />
-            <meshStandardMaterial color={benchColor} roughness={0.35} metalness={0.2} />
+            <meshStandardMaterial
+              color={benchColor}
+              roughness={0.95}
+              roughnessMap={epoxyRoughTex}
+              metalness={0.04}
+            />
           </mesh>
           {/* Lip rail */}
           <mesh position={[0, 0.39, 0.105]}>
             <boxGeometry args={[0.92, 0.008, 0.008]} />
-            <meshStandardMaterial color="#94a3b8" roughness={0.25} metalness={0.85} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.34} metalness={0.78} />
           </mesh>
-          {/* Decorative reagent bottles (amber, cobalt, clear) */}
-          {[
-            { x: -0.32, color: '#92400e', h: 0.145, cap: '#0284c7' },
-            { x: -0.18, color: '#1d4ed8', h: 0.16, cap: '#1e293b' },
-            { x: -0.04, color: '#b45309', h: 0.135, cap: '#dc2626' },
-            { x: 0.12, color: '#0f766e', h: 0.15, cap: '#f59e0b' },
-            { x: 0.28, color: '#7c2d12', h: 0.14, cap: '#0f172a' },
-          ].map((b, i) => (
+          {/* Satin glass decorative reagent bottles with curved arc labels */}
+          {DECOR_BOTTLES.map((b, i) => (
             <group key={i} position={[b.x, 0.372, 0]}>
               <mesh position={[0, b.h * 0.42, 0]}>
-                <cylinderGeometry args={[0.036, 0.036, b.h * 0.84, 14]} />
+                <cylinderGeometry args={[0.036, 0.036, b.h * 0.84, 16]} />
                 <meshPhysicalMaterial
                   color={b.color}
-                  roughness={0.14}
-                  metalness={0.05}
+                  roughness={0.22}
+                  metalness={0.02}
                   transparent
                   opacity={0.78}
-                  clearcoat={0.9}
+                  clearcoat={0.25}
+                  clearcoatRoughness={0.28}
                 />
               </mesh>
               <mesh position={[0, b.h * 0.9, 0]}>
                 <cylinderGeometry args={[0.017, 0.025, b.h * 0.18, 16]} />
-                <meshPhysicalMaterial color={b.color} roughness={0.15} transparent opacity={0.8} />
+                <meshPhysicalMaterial
+                  color={b.color}
+                  roughness={0.24}
+                  transparent
+                  opacity={0.8}
+                  clearcoat={0.25}
+                />
               </mesh>
               <mesh position={[0, b.h * 1.03, 0]}>
                 <cylinderGeometry args={[0.019, 0.019, 0.026, 16]} />
-                <meshStandardMaterial color={b.cap} roughness={0.45} />
+                <meshStandardMaterial color={b.cap} roughness={0.68} />
               </mesh>
-              <mesh position={[0, b.h * 0.44, 0.0368]}>
-                <planeGeometry args={[0.042, 0.048]} />
-                <meshStandardMaterial color="#e2e8f0" roughness={0.8} />
+              {/* Curved label hugging cylindrical glass wall */}
+              <mesh position={[0, b.h * 0.44, 0]}>
+                <cylinderGeometry args={[0.0368, 0.0368, 0.044, 16, 1, true, -0.68, 1.36]} />
+                <meshStandardMaterial color="#e5e2d9" roughness={0.9} side={THREE.FrontSide} />
               </mesh>
             </group>
           ))}
         </group>
 
-        {/* Utility Fixture Deck (DI Water Faucet + Gas Turret) */}
+        {/* Utility Fixture Deck (DI Water Faucet + Brass Gas Turret) */}
         <group position={[-0.08, BENCH_TOP_Y, -0.44]}>
           <mesh position={[0, 0.012, 0]}>
             <cylinderGeometry args={[0.026, 0.03, 0.024, 20]} />
-            <meshStandardMaterial color="#cbd5e1" roughness={0.22} metalness={0.88} />
+            <meshStandardMaterial color="#b4bec9" roughness={0.3} metalness={0.82} />
           </mesh>
           <mesh position={[0, 0.14, 0]} castShadow>
             <cylinderGeometry args={[0.011, 0.013, 0.24, 16]} />
-            <meshStandardMaterial color="#e2e8f0" roughness={0.2} metalness={0.9} />
+            <meshStandardMaterial color="#c4cdd6" roughness={0.26} metalness={0.86} />
           </mesh>
           <mesh position={[0, 0.26, 0.055]} rotation={[Math.PI / 2, 0, 0]}>
             <torusGeometry args={[0.055, 0.01, 10, 20, Math.PI]} />
-            <meshStandardMaterial color="#e2e8f0" roughness={0.2} metalness={0.9} />
+            <meshStandardMaterial color="#c4cdd6" roughness={0.26} metalness={0.86} />
           </mesh>
           {/* Brass gas valve turret */}
           <group position={[0.14, 0, 0]}>
             <mesh position={[0, 0.014, 0]}>
               <cylinderGeometry args={[0.022, 0.026, 0.028, 16]} />
-              <meshStandardMaterial color="#d4a017" roughness={0.28} metalness={0.88} />
+              <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
             </mesh>
             <mesh position={[0, 0.045, 0.025]} rotation={[Math.PI / 3, 0, 0]}>
               <cylinderGeometry args={[0.006, 0.008, 0.05, 12]} />
-              <meshStandardMaterial color="#d4a017" roughness={0.28} metalness={0.88} />
+              <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
             </mesh>
           </group>
         </group>
@@ -346,45 +522,62 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
           {/* Raised chemical-resistant spill floor (top = BENCH_TOP_Y + 0.025 = 0.805) */}
           <mesh position={[0, 0.0125, -0.02]} receiveShadow castShadow>
             <boxGeometry args={[0.92, 0.025, 0.68]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.42} metalness={0.2} />
+            <meshStandardMaterial
+              color="#1c232d"
+              roughness={0.95}
+              roughnessMap={epoxyRoughTex}
+              metalness={0.05}
+            />
           </mesh>
-          {/* Left & Right structural walls */}
+          {/* Left & Right matte structural walls */}
           <mesh position={[-0.445, 0.44, -0.02]} castShadow receiveShadow>
             <boxGeometry args={[0.036, 0.88, 0.68]} />
-            <meshStandardMaterial color={isDay ? '#cbd5e1' : '#243044'} roughness={0.45} metalness={0.25} />
+            <meshStandardMaterial
+              color={isDay ? '#c7cfd8' : '#212b3a'}
+              roughness={0.62}
+              metalness={0.18}
+            />
           </mesh>
           <mesh position={[0.445, 0.44, -0.02]} castShadow receiveShadow>
             <boxGeometry args={[0.036, 0.88, 0.68]} />
-            <meshStandardMaterial color={isDay ? '#cbd5e1' : '#243044'} roughness={0.45} metalness={0.25} />
+            <meshStandardMaterial
+              color={isDay ? '#c7cfd8' : '#212b3a'}
+              roughness={0.62}
+              metalness={0.18}
+            />
           </mesh>
           {/* Rear phenolic baffle wall with exhaust louver slots */}
           <mesh position={[0, 0.44, -0.34]} receiveShadow>
             <boxGeometry args={[0.86, 0.86, 0.03]} />
-            <meshStandardMaterial color={isDay ? '#e2e8f0' : '#1b2638'} roughness={0.55} />
+            <meshStandardMaterial color={isDay ? '#d8dee6' : '#1b2433'} roughness={0.72} />
           </mesh>
           {[0.2, 0.48, 0.72].map((y, idx) => (
             <mesh key={idx} position={[0, y, -0.322]}>
               <boxGeometry args={[0.68, 0.024, 0.01]} />
-              <meshStandardMaterial color="#0f172a" roughness={0.8} />
+              <meshStandardMaterial color="#0f172a" roughness={0.85} />
             </mesh>
           ))}
           {/* Top header housing & exhaust duct */}
           <mesh position={[0, 0.88, -0.02]} castShadow>
             <boxGeometry args={[0.93, 0.14, 0.7]} />
-            <meshStandardMaterial color={isDay ? '#94a3b8' : '#1e293b'} roughness={0.4} metalness={0.35} />
+            <meshStandardMaterial
+              color={isDay ? '#8a96a6' : '#1d2635'}
+              roughness={0.52}
+              metalness={0.28}
+            />
           </mesh>
           <mesh position={[0, 1.18, -0.14]}>
             <cylinderGeometry args={[0.13, 0.13, 0.5, 24]} />
-            <meshStandardMaterial color="#64748b" roughness={0.35} metalness={0.78} />
+            <meshStandardMaterial color="#687484" roughness={0.42} metalness={0.72} />
           </mesh>
-          {/* Overhead interior LED / UV tube (restrained, no blown-out bloom) */}
+          {/* Overhead interior LED / UV tube */}
           <mesh position={[0, 0.806, 0.04]}>
             <boxGeometry args={[0.68, 0.014, 0.06]} />
             <meshStandardMaterial
-              color={accentLedColor}
-              emissive={accentLedColor}
-              emissiveIntensity={accentLedIntensity}
-              roughness={0.6}
+              color={hoodLedColor}
+              emissive={hoodLedColor}
+              emissiveIntensity={hoodLedEmissive}
+              roughness={0.5}
             />
           </mesh>
           {/* Half-open sliding borosilicate safety sash */}
@@ -394,16 +587,16 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
               <meshPhysicalMaterial
                 color="#f1f5f9"
                 transparent
-                opacity={0.09}
-                roughness={0.16}
-                clearcoat={0.12}
+                opacity={0.08}
+                roughness={0.14}
+                clearcoat={0.18}
                 depthWrite={false}
               />
             </mesh>
             {/* Aluminum sash handle bar */}
             <mesh position={[0, -0.175, 0.01]}>
               <boxGeometry args={[0.86, 0.022, 0.024]} />
-              <meshStandardMaterial color="#38bdf8" roughness={0.28} metalness={0.7} />
+              <meshStandardMaterial color="#38bdf8" roughness={0.34} metalness={0.62} />
             </mesh>
           </group>
           {/* Status airflow indicator light */}
@@ -412,20 +605,20 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
             <meshStandardMaterial
               color="#10b981"
               emissive="#10b981"
-              emissiveIntensity={2.2}
+              emissiveIntensity={1.6}
               toneMapped={false}
             />
           </mesh>
         </group>
       </group>
 
-      {/* Baked grounding contact shadows on bench (renders ONCE instead of every frame!) */}
+      {/* Baked grounding contact shadows on bench (renders ONCE for 60 FPS!) */}
       {!mobileMode && (
         <ContactShadows
           position={[0, BENCH_TOP_Y + 0.001, 0.05]}
-          opacity={isDay ? 0.38 : 0.62}
+          opacity={isDay ? 0.44 : 0.65}
           scale={2.8}
-          blur={1.8}
+          blur={2.3}
           far={0.75}
           frames={1}
           resolution={256}

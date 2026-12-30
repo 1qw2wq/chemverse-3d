@@ -10,6 +10,10 @@ import {
   transientSceneState,
   triggerTransientBurst,
 } from '../vfx/sceneBridge';
+import {
+  createGauzeSpreadFlameMaterial,
+  createLabFlameMaterial,
+} from './flameShader';
 
 const FLAME_SALT_COLORS: Record<string, string> = {
   na: '#f59e0b',
@@ -26,34 +30,13 @@ const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 const TRIPOD_TOP_Y = 0.185;
 const NOZZLE_TOP_Y = 0.138;
 const BASE_FLAME_HEIGHT = 0.125;
-
-function createUndersideHaloTexture(size = 128): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const half = size * 0.5;
-    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    grad.addColorStop(0.0, 'rgba(255,255,255,0.72)');
-    grad.addColorStop(0.28, 'rgba(255,255,255,0.48)');
-    grad.addColorStop(0.62, 'rgba(255,255,255,0.18)');
-    grad.addColorStop(1.0, 'rgba(255,255,255,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
+const FLAME_PLANE_ANGLES = [0, Math.PI / 3, (Math.PI * 2) / 3];
 
 export function BunsenBurner3D() {
   const { camera, raycaster, gl } = useThree();
   const groupRef = useRef<THREE.Group>(null);
   const collarRef = useRef<THREE.Mesh>(null);
-  const outerFlameRef = useRef<THREE.Mesh>(null);
-  const innerFlameRef = useRef<THREE.Mesh>(null);
+  const flameRigRef = useRef<THREE.Group>(null);
   const undersideHaloRef = useRef<THREE.Mesh>(null);
   const flameLightRef = useRef<THREE.PointLight>(null);
   const tripodRef = useRef<THREE.Group>(null);
@@ -66,38 +49,28 @@ export function BunsenBurner3D() {
   const localPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.98, BENCH_TOP_Y, 0.18));
   const lastAutoElevateRef = useRef<number>(-10);
 
-  const flameGeo = useMemo(() => {
-    const pts: THREE.Vector2[] = [
-      new THREE.Vector2(0.001, 0),
-      new THREE.Vector2(0.011, 0.008),
-      new THREE.Vector2(0.014, 0.028),
-      new THREE.Vector2(0.009, 0.068),
-      new THREE.Vector2(0.002, 0.115),
-      new THREE.Vector2(0.0002, 0.125),
-    ];
-    return new THREE.LatheGeometry(pts, 18);
+  // Pivot plane bottom right at y = 0 so scaling Y always anchors cleanly to nozzle top
+  const flamePlaneGeo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(0.052, BASE_FLAME_HEIGHT, 1, 10);
+    g.translate(0, BASE_FLAME_HEIGHT * 0.5, 0);
+    return g;
   }, []);
+  const flameMat = useMemo(() => createLabFlameMaterial(), []);
+  const spreadMat = useMemo(() => createGauzeSpreadFlameMaterial(), []);
 
-  const innerGeo = useMemo(() => {
-    const pts: THREE.Vector2[] = [
-      new THREE.Vector2(0.001, 0),
-      new THREE.Vector2(0.007, 0.008),
-      new THREE.Vector2(0.005, 0.036),
-      new THREE.Vector2(0.0002, 0.056),
-    ];
-    return new THREE.LatheGeometry(pts, 14);
-  }, []);
-
-  const outerColor = useMemo(() => new THREE.Color('#4f86f7'), []);
+  const lightColor = useMemo(() => new THREE.Color('#4f86f7'), []);
   const safetyYellow = useMemo(() => new THREE.Color('#f59e0b'), []);
   const roaringBlue = useMemo(() => new THREE.Color('#4f86f7'), []);
-  const innerCyan = useMemo(() => new THREE.Color('#60a5fa'), []);
   const saltTint = useMemo(() => new THREE.Color('#ffffff'), []);
-  const haloTex = useMemo(() => createUndersideHaloTexture(128), []);
 
-  useEffect(() => () => flameGeo.dispose(), [flameGeo]);
-  useEffect(() => () => innerGeo.dispose(), [innerGeo]);
-  useEffect(() => () => haloTex.dispose(), [haloTex]);
+  useEffect(
+    () => () => {
+      flamePlaneGeo.dispose();
+      flameMat.dispose();
+      spreadMat.dispose();
+    },
+    [flamePlaneGeo, flameMat, spreadMat]
+  );
 
   // Global drag listeners with 6px deadzone, pointercancel & blur
   useEffect(() => {
@@ -196,51 +169,53 @@ export function BunsenBurner3D() {
       collarRef.current.rotation.y = collar * Math.PI * 0.65;
     }
 
-    if (outerFlameRef.current && innerFlameRef.current) {
-      const showFlame = on && !hideFlameInsideVessel;
-      outerFlameRef.current.visible = showFlame;
-      innerFlameRef.current.visible = showFlame && collar > 0.18;
+    const showFlame = on && !hideFlameInsideVessel;
+    if (flameRigRef.current) {
+      flameRigRef.current.visible = showFlame;
 
       if (showFlame) {
-        const flicker = 1 + Math.sin(t * 27.0) * 0.045 + Math.cos(t * 19.0) * 0.025;
-        // Clearly visible height scaling with gasFlow (0.1..1.0), strictly clamped below gauze when vessel sits above
-        const rawHeightScale = (0.38 + gas * 1.15) * (1.2 - collar * 0.25) * flicker;
-        const maxScaleUnderGauze = (TRIPOD_TOP_Y - 0.003 - NOZZLE_TOP_Y) / BASE_FLAME_HEIGHT;
+        const flicker = 1 + Math.sin(t * 24.0) * 0.035 + Math.cos(t * 17.0) * 0.02;
+        const rawHeightScale = (0.44 + gas * 0.92) * (1.16 - collar * 0.22) * flicker;
+        const maxScaleUnderGauze = (TRIPOD_TOP_Y - 0.002 - NOZZLE_TOP_Y) / BASE_FLAME_HEIGHT;
         const heightScale = hasVesselAbove ? Math.min(rawHeightScale, maxScaleUnderGauze) : rawHeightScale;
-        const baseWidth = (0.72 + gas * 0.48) * (1.1 - collar * 0.22);
-        const widthScale = hasVesselAbove ? baseWidth * 1.18 : baseWidth;
+        const baseWidth = (0.78 + gas * 0.42) * (1.06 - collar * 0.14);
+        const widthScale = hasVesselAbove ? baseWidth * 1.32 : baseWidth;
 
-        outerFlameRef.current.scale.set(widthScale, heightScale, widthScale);
-        innerFlameRef.current.scale.set(widthScale * 0.88, Math.min(heightScale * 0.72, heightScale * 0.92), widthScale * 0.88);
+        flameRigRef.current.scale.set(widthScale, heightScale, widthScale);
 
-        outerColor.copy(safetyYellow).lerp(roaringBlue, collar);
-        if (burner.flameSaltId && FLAME_SALT_COLORS[burner.flameSaltId]) {
-          saltTint.set(FLAME_SALT_COLORS[burner.flameSaltId]!);
-          outerColor.lerp(saltTint, 0.85);
+        const saltHex = burner.flameSaltId ? FLAME_SALT_COLORS[burner.flameSaltId] : undefined;
+        if (saltHex) {
+          saltTint.set(saltHex);
         }
 
-        const oMat = outerFlameRef.current.material as THREE.MeshBasicMaterial;
-        oMat.color.copy(outerColor).multiplyScalar(burner.flameSaltId === 'mg' ? 2.1 : 1.32);
-        oMat.opacity = 0.52 + collar * 0.14;
-
-        const iMat = innerFlameRef.current.material as THREE.MeshBasicMaterial;
-        iMat.color.copy(innerCyan).multiplyScalar(1.45);
-        iMat.opacity = THREE.MathUtils.clamp((collar - 0.15) * 0.95, 0, 0.76);
+        const fu = flameMat.uniforms;
+        fu.uTime!.value = t;
+        fu.uAirCollar!.value = collar;
+        fu.uGasFlow!.value = gas;
+        fu.uClamped!.value = hasVesselAbove ? 1.0 : 0.0;
+        fu.uSaltMix!.value = saltHex ? 0.9 : 0.0;
+        if (saltHex) (fu.uSaltColor!.value as THREE.Color).copy(saltTint);
+        fu.uOpacityScale!.value = burner.flameSaltId === 'mg' ? 1.45 : 1.08;
 
         if (undersideHaloRef.current) {
           undersideHaloRef.current.visible = hasVesselAbove;
           if (hasVesselAbove) {
-            const spread = (0.056 + gas * 0.048) * (0.94 + flicker * 0.08);
+            const spread = 0.072 + gas * 0.055;
             undersideHaloRef.current.scale.set(spread, spread, 1);
-            const hMat = undersideHaloRef.current.material as THREE.MeshBasicMaterial;
-            hMat.color.copy(outerColor).multiplyScalar(1.22);
-            hMat.opacity = (0.34 + gas * 0.26) * (0.88 + Math.sin(t * 23.0) * 0.12);
+            const su = spreadMat.uniforms;
+            su.uTime!.value = t;
+            su.uAirCollar!.value = collar;
+            su.uGasFlow!.value = gas;
+            su.uSaltMix!.value = saltHex ? 0.9 : 0.0;
+            if (saltHex) (su.uSaltColor!.value as THREE.Color).copy(saltTint);
           }
         }
 
         if (flameLightRef.current) {
-          flameLightRef.current.intensity = (0.16 + gas * 0.18) * flicker;
-          flameLightRef.current.color.copy(outerColor);
+          lightColor.copy(safetyYellow).lerp(roaringBlue, collar);
+          if (saltHex) lightColor.lerp(saltTint, 0.85);
+          flameLightRef.current.intensity = (0.18 + gas * 0.2) * flicker;
+          flameLightRef.current.color.copy(lightColor);
         }
       } else {
         if (undersideHaloRef.current) undersideHaloRef.current.visible = false;
@@ -270,7 +245,11 @@ export function BunsenBurner3D() {
     getExtendedStore().setBurner?.({ enabled: next });
     if (next) {
       triggerTransientBurst(
-        [getEffectiveBurner().position[0], getEffectiveBurner().position[1] + 0.145, getEffectiveBurner().position[2]],
+        [
+          getEffectiveBurner().position[0],
+          getEffectiveBurner().position[1] + 0.145,
+          getEffectiveBurner().position[2],
+        ],
         '#fbbf24',
         'sparks',
         0.55
@@ -320,45 +299,40 @@ export function BunsenBurner3D() {
         <cylinderGeometry args={[0.011, 0.012, 0.092, 18]} />
         <meshStandardMaterial color="#9aa4b0" roughness={0.4} metalness={0.65} />
       </mesh>
-      <mesh ref={outerFlameRef} geometry={flameGeo} position={[0, NOZZLE_TOP_Y, 0]} visible={false}>
-        <meshBasicMaterial
-          color="#4f86f7"
-          transparent
-          opacity={0.62}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <mesh ref={innerFlameRef} geometry={innerGeo} position={[0, NOZZLE_TOP_Y, 0]} visible={false}>
-        <meshBasicMaterial
-          color="#60a5fa"
-          transparent
-          opacity={0.74}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      {/* Horizontal radial underside flame spread when flame meets wire gauze */}
+
+      {/* Volumetric 3-plane crossed GLSL turbulent Bunsen flame */}
+      <group ref={flameRigRef} position={[0, NOZZLE_TOP_Y - 0.002, 0]} visible={false}>
+        {FLAME_PLANE_ANGLES.map((ang, i) => (
+          <mesh
+            key={i}
+            geometry={flamePlaneGeo}
+            material={flameMat}
+            rotation={[0, ang, 0]}
+            renderOrder={8}
+          />
+        ))}
+      </group>
+
+      {/* Turbulent GLSL radial underside flame sheet beneath wire gauze */}
       <mesh
         ref={undersideHaloRef}
-        position={[0, TRIPOD_TOP_Y - 0.004, 0]}
+        position={[0, TRIPOD_TOP_Y - 0.003, 0]}
         rotation={[Math.PI / 2, 0, 0]}
+        material={spreadMat}
         visible={false}
+        renderOrder={7}
       >
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial
-          map={haloTex}
-          color="#4f86f7"
-          transparent
-          opacity={0.45}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
       </mesh>
-      <pointLight ref={flameLightRef} position={[0, 0.165, 0]} intensity={0} distance={0.42} decay={2} color="#4f86f7" />
+
+      <pointLight
+        ref={flameLightRef}
+        position={[0, 0.165, 0]}
+        intensity={0}
+        distance={0.42}
+        decay={2}
+        color="#4f86f7"
+      />
 
       {/* Steel Tripod & Wire Gauze Support shown automatically whenever a vessel sits above the flame */}
       <group ref={tripodRef} visible={false}>

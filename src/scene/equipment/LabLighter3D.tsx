@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useLabStore } from '@/store/labStore';
+import { createLabFlameMaterial } from './flameShader';
 
 interface ExtendedLighterSlice {
   lighter?: {
@@ -11,10 +12,13 @@ interface ExtendedLighterSlice {
   };
 }
 
+const FLAME_PLANE_ANGLES = [0, Math.PI / 3, (Math.PI * 2) / 3];
+const LIGHTER_FLAME_H = 0.056;
+
 /**
  * Portable 3D Lab Piezo Lighter / Pocket Torch positioned beneath the
  * target vessel's base when `lighter.enabled` is true.
- * Uses strictly primitive selectors and zero React re-renders inside useFrame.
+ * Renders a volumetric 3-plane crossed GLSL turbulent flame (zero solid cones).
  */
 export function LabLighter3D() {
   const enabled = useLabStore((s) =>
@@ -25,37 +29,22 @@ export function LabLighter3D() {
   );
 
   const rootRef = useRef<THREE.Group>(null);
-  const outerFlameRef = useRef<THREE.Mesh>(null);
-  const innerFlameRef = useRef<THREE.Mesh>(null);
+  const flameRigRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
 
-  const outerGeo = useMemo(() => {
-    const pts: THREE.Vector2[] = [
-      new THREE.Vector2(0.0005, 0),
-      new THREE.Vector2(0.007, 0.005),
-      new THREE.Vector2(0.0085, 0.016),
-      new THREE.Vector2(0.0048, 0.036),
-      new THREE.Vector2(0.0004, 0.052),
-    ];
-    return new THREE.LatheGeometry(pts, 14);
+  const flamePlaneGeo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(0.028, LIGHTER_FLAME_H, 1, 8);
+    g.translate(0, LIGHTER_FLAME_H * 0.5, 0);
+    return g;
   }, []);
-
-  const innerGeo = useMemo(() => {
-    const pts: THREE.Vector2[] = [
-      new THREE.Vector2(0.0004, 0),
-      new THREE.Vector2(0.0042, 0.005),
-      new THREE.Vector2(0.0028, 0.018),
-      new THREE.Vector2(0.0002, 0.026),
-    ];
-    return new THREE.LatheGeometry(pts, 12);
-  }, []);
+  const flameMat = useMemo(() => createLabFlameMaterial(), []);
 
   useEffect(
     () => () => {
-      outerGeo.dispose();
-      innerGeo.dispose();
+      flamePlaneGeo.dispose();
+      flameMat.dispose();
     },
-    [outerGeo, innerGeo]
+    [flamePlaneGeo, flameMat]
   );
 
   useFrame((state) => {
@@ -83,25 +72,28 @@ export function LabLighter3D() {
     rootRef.current.position.set(v.position[0] + 0.075, v.position[1] + 0.018, v.position[2] + 0.03);
     rootRef.current.rotation.set(0, -0.35, 0.92);
 
-    const flicker = 1 + Math.sin(t * 29.0) * 0.08 + Math.cos(t * 17.0) * 0.05;
-    if (outerFlameRef.current) {
-      outerFlameRef.current.scale.set(
-        0.78 + power * 0.3,
-        (0.68 + power * 0.75) * flicker,
-        0.78 + power * 0.3
+    const flicker = 1 + Math.sin(t * 27.0) * 0.06 + Math.cos(t * 19.0) * 0.035;
+    if (flameRigRef.current) {
+      flameRigRef.current.scale.set(
+        0.82 + power * 0.3,
+        (0.75 + power * 0.65) * flicker,
+        0.82 + power * 0.3
       );
     }
-    if (innerFlameRef.current) {
-      innerFlameRef.current.scale.set(
-        0.75 + power * 0.25,
-        (0.62 + power * 0.65) * flicker,
-        0.75 + power * 0.25
-      );
-    }
+
+    const fu = flameMat.uniforms;
+    fu.uTime!.value = t;
+    // Balanced piezo torch flame: crisp blue base + incandescent yellow/orange turbulent tip
+    fu.uAirCollar!.value = 0.26;
+    fu.uGasFlow!.value = power;
+    fu.uClamped!.value = 0.0;
+    fu.uSaltMix!.value = 0.0;
+    fu.uOpacityScale!.value = 1.15;
+
     if (lightRef.current) {
       const modeMult =
-        store.lightingMode === 'daylight' ? 0.35 : store.lightingMode === 'uv_darkroom' ? 1.15 : 0.85;
-      lightRef.current.intensity = (0.55 + power * 0.55) * modeMult * flicker;
+        store.lightingMode === 'daylight' ? 0.32 : store.lightingMode === 'uv_darkroom' ? 1.1 : 0.78;
+      lightRef.current.intensity = (0.36 + power * 0.38) * modeMult * flicker;
     }
   });
 
@@ -124,29 +116,26 @@ export function LabLighter3D() {
         <boxGeometry args={[0.008, 0.016, 0.009]} />
         <meshStandardMaterial color="#1f2937" roughness={0.82} />
       </mesh>
-      {/* Orange outer flame */}
-      <mesh ref={outerFlameRef} geometry={outerGeo} position={[0, 0.005, 0]} rotation={[0, 0, -0.92]}>
-        <meshBasicMaterial
-          color="#f97316"
-          transparent
-          opacity={0.78}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      {/* Blue inner cone */}
-      <mesh ref={innerFlameRef} geometry={innerGeo} position={[0, 0.005, 0]} rotation={[0, 0, -0.92]}>
-        <meshBasicMaterial
-          color="#38bdf8"
-          transparent
-          opacity={0.88}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <pointLight ref={lightRef} position={[0, 0.028, 0]} intensity={0} distance={0.9} decay={2} color="#fb923c" />
+      {/* Volumetric 3-plane crossed GLSL turbulent pocket torch flame pointing upward */}
+      <group ref={flameRigRef} position={[0, 0.004, 0]} rotation={[0, 0, -0.92]}>
+        {FLAME_PLANE_ANGLES.map((ang, i) => (
+          <mesh
+            key={i}
+            geometry={flamePlaneGeo}
+            material={flameMat}
+            rotation={[0, ang, 0]}
+            renderOrder={8}
+          />
+        ))}
+      </group>
+      <pointLight
+        ref={lightRef}
+        position={[0, 0.028, 0]}
+        intensity={0}
+        distance={0.65}
+        decay={2}
+        color="#fb923c"
+      />
     </group>
   );
 }

@@ -106,16 +106,45 @@ function CameraRig({ mobileMode }: { mobileMode: boolean }) {
     // Free camera orbiting MUST stay active even when paused or scrubbing in Replay Studio!
     controls.enabled = !transientSceneState.orbitLockedByDrag;
 
-    if (!transitioning.current) return;
-    const t = Math.min(1, delta * 5.2);
-    camera.position.lerp(targetPos.current, t);
-    controls.target.lerp(targetLook.current, t);
-    controls.update();
-    if (
-      camera.position.distanceTo(targetPos.current) < 0.008 &&
-      controls.target.distanceTo(targetLook.current) < 0.008
-    ) {
-      transitioning.current = false;
+    let didTransition = false;
+    if (transitioning.current) {
+      didTransition = true;
+      const t = Math.min(1, delta * 5.2);
+      camera.position.lerp(targetPos.current, t);
+      controls.target.lerp(targetLook.current, t);
+      if (
+        camera.position.distanceTo(targetPos.current) < 0.008 &&
+        controls.target.distanceTo(targetLook.current) < 0.008
+      ) {
+        transitioning.current = false;
+      }
+    }
+
+    // Rock-solid room & wall bounds so the camera NEVER clips behind walls, hood divider, or benchtop
+    let clamped = false;
+    const tx = THREE.MathUtils.clamp(controls.target.x, -1.25, 1.25);
+    const ty = THREE.MathUtils.clamp(controls.target.y, BENCH_TOP_Y - 0.05, 1.55);
+    const tz = THREE.MathUtils.clamp(controls.target.z, -0.45, 0.55);
+    if (tx !== controls.target.x || ty !== controls.target.y || tz !== controls.target.z) {
+      controls.target.set(tx, ty, tz);
+      clamped = true;
+    }
+
+    let cx = THREE.MathUtils.clamp(camera.position.x, -2.15, 2.15);
+    const cy = THREE.MathUtils.clamp(camera.position.y, BENCH_TOP_Y + 0.07, 2.65);
+    // Rear tiled backsplash wall sits at z = -0.68 -> maintain 30 cm clearance
+    const cz = THREE.MathUtils.clamp(camera.position.z, -0.38, 3.45);
+    // Fume hood left divider wall guard (x in [0.36, 0.47], z < 0.24, y < 1.85)
+    if (cz < 0.24 && cy < 1.85 && cx > 0.36 && cx < 0.47) {
+      cx = cx < 0.415 ? 0.34 : 0.49;
+    }
+    if (cx !== camera.position.x || cy !== camera.position.y || cz !== camera.position.z) {
+      camera.position.set(cx, cy, cz);
+      clamped = true;
+    }
+
+    if (didTransition || clamped) {
+      controls.update();
     }
   });
 
@@ -128,9 +157,12 @@ function CameraRig({ mobileMode }: { mobileMode: boolean }) {
       rotateSpeed={mobileMode ? 0.85 : 1.0}
       zoomSpeed={mobileMode ? 0.9 : 1.0}
       touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
+      minAzimuthAngle={-Math.PI * 0.46}
+      maxAzimuthAngle={Math.PI * 0.46}
+      minPolarAngle={0.14}
+      maxPolarAngle={Math.PI * 0.475}
       minDistance={0.28}
-      maxDistance={5.2}
-      maxPolarAngle={Math.PI * 0.49}
+      maxDistance={3.9}
       target={CAMERA_PRESETS.overview.target}
       onStart={() => {
         transitioning.current = false;
@@ -435,6 +467,15 @@ function ElectroBioMount() {
   );
 }
 
+function ExposureSync({ lightingMode }: { lightingMode: 'daylight' | 'dim' | 'uv_darkroom' }) {
+  const { gl } = useThree();
+  useEffect(() => {
+    gl.toneMappingExposure =
+      lightingMode === 'daylight' ? 0.96 : lightingMode === 'uv_darkroom' ? 0.9 : 0.92;
+  }, [gl, lightingMode]);
+  return null;
+}
+
 class SceneErrorBoundary extends Component<
   { children: ReactNode },
   { hasError: boolean; message: string }
@@ -515,7 +556,7 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
     <SceneErrorBoundary>
       <div className="relative h-full w-full">
         <Canvas
-          shadows={!mobileMode ? true : 'percentage'}
+          shadows={!mobileMode ? 'soft' : 'percentage'}
           dpr={mobileMode ? [1, 1.15] : [1, 1.5]}
           camera={{
             position: CAMERA_PRESETS.overview.position,
@@ -526,7 +567,8 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
           gl={{
             antialias: true,
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: lightingMode === 'daylight' ? 1.05 : 1.0,
+            toneMappingExposure:
+              lightingMode === 'daylight' ? 0.96 : lightingMode === 'uv_darkroom' ? 0.9 : 0.92,
             powerPreference: 'high-performance',
           }}
           onPointerMissed={() => selectVessel(null)}
@@ -542,6 +584,7 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
           }}
         >
           <Suspense fallback={null}>
+            <ExposureSync lightingMode={lightingMode} />
             <LabEnvironment lightingMode={lightingMode} showGrid={showGrid} mobileMode={mobileMode} />
             <Physics gravity={[0, -9.81, 0]} paused={true}>
               <LabBenchColliders />
