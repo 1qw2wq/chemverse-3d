@@ -394,6 +394,31 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 16 / 16B / 17 — Flame Layers, Movable Built-In Rigs, Vessel-to-Vessel Pour, Pipette Gun, Cross-Tool Integrations & Sculpted 3D Tool Gallery (Verified)
+- **Simulated Bunsen & Lighter Flame Layers (`@chem-engine`):**
+  - `src/engine/chemistry/flameZones.ts`: `computeBunsenFlameZone` (roaring blue: `cool_gas_core` 350°C, `inner_cone_tip` 1500°C hottest, `outer_mantle` 1050°C, decaying `hot_plume`, `above_flame`; yellow safety: `yellow_base`, sooty `yellow_luminous` 760°C, sooty `yellow_tip` 920°C) & `computeLighterFlameZone`.
+- **Adjustable Retort Stand Height, Balance Mass/Tare, Pour/Pipette & Cross-Tool Integrations (`@ui-curriculum`):**
+  - `src/store/labStore.ts` & `src/ui/LabHUD.tsx`: Adjustable `retortStand.ringHeight` (`0.145..0.340 m`) driving live `flameZone` badge + burner/lighter heat power; `computeObjectMassG` / `computeBalanceGrossMassG` + `moveBalance` / `tareBalance` (fixed `resetBench()` & `setBalance({ enabled: false })` clearing `taredOffsetG: 0` so `Clear Table` resets to `0.00 g`!); explicit Bunsen **`LIT`/`OFF`** badge & **`Turn Off`/`Ignite`** button.
+  - Sprint 16B: Upgraded `pourVessel` (exact proportional stoichiometry, `solveExactPH`, thermal mix, dry reactive solid trigger, `activePour`), `pourVesselIntoBurette`, `PipettePayload` + `aspiratePipette` / `dispensePipette` for `dropper_pipette` & `pipette_pump` + `Pour Into` / `Draw` / `Drop` / `Dispense` UI.
+  - Sprint 17: Smart proximity `findTargetVesselForItem`, zero-no-op standalone handlers across all 28 `itemModel`s, `water_bath` 60°C regulator, `condenser`/`distillation_rig` reflux condensation, `gas_syringe` gas capture (`0–100 mL`), `vortex_mixer` 1200 RPM proximity stir, `vacuum_pump` + `buchner_funnel` `-85 kPa` filtration synergy, `crucible` stand heating & `38.5 g` balance mass, `mortar_pestle` solid grinding, and live ~2 Hz `ph_meter_console`/`conductivity_meter`/`uv_vis_spec` sync.
+- **Movable Built-In Rigs & Sculpted `LatheGeometry`/`TubeGeometry` Tool Overhaul (`@scene-vfx`):**
+  - `AnalyticalBalance3D`, `MagneticHotplate3D`, `SmokeGenerator3D`, `LaserPointer3D`, `LabLighter3D`: bench-draggable, frame-1 LCD draws, clickable green front **TARE**, dynamic stand/laser anchors, zero stale refs.
+  - `BuretteStand3D`, `BunsenBurner3D`, `BorosilicateVessel`: dynamic `ringHeight` w/ direct bosshead vertical drag + `▲`/`▼` buttons, live gauze flame clamping, smooth vessel arc-to-pour kinematics.
+  - `SpawnableItems3D.tsx`: High-craft sculpted models (`crucible`, `evaporating_dish`, `mortar_pestle`, `buchner_funnel`, `ice_bath`, `reagent_bottle`, `wash_bottle` swan-neck, `crucible_tongs`, `spatula`, `dropper_pipette`, ergonomic **Pipette Gun**, clamped `condenser` & `distillation_rig`, 3-globe `kipp_generator`, graduated `gas_syringe`, `uv_vis_spec`, `centrifuge`, `calorimeter_cup`, `petri_dish`).
+- **Verified Outputs:**
+  - `tsc -p tsconfig.app.json --noEmit` & `-p tsconfig.node.json --noEmit` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 91/91 passed** (`Duration 7.87s`: `chemistry` 36/36, `electro-bio-circuits` 20/20, `curriculum` 30/30, `replay` 5/5)
+  - `GITHUB_PAGES=true npm run build` -> **exit 0** (`3351 modules`, `precache 27 entries / 17165.39 KiB`)
+  - Local `npm run build` (`/` base in `dist/`) -> **exit 0** (`3351 modules`, `precache 27 entries / 17165.20 KiB`)
+  - Headless Chromium (**0 console errors, 0 page exceptions, 0 WebGL/GLSL issues**):
+    - `s17-01-balance-tare-clear.png`: Analytical Balance weighing `250 mL Beaker` (`105.00 g` live LCD & Inspector; `Tare` -> `0.00 g`; `Clear Table` resets to `0.00 g`).
+    - `s17-02-flame-inner-cone-tip.png`: Retort Stand at `19.5 cm`, `LIT`/`Turn Off`, `Inner Cone Tip (Hottest) · 1500°C · 1495 W`, flame clamped beneath gauze, balance `0.00 g`.
+    - `s17-03-flame-high-above.png`: Retort Stand raised to `33.0 cm`, `Hot Combustion Plume · 407°C · 276 W`, full unclamped roaring blue GLSL flame burning freely below.
+    - `s17-04-pour-and-pipette-gun.png`: Two `250 mL` beakers (blue `CuSO₄`) + sculpted ergonomic Pipette Gun on weighted stand.
+    - `s17-05-refined-tools-gallery.png`: Crucible, Mortar & Pestle, clamped Distillation Rig (Vigreux + Liebig + thermometer + receiver), 3-globe Kipp Generator, swan-neck DI H₂O Wash Bottle, and cradled Gas Syringe — crisp geometry, zero floating parts.
+
+---
+
 ## Sprint 15 — Dry Sodium Visibility, Movable Multi-Tool Retort Stand Rig, Faucet/Gas Turret Fix, Separatory Funnel & Burette Hardware, and 100% Working Tools Audit (Verified)
 - **Dry Sodium Visibility in Empty Beakers (`src/store/labStore.ts`, `src/scene/vfx/SolidsInSolution3D.tsx`, `src/scene/equipment/ReagentDispenser3D.tsx`):**
   - Fixed fatal dry/airborne physics escape: zeroed high horizontal jet speeds when `!hasLiquid`, added gravity, damped floor bounce, dry-glass friction, radial glass-wall clamp (`maxR = 0.76`), stir-bar clearance nudge, and post-repulsion clamping so sodium chunks NEVER fly out of empty beakers.

@@ -3,7 +3,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FluidPlumeKind, VesselState } from '@/engine/types';
-import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, useLabStore } from '@/store/labStore';
 import {
   buildLiquidGeometry,
   buildVesselSpec,
@@ -18,9 +18,11 @@ import {
 } from './LiquidDiffusionMaterial';
 import {
   commitVesselPosition,
+  getEffectiveBalance,
   getEffectiveBurner,
   getEffectiveHotplate,
   getEffectivePour,
+  getEffectiveRingHeight,
   getExtendedStore,
   getVesselOuterRadius,
   getVesselSnapshotOrLive,
@@ -121,6 +123,8 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const dragCollidedRef = useRef(false);
   const currentTiltRef = useRef(0);
   const currentPosRef = useRef(new THREE.Vector3());
+  const pourArcRef = useRef(0);
+  const lastPourPosRef = useRef(new THREE.Vector3());
   const scratchColor = useMemo(() => new THREE.Color(), []);
 
   const kind = vesselMeta?.kind ?? 'beaker';
@@ -300,16 +304,25 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       };
       const hp = getEffectiveHotplate();
       const burner = getEffectiveBurner();
+      const bal = getEffectiveBalance();
       const standPos = store.retortStand.position;
       const distToHotplate = Math.hypot(pos.x - hp.position[0], pos.z - hp.position[2]);
       const distToBurner = Math.hypot(pos.x - burner.position[0], pos.z - burner.position[2]);
       const distToStand = Math.hypot(pos.x - standPos[0], pos.z - standPos[2]);
+      const distToBalance = Math.hypot(pos.x - bal.position[0], pos.z - bal.position[2]);
 
       if (store.retortStand.visible && distToStand <= 0.13) {
         extStand.mountVesselOnStand?.(vesselId);
         commitVesselPosition(
           vesselId,
-          [standPos[0], standPos[1] + STAND_RING_HEIGHT_OFFSET, standPos[2]],
+          [standPos[0], standPos[1] + getEffectiveRingHeight(), standPos[2]],
+          false
+        );
+      } else if (bal.enabled && distToBalance <= 0.095) {
+        if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
+        commitVesselPosition(
+          vesselId,
+          [bal.position[0], BENCH_TOP_Y + 0.056, bal.position[2]],
           false
         );
       } else if (distToBurner <= 0.14) {
@@ -412,6 +425,19 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
 
     // Spring-damped smooth drag following + velocity tilt (or sync live/replay transform)
     const dt = Math.min(delta, 0.05);
+    // Smooth arc-to-pour kinematics when activePour targets another vessel
+    const pour = getEffectivePour();
+    const isPouring = pour !== null && pour.sourceId === vesselId;
+    const pourTarget =
+      isPouring && pour?.targetId
+        ? store.vessels.find((it) => it.id === pour.targetId && !it.shattered)
+        : undefined;
+    pourArcRef.current = THREE.MathUtils.lerp(
+      pourArcRef.current,
+      isPouring && pourTarget ? 1 : 0,
+      Math.min(1, dt * 6.0)
+    );
+
     if (draggingRef.current) {
       dragPrevPosRef.current.copy(currentPosRef.current);
       currentPosRef.current.lerp(dragTargetPosRef.current, Math.min(1, dt * 18));
@@ -433,14 +459,35 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       dragVelTiltRef.current.x = THREE.MathUtils.lerp(dragVelTiltRef.current.x, 0, Math.min(1, dt * 12));
       dragVelTiltRef.current.z = THREE.MathUtils.lerp(dragVelTiltRef.current.z, 0, Math.min(1, dt * 12));
       const liveStand = store.retortStand;
-      if (liveStand.mountedVesselId === vesselId) {
+      const homeX = liveStand.mountedVesselId === vesselId ? liveStand.position[0] : v.position[0];
+      const homeY =
+        liveStand.mountedVesselId === vesselId
+          ? liveStand.position[1] + getEffectiveRingHeight()
+          : v.position[1];
+      const homeZ = liveStand.mountedVesselId === vesselId ? liveStand.position[2] : v.position[2];
+
+      if (pourTarget) {
+        const tSpec = buildVesselSpec(pourTarget.kind);
+        const tScale = getVesselScale(pourTarget.capacityMl);
+        const tRimR = tSpec.rimRadius * tScale;
+        const tHeight = tSpec.height * tScale;
+        lastPourPosRef.current.set(
+          pourTarget.position[0] - tRimR - 0.048,
+          pourTarget.position[1] + tHeight + 0.042,
+          pourTarget.position[2]
+        );
+      }
+
+      const arc = pourArcRef.current;
+      if (arc > 0.005) {
+        const lift = Math.sin(arc * Math.PI) * 0.055;
         currentPosRef.current.set(
-          liveStand.position[0],
-          liveStand.position[1] + STAND_RING_HEIGHT_OFFSET,
-          liveStand.position[2]
+          THREE.MathUtils.lerp(homeX, lastPourPosRef.current.x, arc),
+          THREE.MathUtils.lerp(homeY, lastPourPosRef.current.y, arc) + lift,
+          THREE.MathUtils.lerp(homeZ, lastPourPosRef.current.z, arc)
         );
       } else {
-        currentPosRef.current.set(v.position[0], v.position[1], v.position[2]);
+        currentPosRef.current.set(homeX, homeY, homeZ);
       }
       rootRef.current.position.copy(currentPosRef.current);
       rootRef.current.rotation.set(
@@ -451,8 +498,6 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     }
 
     // Tilt-to-pour animation
-    const pour = getEffectivePour();
-    const isPouring = pour !== null && pour.sourceId === vesselId;
     const targetTilt = isPouring ? THREE.MathUtils.clamp(pour.tiltAngle, 0, 1.35) : 0;
     currentTiltRef.current = THREE.MathUtils.lerp(
       currentTiltRef.current,

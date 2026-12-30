@@ -56,6 +56,7 @@ export interface LaserPointerState {
 }
 
 export interface AnalyticalBalanceState {
+  enabled?: boolean;
   taredOffsetG: number;
   position: [number, number, number];
   vesselId?: string | null;
@@ -145,7 +146,24 @@ export interface ExtendedLabStoreSlice {
   setBurette?: (patch: Partial<BuretteState>) => void;
   setSmokeGenerator?: (patch: Partial<SmokeGeneratorState>) => void;
   setLaserPointer?: (patch: Partial<LaserPointerState>) => void;
+  setBalance?: (patch: Partial<AnalyticalBalanceState>) => void;
   setProbes?: (patch: Partial<AttachableProbesState>) => void;
+  moveBalance?: (position: [number, number, number]) => void;
+  tareBalance?: () => void;
+  moveHotplate?: (position: [number, number, number]) => void;
+  moveSmokeGenerator?: (position: [number, number, number]) => void;
+  moveLaserPointer?: (origin: [number, number, number]) => void;
+  setRetortStandHeight?: (heightM: number) => void;
+  computeBalanceGrossMassG?: () => number;
+  retortStand?: {
+    visible?: boolean;
+    position?: [number, number, number];
+    ringHeight?: number;
+    mountedVesselId?: string | null;
+    mountedBottleId?: string | null;
+    mountedBenchItemIds?: string[];
+    underStandHeat?: 'none' | 'burner' | 'lighter';
+  };
   dispenseBuretteDrop?: () => void;
   addReagent?: (vesselId: string, reagentId: string, moles: number, originLocal?: [number, number, number]) => void;
   isDraggingVessel?: boolean;
@@ -425,6 +443,13 @@ export function getEffectiveBalance(): AnalyticalBalanceState {
     ...(eq?.balanceTareG !== undefined ? { taredOffsetG: eq.balanceTareG } : {}),
     ...(s.balance ?? {}),
   };
+}
+
+export function getEffectiveRingHeight(): number {
+  const rh = getExtendedStore().retortStand?.ringHeight;
+  return typeof rh === 'number' && Number.isFinite(rh)
+    ? THREE.MathUtils.clamp(rh, 0.145, 0.34)
+    : 0.195;
 }
 
 export function getEffectiveProbes(): AttachableProbesState {

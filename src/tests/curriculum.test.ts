@@ -9,6 +9,7 @@ import {
 import {
   BENCH_TOP_Y,
   STAND_RING_HEIGHT_OFFSET,
+  computeBalanceGrossMassG,
   getActiveVesselReactions,
   getAllowedDispenseModes,
   getVesselThermalStatus,
@@ -460,8 +461,8 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
       vessels: s.vessels.map((v) => (v.id === vid ? { ...v, temperatureK: 295.15 } : v)),
     }));
     lab.setLighter({ enabled: true, targetVesselId: vid, flamePower: 0.9 });
-    for (let i = 0; i < 80; i++) {
-      useLabStore.getState().advancePlumes(0.05); // 4.0 simulated seconds
+    for (let i = 0; i < 120; i++) {
+      useLabStore.getState().advancePlumes(0.05); // 6.0 simulated seconds
     }
     const lighterTemp = useLabStore.getState().vessels.find((v) => v.id === vid)!.temperatureK;
     expect(lighterTemp).toBeGreaterThan(296.5);
@@ -1035,5 +1036,283 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
       expect(after.statusText).not.toBe('Used');
       expect(after.statusText.length).toBeGreaterThan(3);
     }
+  });
+
+  it('weighs dry solids accurately on movable Analytical Balance with Tare, and simulates retort stand flame zones', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+
+    // 1) Analytical Balance spawn visible, weighs empty beaker + 0.02 mol Na (+0.46 g), Tare zeroes, moveBalance carries vessel
+    const balId = lab.spawnBenchItem({ id: 'balance', name: 'Analytical Balance', category: 'apparatus', itemModel: 'balance' });
+    expect(balId).toBe('builtin-balance');
+    expect(useLabStore.getState().balance.enabled).toBe(true);
+    const vid = lab.spawnVessel('beaker', '250 mL Beaker', 250);
+    const bp = useLabStore.getState().balance.position;
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === vid ? { ...v, position: [bp[0], bp[1] + 0.056, bp[2]] } : v)),
+    }));
+    const emptyGross = computeBalanceGrossMassG(useLabStore.getState());
+    expect(emptyGross).toBeGreaterThan(100); // 250 * 0.42 = 105 g tare
+    useLabStore.getState().tareBalance();
+    expect(computeBalanceGrossMassG(useLabStore.getState()) - useLabStore.getState().balance.taredOffsetG).toBeCloseTo(0, 2);
+
+    // Add 0.02 mol dry Na (0.02 * 22.99 = ~0.46 g) -> reading jumps by ~0.46 g
+    useLabStore.getState().addReagent(vid, 'na', 0.02);
+    const netAfterNa = computeBalanceGrossMassG(useLabStore.getState()) - useLabStore.getState().balance.taredOffsetG;
+    expect(netAfterNa).toBeCloseTo(0.46, 1);
+
+    // moveBalance carries the seated vessel cleanly
+    useLabStore.getState().moveBalance([-0.6, BENCH_TOP_Y, 0.2]);
+    const carried = useLabStore.getState().vessels.find((v) => v.id === vid)!;
+    expect(carried.position[0]).toBeCloseTo(-0.6, 2);
+    expect(carried.position[2]).toBeCloseTo(0.2, 2);
+
+    // resetBench() clears taredOffsetG so net mass never goes negative (-105.00 g)
+    lab.resetBench();
+    expect(useLabStore.getState().balance.taredOffsetG).toBe(0);
+    expect(useLabStore.getState().balance.vesselId).toBeNull();
+    // Hiding balance via setBalance({ enabled: false }) also clears stale tare
+    useLabStore.setState((s) => ({ balance: { ...s.balance, enabled: true, taredOffsetG: 105 } }));
+    useLabStore.getState().setBalance({ enabled: false });
+    expect(useLabStore.getState().balance.taredOffsetG).toBe(0);
+
+    // 2) Adjustable Retort Stand Height + simulated Bunsen flame zones
+    const svid = lab.spawnVessel('beaker', 'Stand Beaker', 250);
+    lab.addReagent(svid, 'h2o', 5.55, undefined, 100);
+    lab.mountVesselOnStand(svid);
+    lab.placeBurnerUnderStand();
+    lab.setBurner({ enabled: true, airCollarOpen: 1.0, gasFlow: 0.6 });
+
+    const powerAt = (h: number) => {
+      useLabStore.getState().setRetortStandHeight(h);
+      const v = useLabStore.getState().vessels.find((x) => x.id === svid)!;
+      expect(v.position[1]).toBeCloseTo(BENCH_TOP_Y + h, 3);
+      return getVesselThermalStatus(v, useLabStore.getState());
+    };
+
+    const zTip = powerAt(0.185);
+    const zMantle = powerAt(0.225);
+    const zCore = powerAt(0.155);
+    const zHigh = powerAt(0.325);
+
+    expect(zTip.flameZone?.zoneId).toBe('inner_cone_tip');
+    expect(zMantle.flameZone?.zoneId).toBe('outer_mantle');
+    expect(zCore.flameZone?.zoneId).toBe('cool_gas_core');
+    expect(zHigh.flameZone?.zoneId).toBe('above_flame');
+    expect(zTip.powerInWatts).toBeGreaterThan(zMantle.powerInWatts);
+    expect(zMantle.powerInWatts).toBeGreaterThan(zCore.powerInWatts);
+    expect(zCore.powerInWatts).toBeGreaterThan(zHigh.powerInWatts);
+  });
+
+  it('pours stoichiometrically between vessels (triggering dry Na + H2O) and supports dropper/pipette gun aspirate & dispense', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+
+    // 1) Pour water from Beaker A into dry Na Beaker B
+    const aId = lab.spawnVessel('beaker', 'Beaker A', 250);
+    const bId = lab.spawnVessel('beaker', 'Beaker B', 250);
+    useLabStore.getState().addReagent(aId, 'h2o', 2.775, undefined, 50); // 50 mL warm water
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === aId ? { ...v, temperatureK: 320 } : v)),
+    }));
+    useLabStore.getState().addReagent(bId, 'na', 0.02); // dry Na in B (0 mL)
+    expect(useLabStore.getState().vessels.find((v) => v.id === bId)!.volumeMl).toBe(0);
+
+    useLabStore.getState().pourVessel(aId, bId, 25);
+    const aAfter = useLabStore.getState().vessels.find((v) => v.id === aId)!;
+    const bAfter = useLabStore.getState().vessels.find((v) => v.id === bId)!;
+    expect(aAfter.volumeMl).toBeCloseTo(25, 1);
+    expect(bAfter.volumeMl).toBeCloseTo(25, 1);
+    expect(bAfter.smokeEmissions.some((e) => e.gasId === 'h2')).toBe(true);
+    expect(useLabStore.getState().activePour?.sourceId).toBe(aId);
+    expect(useLabStore.getState().activePour?.targetId).toBe(bId);
+    expect(useLabStore.getState().solidParticles.some((sp) => sp.vesselId === bId && sp.effervescent)).toBe(true);
+
+    // 2) Dropper pipette & Serological Pipette Gun aspirate/dispense exact volumes
+    const dropId = lab.spawnBenchItem({ id: 'dropper', name: 'Dropper Pipette', category: 'apparatus', itemModel: 'dropper_pipette' });
+    const gunId = lab.spawnBenchItem({ id: 'pipette_gun', name: 'Pipette Gun', category: 'apparatus', itemModel: 'pipette_pump' });
+
+    useLabStore.getState().aspiratePipette(dropId, aId, 1.5);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === dropId)!.pipettePayload?.volumeMl).toBeCloseTo(1.5, 2);
+    useLabStore.getState().dispensePipette(dropId, bId, 0.5);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === dropId)!.pipettePayload?.volumeMl).toBeCloseTo(1.0, 2);
+
+    useLabStore.getState().aspiratePipette(gunId, aId, 5.0);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === gunId)!.pipettePayload?.volumeMl).toBeCloseTo(5.0, 2);
+    useLabStore.getState().dispensePipette(gunId, bId, 2.5);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === gunId)!.pipettePayload?.volumeMl).toBeCloseTo(2.5, 2);
+    expect(useLabStore.getState().vessels.find((v) => v.id === bId)!.volumeMl).toBeCloseTo(28.0, 1);
+  });
+
+  it('Sprint 17: supports all 28 tools on an empty 0-vessel bench and enforces real cross-tool integrations', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    // 1) ALL 28 itemModels on empty 0-vessel bench (zero no-ops / never bare 'Used')
+    const ALL_28 = [
+      'crucible', 'evaporating_dish', 'petri_dish', 'buchner_funnel', 'mortar_pestle',
+      'reagent_bottle', 'dropper_pipette', 'test_tube_rack', 'condenser', 'ice_bath',
+      'centrifuge', 'uv_vis_spec', 'wash_bottle', 'ph_strip_pack', 'spatula',
+      'stir_rod', 'crucible_tongs', 'calorimeter_cup', 'gas_syringe', 'water_bath',
+      'distillation_rig', 'kipp_generator', 'pipette_pump', 'ph_meter_console',
+      'vortex_mixer', 'conductivity_meter', 'heating_mantle', 'vacuum_pump',
+    ];
+    for (const model of ALL_28) {
+      useLabStore.getState().clearBenchItems();
+      const iid = useLabStore.getState().spawnBenchItem({
+        id: `empty-${model}`,
+        name: `Empty ${model}`,
+        category: 'apparatus',
+        itemModel: model,
+      });
+      useLabStore.getState().interactBenchItem(iid);
+      const after = useLabStore.getState().benchItems.find((i) => i.id === iid)!;
+      expect(after.statusText).not.toBe('Used');
+      expect(after.statusText.length).toBeGreaterThan(5);
+    }
+
+    // 2) water_bath regulates nearby vessel toward 333.15 K (60°C)
+    lab.resetBench();
+    const wVid = lab.spawnVessel('beaker', 'Bath Beaker', 250);
+    lab.addReagent(wVid, 'h2o', 5.55, undefined, 100);
+    const wId = lab.spawnBenchItem({ id: 'wb1', name: 'Water Bath', category: 'apparatus', itemModel: 'water_bath' });
+    const wPos = useLabStore.getState().vessels.find((v) => v.id === wVid)!.position;
+    useLabStore.setState((s) => ({
+      benchItems: s.benchItems.map((it) => (it.id === wId ? { ...it, position: [wPos[0], BENCH_TOP_Y, wPos[2]] as [number, number, number], active: true } : it)),
+    }));
+    const wThermal = getVesselThermalStatus(useLabStore.getState().vessels.find((v) => v.id === wVid)!, useLabStore.getState());
+    expect(wThermal.label).toBe('Water Bath 60°C');
+    expect(wThermal.powerWatts).toBeGreaterThan(150);
+
+    // 3) condenser prevents boiling evaporation loss & damps steam
+    lab.resetBench();
+    const bVid = lab.spawnVessel('beaker', 'Boiling Beaker', 250);
+    lab.addReagent(bVid, 'h2o', 5.55, undefined, 100);
+    lab.mountVesselOnStand(bVid);
+    lab.placeBurnerUnderStand();
+    lab.setBurner({ enabled: true, airCollarOpen: 1.0, gasFlow: 0.8 });
+    const bPos = useLabStore.getState().vessels.find((v) => v.id === bVid)!.position;
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === bVid ? { ...v, temperatureK: 373.15, volumeMl: 100 } : v)),
+    }));
+    const condId = lab.spawnBenchItem({ id: 'cond1', name: 'Liebig Condenser', category: 'apparatus', itemModel: 'condenser' });
+    useLabStore.setState((s) => ({
+      benchItems: s.benchItems.map((it) => (it.id === condId ? { ...it, position: [bPos[0] + 0.12, BENCH_TOP_Y, bPos[2]] as [number, number, number], active: true } : it)),
+    }));
+    for (let i = 0; i < 40; i++) useLabStore.getState().advancePlumes(0.05);
+    const bAfter = useLabStore.getState().vessels.find((v) => v.id === bVid)!;
+    expect(bAfter.volumeMl).toBeCloseTo(100, 1);
+    expect(bAfter.smokeEmissions.some((e) => e.gasId === 'h2o_steam')).toBe(false);
+
+    // 4) gas_syringe collects continuously near active kipp_generator
+    lab.resetBench();
+    const kippId = lab.spawnBenchItem({ id: 'kipp1', name: 'Kipp Generator', category: 'apparatus', itemModel: 'kipp_generator' });
+    const syrId = lab.spawnBenchItem({ id: 'syr1', name: 'Gas Syringe', category: 'apparatus', itemModel: 'gas_syringe' });
+    useLabStore.setState((s) => ({
+      benchItems: s.benchItems.map((it) =>
+        it.id === kippId
+          ? { ...it, position: [0, BENCH_TOP_Y, 0] as [number, number, number], active: true }
+          : it.id === syrId
+            ? { ...it, position: [0.15, BENCH_TOP_Y, 0] as [number, number, number], numericValue: 0 }
+            : it
+      ),
+    }));
+    for (let i = 0; i < 20; i++) useLabStore.getState().advancePlumes(0.05);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === syrId)!.numericValue ?? 0).toBeGreaterThan(5);
+
+    // 5) vacuum_pump + buchner_funnel synergy removes 100% of flocs & updates BOTH items
+    lab.resetBench();
+    const fVid = lab.spawnVessel('beaker', 'Slurry Beaker', 250);
+    lab.addReagent(fVid, 'pb_no3_2', 0.05, undefined, 50);
+    lab.addReagent(fVid, 'ki', 0.1, undefined, 50);
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === fVid ? { ...v, sedimentHeight: 0.25 } : v)),
+      solidParticles: [
+        ...s.solidParticles,
+        {
+          id: 'floc-test-1',
+          vesselId: fVid,
+          reagentId: 'pbi2',
+          colorHex: '#facc15',
+          localPos: [0, 0.2, 0] as [number, number, number],
+          vel: [0, 0, 0] as [number, number, number],
+          velY: 0,
+          size: 0.6,
+          floating: false,
+          effervescent: false,
+          dissolveRate: 0,
+          trailAccum: 0,
+          remainingFrac: 1,
+          reactive: false,
+          kind: 'floc' as const,
+        },
+      ],
+    }));
+    const buchId = lab.spawnBenchItem({ id: 'bf1', name: 'Büchner Funnel', category: 'apparatus', itemModel: 'buchner_funnel' });
+    const pumpId = lab.spawnBenchItem({ id: 'vp1', name: 'Vacuum Pump', category: 'apparatus', itemModel: 'vacuum_pump' });
+    useLabStore.getState().interactBenchItem(pumpId);
+    const pumpAfter = useLabStore.getState().benchItems.find((i) => i.id === pumpId)!;
+    const buchAfter = useLabStore.getState().benchItems.find((i) => i.id === buchId)!;
+    expect(useLabStore.getState().solidParticles.some((sp) => sp.vesselId === fVid && sp.kind === 'floc')).toBe(false);
+    expect(useLabStore.getState().vessels.find((v) => v.id === fVid)!.sedimentHeight).toBeLessThan(0.05);
+    expect(pumpAfter.statusText).toContain('-85 kPa');
+    expect(buchAfter.statusText).toContain('-85 kPa');
+
+    // 6) crucible heats on retort stand over burner & weighs 38.5 g on Analytical Balance
+    lab.resetBench();
+    const crucId = lab.spawnBenchItem({ id: 'cr1', name: 'Porcelain Crucible', category: 'apparatus', itemModel: 'crucible' });
+    lab.setRetortStandVisible(true);
+    lab.placeBurnerUnderStand();
+    lab.setBurner({ enabled: true, airCollarOpen: 1.0, gasFlow: 0.6 });
+    const rPos = useLabStore.getState().retortStand.position;
+    useLabStore.setState((s) => ({
+      retortStand: { ...s.retortStand, mountedBenchItemIds: [crucId] },
+      benchItems: s.benchItems.map((it) =>
+        it.id === crucId
+          ? { ...it, position: [rPos[0], BENCH_TOP_Y + 0.195, rPos[2]] as [number, number, number], numericValue: 22 }
+          : it
+      ),
+    }));
+    for (let i = 0; i < 30; i++) useLabStore.getState().advancePlumes(0.05);
+    const crHot = useLabStore.getState().benchItems.find((i) => i.id === crucId)!;
+    expect(crHot.active).toBe(true);
+    expect(crHot.numericValue ?? 0).toBeGreaterThan(300);
+
+    // Move crucible onto balance pan -> exactly 38.5 g
+    const bPan = useLabStore.getState().balance.position;
+    useLabStore.setState((s) => ({
+      balance: { ...s.balance, enabled: true, taredOffsetG: 0 },
+      benchItems: s.benchItems.map((it) =>
+        it.id === crucId ? { ...it, position: [bPan[0], BENCH_TOP_Y + 0.056, bPan[2]] as [number, number, number] } : it
+      ),
+    }));
+    expect(computeBalanceGrossMassG(useLabStore.getState())).toBeCloseTo(38.5, 1);
+
+    // 7) mortar_pestle shrinks solid particle size near vessel
+    lab.resetBench();
+    const mVid = lab.spawnVessel('beaker', 'Solid Beaker', 250);
+    useLabStore.setState(() => ({
+      solidParticles: [
+        {
+          id: 'gran-test-1',
+          vesselId: mVid,
+          reagentId: 'na',
+          colorHex: '#cbd5e1',
+          localPos: [0, 0.2, 0] as [number, number, number],
+          vel: [0, 0, 0] as [number, number, number],
+          velY: 0,
+          size: 1.0,
+          floating: false,
+          effervescent: false,
+          dissolveRate: 0,
+          trailAccum: 0,
+          remainingFrac: 1,
+          reactive: false,
+          kind: 'metal' as const,
+        },
+      ],
+    }));
+    const mpId = lab.spawnBenchItem({ id: 'mp1', name: 'Mortar & Pestle', category: 'apparatus', itemModel: 'mortar_pestle' });
+    useLabStore.getState().interactBenchItem(mpId);
+    expect(useLabStore.getState().solidParticles.find((sp) => sp.id === 'gran-test-1')!.size).toBeLessThan(0.9);
   });
 });

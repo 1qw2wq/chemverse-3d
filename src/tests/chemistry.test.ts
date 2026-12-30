@@ -33,6 +33,12 @@ import {
   stepThermalEnergy,
 } from '@/engine/chemistry';
 import { LocalWorkerBackend, RemoteFastAPIBackend } from '@/engine/workerClient';
+import {
+  BUNSEN_NOZZLE_TOP_Y,
+  computeBunsenFlameZone,
+  computeLighterFlameZone,
+  LIGHTER_NOZZLE_TOP_Y,
+} from '@/engine/chemistry/flameZones';
 import type { VesselState } from '@/engine/types';
 
 function makeTestVessel(overrides: Partial<VesselState> = {}): VesselState {
@@ -821,5 +827,72 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     expect(kAcetic).toBeGreaterThan(kEthanol * 100);
     expect(kEthanol).toBeCloseTo(kPureWater, 4);
     expect(kPureWater).toBeLessThan(0.001);
+  });
+
+  it('computes accurate Bunsen burner (blue & yellow) and piezo lighter flame zones', () => {
+    expect(BUNSEN_NOZZLE_TOP_Y).toBeCloseTo(0.138, 3);
+    expect(LIGHTER_NOZZLE_TOP_Y).toBeCloseTo(0.092, 3);
+
+    // Roaring blue flame (airCollarOpen = 1.0, gasFlow = 1.0 -> flameH = 0.141 m)
+    const coolCore = computeBunsenFlameZone(0.155, 1.0, 1.0);
+    const innerTip = computeBunsenFlameZone(0.195, 1.0, 1.0);
+    const outerMantle = computeBunsenFlameZone(0.245, 1.0, 1.0);
+    const hotPlume = computeBunsenFlameZone(0.320, 1.0, 1.0);
+    const highAbove = computeBunsenFlameZone(0.450, 1.0, 1.0);
+
+    expect(coolCore.zoneId).toBe('cool_gas_core');
+    expect(coolCore.flameTempC).toBe(350);
+    expect(innerTip.zoneId).toBe('inner_cone_tip');
+    expect(innerTip.flameTempC).toBe(1500);
+    expect(outerMantle.zoneId).toBe('outer_mantle');
+    expect(outerMantle.flameTempC).toBe(1050);
+    expect(hotPlume.zoneId).toBe('hot_plume');
+    expect(highAbove.zoneId).toBe('above_flame');
+    expect(highAbove.flameTempC).toBe(75);
+
+    // Strict thermal & power ordering: Inner Cone Tip > Outer Mantle > Cool Gas Core > High Above
+    expect(innerTip.powerWatts).toBeGreaterThan(outerMantle.powerWatts);
+    expect(outerMantle.powerWatts).toBeGreaterThan(coolCore.powerWatts);
+    expect(coolCore.powerWatts).toBeGreaterThan(highAbove.powerWatts);
+    expect(innerTip.flameTempC).toBeGreaterThan(outerMantle.flameTempC);
+    expect(outerMantle.flameTempC).toBeGreaterThan(hotPlume.flameTempC);
+    expect(hotPlume.flameTempC).toBeGreaterThan(highAbove.flameTempC);
+
+    // Yellow safety flame (airCollarOpen = 0.0, gasFlow = 1.0 -> flameH = 0.174 m)
+    const yBase = computeBunsenFlameZone(0.16, 0.0, 1.0);
+    const yLum = computeBunsenFlameZone(0.22, 0.0, 1.0);
+    const yTip = computeBunsenFlameZone(0.30, 0.0, 1.0);
+    const yAbove = computeBunsenFlameZone(0.50, 0.0, 1.0);
+
+    expect(yBase.zoneId).toBe('yellow_base');
+    expect(yBase.sooty).toBe(false);
+    expect(yLum.zoneId).toBe('yellow_luminous');
+    expect(yLum.sooty).toBe(true);
+    expect(yTip.zoneId).toBe('yellow_tip');
+    expect(yTip.sooty).toBe(true);
+    expect(yTip.flameTempC).toBeLessThan(innerTip.flameTempC);
+    expect(yTip.powerWatts).toBeLessThan(innerTip.powerWatts);
+    expect(yAbove.zoneId).toBe('above_flame');
+
+    // Piezo lighter zones (flamePower = 1.0 -> flameH = 0.078 m)
+    const lCore = computeLighterFlameZone(0.11, 1.0);
+    const lTip = computeLighterFlameZone(0.15, 1.0);
+    const lPlume = computeLighterFlameZone(0.20, 1.0);
+    const lAbove = computeLighterFlameZone(0.28, 1.0);
+
+    expect(lCore.zoneId).toBe('lighter_core');
+    expect(lCore.flameTempC).toBe(600);
+    expect(lCore.powerWatts).toBe(140);
+    expect(lTip.zoneId).toBe('lighter_tip');
+    expect(lTip.flameTempC).toBe(1100);
+    expect(lTip.powerWatts).toBe(320);
+    expect(lPlume.zoneId).toBe('lighter_plume');
+    expect(lPlume.flameTempC).toBe(260);
+    expect(lPlume.powerWatts).toBe(85);
+    expect(lAbove.zoneId).toBe('above_flame');
+    expect(lAbove.flameTempC).toBe(55);
+    expect(lAbove.powerWatts).toBe(20);
+    expect(computeLighterFlameZone(0.15, 0).zoneId).toBe('off');
+    expect(computeBunsenFlameZone(0.195, 1.0, 0).zoneId).toBe('off');
   });
 });

@@ -95,6 +95,7 @@ export function BuretteStand3D() {
   const [standHovered, setStandHovered] = useState(false);
 
   const standGroupRef = useRef<THREE.Group>(null);
+  const ringGroupRef = useRef<THREE.Group>(null);
   const tubeGroupRef = useRef<THREE.Group>(null);
   const stopcockRef = useRef<THREE.Group>(null);
   const liquidColRef = useRef<THREE.Mesh>(null);
@@ -110,11 +111,14 @@ export function BuretteStand3D() {
   const hitPointRef = useRef(new THREE.Vector3());
   const unmountedPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-0.08, BENCH_TOP_Y, 0.34));
 
-  // Stand drag state
+  // Stand base drag state & bosshead vertical ring drag state
   const standPointerDownRef = useRef(false);
   const standDraggingRef = useRef(false);
   const standDragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const standDragOffsetRef = useRef(new THREE.Vector3());
+  const ringDraggingRef = useRef(false);
+  const ringDragStartYRef = useRef(0);
+  const ringStartHeightRef = useRef(0.195);
 
   const retortStand = useLabStore((s) => s.retortStand);
   const standPos = retortStand.position;
@@ -267,20 +271,60 @@ export function BuretteStand3D() {
     };
   }, [camera, gl, raycaster]);
 
+  // Direct vertical bosshead knob drag listeners to adjust Retort Stand ringHeight (0.145..0.340 m)
+  useEffect(() => {
+    const dom = gl.domElement;
+    const finishRing = () => {
+      if (!ringDraggingRef.current) return;
+      ringDraggingRef.current = false;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+    };
+    const onRingMove = (ev: PointerEvent) => {
+      if (!ringDraggingRef.current) return;
+      const dyPx = ringDragStartYRef.current - ev.clientY;
+      const nextH = THREE.MathUtils.clamp(ringStartHeightRef.current + dyPx * 0.0018, 0.145, 0.34);
+      const ext = getExtendedStore();
+      if (typeof ext.setRetortStandHeight === 'function') {
+        ext.setRetortStandHeight(nextH);
+      } else if (ringGroupRef.current) {
+        ringGroupRef.current.position.y = nextH;
+      }
+    };
+    window.addEventListener('pointermove', onRingMove);
+    window.addEventListener('pointerup', finishRing);
+    window.addEventListener('pointercancel', finishRing);
+    window.addEventListener('blur', finishRing);
+    return () => {
+      window.removeEventListener('pointermove', onRingMove);
+      window.removeEventListener('pointerup', finishRing);
+      window.removeEventListener('pointercancel', finishRing);
+      window.removeEventListener('blur', finishRing);
+      finishRing();
+    };
+  }, [gl]);
+
   useFrame((state, delta) => {
     const store = useLabStore.getState();
     const extStore = store as unknown as ExtendedBuretteSlice;
     const liveStand = store.retortStand;
     const sPos = liveStand.position;
+    const liveRingH =
+      typeof (liveStand as unknown as { ringHeight?: number }).ringHeight === 'number'
+        ? THREE.MathUtils.clamp((liveStand as unknown as { ringHeight: number }).ringHeight, 0.145, 0.34)
+        : STAND_RING_HEIGHT_OFFSET;
     const hasMainObj = Boolean(
       liveStand.mountedVesselId ||
         liveStand.mountedBottleId ||
         liveStand.mountedBenchItemIds.length > 0
     );
-    const buretteYOffset = hasMainObj ? 0.14 : 0;
+    const buretteYOffset = hasMainObj ? Math.max(0.14, liveRingH - 0.055) : 0;
 
     if (standGroupRef.current) {
       standGroupRef.current.position.set(sPos[0], sPos[1], sPos[2]);
+    }
+    if (ringGroupRef.current && !ringDraggingRef.current) {
+      ringGroupRef.current.position.y = liveRingH;
     }
 
     const burette = getEffectiveBurette();
@@ -404,7 +448,16 @@ export function BuretteStand3D() {
     }
   };
 
-  const buretteClampOffset = hasStandVessel ? 0.14 : 0;
+  const liveRingHeight =
+    typeof (retortStand as unknown as { ringHeight?: number }).ringHeight === 'number'
+      ? THREE.MathUtils.clamp((retortStand as unknown as { ringHeight: number }).ringHeight, 0.145, 0.34)
+      : STAND_RING_HEIGHT_OFFSET;
+  const buretteClampOffset = hasStandVessel ? Math.max(0.14, liveRingHeight - 0.055) : 0;
+  const stepRingHeight = (deltaM: number) => {
+    const ext = getExtendedStore();
+    const next = THREE.MathUtils.clamp(liveRingHeight + deltaM, 0.145, 0.34);
+    ext.setRetortStandHeight?.(next);
+  };
 
   return (
     <group>
@@ -432,9 +485,9 @@ export function BuretteStand3D() {
           <cylinderGeometry args={[0.0072, 0.0072, 0.78, 16]} />
           <meshStandardMaterial color="#94a3b8" roughness={0.45} metalness={0.55} />
         </mesh>
-        {/* Main Support Ring + Ceramic-Center Wire Gauze at y = 0.185 (burner/lighter fits underneath!) */}
+        {/* Main Support Ring + Ceramic-Center Wire Gauze at adjustable ringHeight (0.145..0.340 m) */}
         {hasMainRingObject && (
-          <group position={[0, STAND_RING_HEIGHT_OFFSET, 0]}>
+          <group ref={ringGroupRef} position={[0, liveRingHeight, 0]}>
             <mesh position={[0, -0.004, 0]} rotation={[Math.PI / 2, 0, 0]}>
               <torusGeometry args={[0.072, 0.0045, 8, 28]} />
               <meshStandardMaterial color="#475569" roughness={0.48} metalness={0.68} />
@@ -447,14 +500,25 @@ export function BuretteStand3D() {
               <circleGeometry args={[0.048, 22]} />
               <meshStandardMaterial color="#d6d3cb" roughness={0.92} />
             </mesh>
-            {/* Bosshead & rod arm attaching ring back to stand rod */}
+            {/* Bosshead & rod arm attaching ring back to stand rod — drag bosshead vertically to raise/lower! */}
             <mesh position={[0, -0.004, -0.138]} rotation={[Math.PI / 2, 0, 0]} castShadow>
               <cylinderGeometry args={[0.005, 0.005, 0.135, 10]} />
               <meshStandardMaterial color="#8090a3" roughness={0.48} metalness={0.55} />
             </mesh>
-            <mesh position={[0, -0.004, -0.205]}>
-              <boxGeometry args={[0.026, 0.026, 0.026]} />
-              <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.6} />
+            <mesh
+              position={[0, -0.004, -0.205]}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                ringDraggingRef.current = true;
+                ringDragStartYRef.current = e.nativeEvent.clientY;
+                ringStartHeightRef.current = liveRingHeight;
+                transientSceneState.orbitLockedByDrag = true;
+                gl.domElement.style.cursor = 'ns-resize';
+              }}
+            >
+              <boxGeometry args={[0.032, 0.032, 0.032]} />
+              <meshStandardMaterial color="#38bdf8" roughness={0.45} metalness={0.52} />
             </mesh>
           </group>
         )}
@@ -492,14 +556,40 @@ export function BuretteStand3D() {
           <meshStandardMaterial color="#38bdf8" roughness={0.48} metalness={0.2} />
         </mesh>
 
-        {/* Interactive hover pill on Stand Rig */}
+        {/* Interactive hover pill on Stand Rig with height step controls */}
         {standHovered && (
           <Html position={[0, 0.82, -0.16]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
             <div className="flex items-center gap-1 whitespace-nowrap rounded border border-cyan-400/45 bg-slate-950/90 px-2 py-0.5 text-[9px] font-medium text-cyan-100 shadow-lg backdrop-blur-sm">
               <span>
-                Retort Stand · Drag to move rig
+                Stand {(liveRingHeight * 100).toFixed(1)} cm
                 {connectedCount > 0 ? ` (${connectedCount})` : ''}
               </span>
+              <button
+                type="button"
+                title="Raise Ring (+1.5 cm)"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepRingHeight(0.015);
+                }}
+                className="rounded bg-sky-500/25 px-1 font-bold text-sky-200 hover:bg-sky-500/45"
+              >
+                ▲
+              </button>
+              <button
+                type="button"
+                title="Lower Ring (-1.5 cm)"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepRingHeight(-0.015);
+                }}
+                className="rounded bg-sky-500/25 px-1 font-bold text-sky-200 hover:bg-sky-500/45"
+              >
+                ▼
+              </button>
               <button
                 type="button"
                 style={{ pointerEvents: 'auto' }}

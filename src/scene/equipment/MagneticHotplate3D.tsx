@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
 import {
   getEffectiveHotplate,
   getExtendedStore,
+  GRAB_DEADZONE_PX,
   safeFocusCameraOnPoint,
+  transientSceneState,
 } from '../vfx/sceneBridge';
 
 const STIR_STEPS = [0, 300, 600, 900, 1200];
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 
 function createHotplateDisplayCanvas() {
   const canvas = document.createElement('canvas');
@@ -20,18 +24,89 @@ function createHotplateDisplayCanvas() {
 }
 
 export function MagneticHotplate3D() {
+  const { camera, raycaster, gl } = useThree();
+  const [hovered, setHovered] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
   const topPlateRef = useRef<THREE.Mesh>(null);
   const heatRingRef = useRef<THREE.Mesh>(null);
   const hotLedRef = useRef<THREE.Mesh>(null);
   const tempKnobRef = useRef<THREE.Mesh>(null);
   const stirKnobRef = useRef<THREE.Mesh>(null);
-  const lastDrawRef = useRef(0);
+  const lastDrawRef = useRef(-10);
+
+  const draggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const movedRef = useRef(false);
+  const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragOffsetRef = useRef(new THREE.Vector3());
+  const hitPointRef = useRef(new THREE.Vector3());
+  const localPosRef = useRef(new THREE.Vector3(-0.36, BENCH_TOP_Y, 0.14));
+
   const coolCeramic = useMemo(() => new THREE.Color('#d4dbe2'), []);
   const warmCeramic = useMemo(() => new THREE.Color('#d8b8ad'), []);
 
   const display = useMemo(() => createHotplateDisplayCanvas(), []);
   useEffect(() => () => display.tex.dispose(), [display]);
+
+  useEffect(() => {
+    const dom = gl.domElement;
+    const finish = (commit: boolean) => {
+      const wasDragging = draggingRef.current;
+      pointerDownRef.current = false;
+      draggingRef.current = false;
+      if (!wasDragging) return;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+      if (commit && movedRef.current) {
+        const p = localPosRef.current;
+        const ext = getExtendedStore();
+        if (typeof ext.moveHotplate === 'function') {
+          ext.moveHotplate([p.x, BENCH_TOP_Y, p.z]);
+        } else {
+          ext.setHotplate?.({ position: [p.x, BENCH_TOP_Y, p.z] });
+        }
+      }
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (!pointerDownRef.current) return;
+      if (
+        !movedRef.current &&
+        Math.hypot(ev.clientX - dragStartRef.current.x, ev.clientY - dragStartRef.current.y) <
+          GRAB_DEADZONE_PX
+      ) {
+        return;
+      }
+      if (!draggingRef.current) {
+        movedRef.current = true;
+        draggingRef.current = true;
+        transientSceneState.orbitLockedByDrag = true;
+        dom.style.cursor = 'grabbing';
+      }
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.24, 1.2);
+        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
+        localPosRef.current.set(x, BENCH_TOP_Y, z);
+        if (groupRef.current) groupRef.current.position.set(x, BENCH_TOP_Y + 0.014, z);
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+      finish(false);
+    };
+  }, [camera, gl, raycaster]);
 
   const handleHeatKnobClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -49,6 +124,20 @@ export function MagneticHotplate3D() {
     getExtendedStore().setHotplate?.({ enabled: true, stirRpm: nextRpm });
   };
 
+  const handleBodyPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    dragStartRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
+    movedRef.current = false;
+    DRAG_PLANE.constant = -BENCH_TOP_Y;
+    const hit = new THREE.Vector3();
+    if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
+      pointerDownRef.current = true;
+      const cur = groupRef.current?.position ?? localPosRef.current;
+      dragOffsetRef.current.set(cur.x - hit.x, 0, cur.z - hit.z);
+    }
+  };
+
   useFrame((state) => {
     const hp = getEffectiveHotplate();
     const rawCurrentK = (
@@ -56,10 +145,10 @@ export function MagneticHotplate3D() {
     ).hotplate?.currentTempK;
     const currentTempK = rawCurrentK ?? (hp.enabled ? hp.targetTempK : 295.15);
 
-    if (groupRef.current) {
+    if (groupRef.current && !draggingRef.current) {
       groupRef.current.position.set(hp.position[0], hp.position[1] - 0.001, hp.position[2]);
+      localPosRef.current.set(hp.position[0], hp.position[1], hp.position[2]);
     }
-    // Residual heat glow based on REAL surface temperature (stays glowing even after turned OFF while > 60°C!)
     const surfaceHeatNorm = THREE.MathUtils.clamp((currentTempK - 333) / 260, 0, 1.0);
     const dialHeatNorm = hp.enabled
       ? THREE.MathUtils.clamp((hp.targetTempK - 295) / 320, 0.04, 1.0)
@@ -131,10 +220,20 @@ export function MagneticHotplate3D() {
     <group
       ref={groupRef}
       position={[-0.36, 0.779, 0.14]}
+      onPointerDown={handleBodyPointerDown}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={() => setHovered(false)}
       onDoubleClick={(e) => {
         e.stopPropagation();
         const hp = getEffectiveHotplate();
-        safeFocusCameraOnPoint([hp.position[0], hp.position[1] + 0.04, hp.position[2]], 'Magnetic Hotplate', 0.48);
+        safeFocusCameraOnPoint(
+          [hp.position[0], hp.position[1] + 0.04, hp.position[2]],
+          'Magnetic Hotplate',
+          0.48
+        );
       }}
     >
       <mesh position={[0, -0.022, 0.015]} castShadow receiveShadow>
@@ -173,6 +272,7 @@ export function MagneticHotplate3D() {
           ref={tempKnobRef}
           position={[-0.074, 0, 0.014]}
           rotation={[Math.PI / 2, 0, 0]}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={handleHeatKnobClick}
         >
           <cylinderGeometry args={[0.013, 0.014, 0.016, 16]} />
@@ -183,12 +283,20 @@ export function MagneticHotplate3D() {
           ref={stirKnobRef}
           position={[0.074, 0, 0.014]}
           rotation={[Math.PI / 2, 0, 0]}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={handleStirKnobClick}
         >
           <cylinderGeometry args={[0.013, 0.014, 0.016, 16]} />
           <meshStandardMaterial color="#0369a1" roughness={0.45} metalness={0.25} />
         </mesh>
       </group>
+      {hovered && (
+        <Html position={[0, 0.06, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+          <div className="whitespace-nowrap rounded border border-orange-400/40 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-orange-100 backdrop-blur-sm">
+            Hotplate · Drag to move · Click knobs
+          </div>
+        </Html>
+      )}
     </group>
   );
 }

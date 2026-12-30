@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
 import { createLabFlameMaterial } from './flameShader';
+import {
+  getEffectiveRingHeight,
+  GRAB_DEADZONE_PX,
+  safeFocusCameraOnPoint,
+  transientSceneState,
+} from '../vfx/sceneBridge';
 
 interface ExtendedLighterSlice {
   lighter?: {
@@ -10,17 +17,21 @@ interface ExtendedLighterSlice {
     targetVesselId?: string | null;
     flamePower?: number;
   };
+  setLighter?: (patch: { enabled?: boolean; targetVesselId?: string | null; flamePower?: number }) => void;
 }
 
 const FLAME_PLANE_ANGLES = [0, Math.PI / 3, (Math.PI * 2) / 3];
 const LIGHTER_FLAME_H = 0.056;
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 
 /**
  * Portable 3D Lab Piezo Lighter / Pocket Torch positioned beneath the
- * target vessel's base when `lighter.enabled` is true.
- * Renders a volumetric 3-plane crossed GLSL turbulent flame (zero solid cones).
+ * target vessel or upright beneath the Retort Stand ring.
+ * Clickable to toggle flame, draggable on bench, GLSL turbulent flame.
  */
 export function LabLighter3D() {
+  const { camera, raycaster, gl } = useThree();
+  const [hovered, setHovered] = useState(false);
   const enabled = useLabStore((s) =>
     Boolean(
       (s as unknown as ExtendedLighterSlice).lighter?.enabled ||
@@ -36,6 +47,14 @@ export function LabLighter3D() {
   const flameWrapRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
 
+  const draggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const movedRef = useRef(false);
+  const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragOffsetRef = useRef(new THREE.Vector3());
+  const hitPointRef = useRef(new THREE.Vector3());
+  const customPosRef = useRef<THREE.Vector3 | null>(null);
+
   const flamePlaneGeo = useMemo(() => {
     const g = new THREE.PlaneGeometry(0.028, LIGHTER_FLAME_H, 1, 8);
     g.translate(0, LIGHTER_FLAME_H * 0.5, 0);
@@ -50,6 +69,69 @@ export function LabLighter3D() {
     },
     [flamePlaneGeo, flameMat]
   );
+
+  useEffect(() => {
+    const dom = gl.domElement;
+    const finish = (commit: boolean) => {
+      const wasDragging = draggingRef.current;
+      pointerDownRef.current = false;
+      draggingRef.current = false;
+      if (!wasDragging) return;
+      transientSceneState.orbitLockedByDrag = false;
+      dom.style.cursor = 'auto';
+      if (commit && movedRef.current && customPosRef.current) {
+        const stand = useLabStore.getState().retortStand;
+        const p = customPosRef.current;
+        if (stand.visible && Math.hypot(p.x - stand.position[0], p.z - stand.position[2]) < 0.14) {
+          useLabStore.getState().placeLighterUnderStand();
+          customPosRef.current = null;
+        }
+      }
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (!pointerDownRef.current) return;
+      if (
+        !movedRef.current &&
+        Math.hypot(ev.clientX - dragStartRef.current.x, ev.clientY - dragStartRef.current.y) <
+          GRAB_DEADZONE_PX
+      ) {
+        return;
+      }
+      if (!draggingRef.current) {
+        movedRef.current = true;
+        draggingRef.current = true;
+        transientSceneState.orbitLockedByDrag = true;
+        dom.style.cursor = 'grabbing';
+      }
+      const rect = dom.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      if (raycaster.ray.intersectPlane(DRAG_PLANE, hitPointRef.current)) {
+        const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.24, 1.2);
+        const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
+        if (!customPosRef.current) customPosRef.current = new THREE.Vector3();
+        customPosRef.current.set(x, BENCH_TOP_Y + 0.088, z);
+        if (rootRef.current) {
+          rootRef.current.position.copy(customPosRef.current);
+          rootRef.current.rotation.set(0, 0, 0);
+        }
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+      finish(false);
+    };
+  }, [camera, gl, raycaster]);
 
   useFrame((state) => {
     if (!rootRef.current) return;
@@ -78,33 +160,44 @@ export function LabLighter3D() {
     rootRef.current.visible = true;
     const t = state.clock.elapsedTime;
     const power = THREE.MathUtils.clamp(l?.flamePower ?? 0.7, 0.2, 1.0);
-    if (targetOnStand) {
-      // Upright directly centered underneath the Retort Stand ring/gauze!
-      rootRef.current.position.set(stand.position[0], stand.position[1] + 0.088, stand.position[2]);
-      rootRef.current.rotation.set(0, 0, 0);
-      if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
-    } else if (v) {
-      // Handheld lighter angled neatly right beside/under the bench vessel's right lower edge
-      rootRef.current.position.set(v.position[0] + 0.075, v.position[1] + 0.018, v.position[2] + 0.03);
-      rootRef.current.rotation.set(0, -0.35, 0.92);
-      if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, -0.92);
+    const ringH = getEffectiveRingHeight();
+
+    if (!draggingRef.current) {
+      if (customPosRef.current && !underStandLighter) {
+        rootRef.current.position.copy(customPosRef.current);
+        rootRef.current.rotation.set(0, 0, 0);
+        if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
+      } else if (targetOnStand) {
+        // Upright directly centered underneath the Retort Stand ring/gauze!
+        rootRef.current.position.set(stand.position[0], stand.position[1] + 0.088, stand.position[2]);
+        rootRef.current.rotation.set(0, 0, 0);
+        if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
+      } else if (v) {
+        // Handheld lighter angled neatly right beside/under the bench vessel's right lower edge
+        rootRef.current.position.set(v.position[0] + 0.075, v.position[1] + 0.018, v.position[2] + 0.03);
+        rootRef.current.rotation.set(0, -0.35, 0.92);
+        if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, -0.92);
+      }
     }
 
     const flicker = 1 + Math.sin(t * 27.0) * 0.06 + Math.cos(t * 19.0) * 0.035;
     if (flameRigRef.current) {
+      const rawScaleY = (0.75 + power * 0.65) * flicker;
+      const maxScaleY = targetOnStand
+        ? Math.max(0.25, (ringH - 0.094) / LIGHTER_FLAME_H)
+        : rawScaleY;
       flameRigRef.current.scale.set(
         0.82 + power * 0.3,
-        (0.75 + power * 0.65) * flicker,
+        Math.min(rawScaleY, maxScaleY),
         0.82 + power * 0.3
       );
     }
 
     const fu = flameMat.uniforms;
     fu.uTime!.value = t;
-    // Balanced piezo torch flame: crisp blue base + incandescent yellow/orange turbulent tip
     fu.uAirCollar!.value = 0.26;
     fu.uGasFlow!.value = power;
-    fu.uClamped!.value = 0.0;
+    fu.uClamped!.value = targetOnStand && ringH < 0.165 ? 1.0 : 0.0;
     fu.uSaltMix!.value = 0.0;
     fu.uOpacityScale!.value = 1.15;
 
@@ -115,10 +208,51 @@ export function LabLighter3D() {
     }
   });
 
+  const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    dragStartRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
+    movedRef.current = false;
+    DRAG_PLANE.constant = -BENCH_TOP_Y;
+    const hit = new THREE.Vector3();
+    if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
+      pointerDownRef.current = true;
+      const cur = rootRef.current?.position ?? new THREE.Vector3();
+      dragOffsetRef.current.set(cur.x - hit.x, 0, cur.z - hit.z);
+    }
+  };
+
+  const handleToggle = (e: { stopPropagation: () => void }) => {
+    e.stopPropagation();
+    if (movedRef.current) return;
+    const ext = useLabStore.getState() as unknown as ExtendedLighterSlice;
+    const curr = Boolean(ext.lighter?.enabled);
+    if (useLabStore.getState().retortStand.underStandHeat === 'lighter' && curr) {
+      useLabStore.getState().removeHeatUnderStand();
+    } else {
+      ext.setLighter?.({ enabled: !curr });
+    }
+  };
+
   if (!enabled && !targetVesselId) return null;
 
   return (
-    <group ref={rootRef} visible={false}>
+    <group
+      ref={rootRef}
+      visible={false}
+      onPointerDown={handlePointerDown}
+      onClick={handleToggle}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={() => setHovered(false)}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const p = rootRef.current?.position ?? new THREE.Vector3();
+        safeFocusCameraOnPoint([p.x, p.y + 0.02, p.z], 'Lab Lighter', 0.42);
+      }}
+    >
       {/* Matte polymer handheld body */}
       <mesh position={[0, -0.048, 0]} castShadow>
         <boxGeometry args={[0.022, 0.072, 0.014]} />
@@ -156,6 +290,13 @@ export function LabLighter3D() {
         decay={2}
         color="#fb923c"
       />
+      {hovered && (
+        <Html position={[0, 0.07, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+          <div className="whitespace-nowrap rounded border border-amber-400/40 bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium text-amber-100 backdrop-blur-sm">
+            Lab Lighter · Drag · Click ON/OFF
+          </div>
+        </Html>
+      )}
     </group>
   );
 }
