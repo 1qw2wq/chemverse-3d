@@ -75,7 +75,11 @@ export interface ActivePourState {
   targetId?: string | null;
   tiltAngle: number; // radians 0..1.35
   colorHex?: string;
-  flowRate?: number; // 0..1
+  flowRate?: number; // mL/s (0.5..35)
+  isStreaming?: boolean;
+  staged?: boolean;
+  targetVolumeMl?: number | null;
+  pouredSoFarMl?: number;
 }
 
 export interface ExtendedEquipmentSlice {
@@ -141,6 +145,16 @@ export interface ExtendedLabStoreSlice {
   moveVessel?: (vesselId: string, position: [number, number, number], rotation?: [number, number, number]) => void;
   setVesselPosition?: (vesselId: string, position: [number, number, number]) => void;
   pourVessel?: (sourceId: string, targetId: string, volumeMl: number) => void;
+  stagePour?: (sourceId: string, targetId: string) => void;
+  setPourTarget?: (targetId: string) => void;
+  setPourFlow?: (flowRateMlPerSec: number, isStreaming?: boolean) => void;
+  startContinuousPour?: (
+    sourceId: string,
+    targetId: string,
+    flowRateMlPerSec?: number,
+    targetVolumeMl?: number | null
+  ) => void;
+  stopPour?: (keepStaged?: boolean) => void;
   setBurner?: (patch: Partial<BurnerState>) => void;
   setHotplate?: (patch: Partial<HotplateState>) => void;
   setBurette?: (patch: Partial<BuretteState>) => void;
@@ -290,6 +304,8 @@ export const transientSceneState: {
   replayOverride: ReplaySnapshotOverride | null;
   replayGetter: (() => ReplaySnapshotOverride | null) | null;
   buretteDropPulse: number;
+  pipetteHoverVesselId: string | null;
+  pipetteHoverMode: 'draw' | 'dispense' | null;
   activeReactiveOrigins: Array<{
     vesselId: string;
     x: number;
@@ -316,6 +332,8 @@ export const transientSceneState: {
   replayOverride: null,
   replayGetter: null,
   buretteDropPulse: 0,
+  pipetteHoverVesselId: null,
+  pipetteHoverMode: null,
   activeReactiveOrigins: [],
   sparkBurstQueue: [],
   nextBurstId: 1,
@@ -651,16 +669,22 @@ export function resolveLiveDragPosition(
     stagedReagents?: Array<{ id: string; position: [number, number, number]; phase?: string }>;
   };
 
-  // Detect drag-to-pour target when dragging a vessel directly over another intact vessel
+  // Detect magnetic drag-to-pour target when dragging a vessel with liquid near another intact vessel
   if (allowPourTarget) {
+    const draggedVessel = store.vessels.find((item) => item.id === dragId);
+    const hasLiquidToPour = Boolean(draggedVessel && draggedVessel.volumeMl > 0.1);
+    let bestDist = Infinity;
     for (let i = 0; i < store.vessels.length; i++) {
       const v = store.vessels[i]!;
       if (v.id === dragId || v.shattered) continue;
       const otherR = getVesselOuterRadius(v.kind, v.capacityMl);
       const dist = Math.hypot(x - v.position[0], z - v.position[2]);
-      if (dist < (itemRadius + otherR) * 0.68) {
+      const hoverRadius = hasLiquidToPour
+        ? itemRadius + otherR + 0.07
+        : (itemRadius + otherR) * 0.68;
+      if (dist < hoverRadius && dist < bestDist) {
+        bestDist = dist;
         pourTargetVesselId = v.id;
-        break;
       }
     }
   }

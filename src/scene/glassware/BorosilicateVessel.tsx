@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -105,12 +105,19 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const rootRef = useRef<THREE.Group>(null);
   const tiltGroupRef = useRef<THREE.Group>(null);
   const stirBarRef = useRef<THREE.Mesh>(null);
+  const stirPadRef = useRef<THREE.Group>(null);
+  const groundShadowRef = useRef<THREE.Mesh>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const crackMeshRef = useRef<THREE.Mesh>(null);
   const frostMeshRef = useRef<THREE.Mesh>(null);
   const causticMeshRef = useRef<THREE.Mesh>(null);
   const pourStreamRef = useRef<THREE.Mesh>(null);
   const snapGhostRef = useRef<THREE.Mesh>(null);
+  const receiveRingRef = useRef<THREE.Mesh>(null);
+  const [hoverPourLabel, setHoverPourLabel] = useState<string | null>(null);
+  const lastHoverPourLabelRef = useRef<string | null>(null);
+  const pourSideRef = useRef<number>(-1);
+  const pourPreTiltRef = useRef<number>(0);
   const draggingRef = useRef(false);
   const pointerDownRef = useRef(false);
   const dragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -240,11 +247,11 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const pourGeo = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.0, 0.0, 0.0),
-      new THREE.Vector3(0.045, -0.025, 0.0),
-      new THREE.Vector3(0.075, -0.085, 0.0),
-      new THREE.Vector3(0.088, -0.175, 0.0),
+      new THREE.Vector3(0.012, -0.025, 0.0),
+      new THREE.Vector3(0.02, -0.085, 0.0),
+      new THREE.Vector3(0.022, -0.175, 0.0),
     ]);
-    return new THREE.TubeGeometry(curve, 18, 0.0042, 8, false);
+    return new THREE.TubeGeometry(curve, 18, 0.0044, 8, false);
   }, []);
 
   // Dispose imperative Three.js resources cleanly on unmount / change
@@ -285,14 +292,23 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       const pourTargetId = pourTargetIdRef.current;
       pourTargetIdRef.current = null;
       dragCollidedRef.current = false;
+      pourPreTiltRef.current = 0;
+      if (lastHoverPourLabelRef.current !== null) {
+        lastHoverPourLabelRef.current = null;
+        setHoverPourLabel(null);
+      }
 
       if (!commit) return;
 
       const store = useLabStore.getState();
       const me = store.vessels.find((item) => item.id === vesselId);
-      if (pourTargetId && me && !me.shattered && me.volumeMl > 0.5) {
+      if (pourTargetId && me && !me.shattered && me.volumeMl > 0.1) {
         const extPour = getExtendedStore();
-        extPour.pourVessel?.(vesselId, pourTargetId, Math.min(35, me.volumeMl * 0.4));
+        if (typeof extPour.stagePour === 'function') {
+          extPour.stagePour(vesselId, pourTargetId);
+        } else {
+          extPour.pourVessel?.(vesselId, pourTargetId, Math.min(25, me.volumeMl * 0.35));
+        }
         return;
       }
 
@@ -311,7 +327,22 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       const distToStand = Math.hypot(pos.x - standPos[0], pos.z - standPos[2]);
       const distToBalance = Math.hypot(pos.x - bal.position[0], pos.z - bal.position[2]);
 
-      if (store.retortStand.visible && distToStand <= 0.13) {
+      const nearRack =
+        me?.kind === 'test_tube'
+          ? store.benchItems.find(
+              (bi) =>
+                bi.itemModel === 'test_tube_rack' &&
+                Math.hypot(pos.x - bi.position[0], pos.z - bi.position[2]) <= 0.135
+            )
+          : undefined;
+      const extRack = store as unknown as {
+        rackVesselInSlot?: (rackId: string, vesselId?: string) => string | null;
+      };
+
+      if (nearRack && typeof extRack.rackVesselInSlot === 'function') {
+        if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
+        extRack.rackVesselInSlot(nearRack.id, vesselId);
+      } else if (store.retortStand.visible && distToStand <= 0.13) {
         extStand.mountVesselOnStand?.(vesselId);
         commitVesselPosition(
           vesselId,
@@ -331,7 +362,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       } else if (distToHotplate <= 0.13) {
         if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
         extStand.setHotplate?.({ vesselId });
-        commitVesselPosition(vesselId, [hp.position[0], hp.position[1], hp.position[2]], false);
+        commitVesselPosition(vesselId, [hp.position[0], BENCH_TOP_Y + 0.044, hp.position[2]], false);
       } else {
         if (extStand.standMountedVesselId === vesselId) {
           extStand.mountVesselOnStand?.(null);
@@ -375,9 +406,23 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         );
         transientSceneState.activeSnapTarget = res.snapTarget;
         transientSceneState.dragWorldPos.set(...res.position);
-        dragTargetPosRef.current.set(res.position[0], res.position[1] + GRAB_LIFT_Y, res.position[2]);
+        const liftY = res.pourTargetVesselId ? 0.075 : GRAB_LIFT_Y;
+        dragTargetPosRef.current.set(res.position[0], res.position[1] + liftY, res.position[2]);
         pourTargetIdRef.current = res.pourTargetVesselId;
         dragCollidedRef.current = res.collided;
+        pourPreTiltRef.current = res.pourTargetVesselId ? 0.22 : 0;
+
+        const hoverTarget = res.pourTargetVesselId
+          ? useLabStore.getState().vessels.find((it) => it.id === res.pourTargetVesselId)
+          : undefined;
+        if (hoverTarget) {
+          pourSideRef.current = res.position[0] <= hoverTarget.position[0] ? -1 : 1;
+        }
+        const nextLabel = hoverTarget?.label ?? (res.pourTargetVesselId ? 'Vessel' : null);
+        if (nextLabel !== lastHoverPourLabelRef.current) {
+          lastHoverPourLabelRef.current = nextLabel;
+          setHoverPourLabel(nextLabel);
+        }
 
         if (snapGhostRef.current) {
           snapGhostRef.current.visible = true;
@@ -396,7 +441,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           } else {
             ringMat.color.set('#10b981'); // emerald = clear / snapped
           }
-          snapGhostRef.current.position.set(0, -GRAB_LIFT_Y + 0.004, 0);
+          snapGhostRef.current.position.set(0, -liftY + 0.004, 0);
         }
       }
     };
@@ -438,6 +483,14 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       Math.min(1, dt * 6.0)
     );
 
+    // Tilt-to-pour target angle computed first so exact lip-over-target IK uses live pose
+    const targetTilt = draggingRef.current
+      ? pourPreTiltRef.current
+      : isPouring
+        ? THREE.MathUtils.clamp(pour.tiltAngle, 0, 1.2)
+        : 0;
+    const isFlying = draggingRef.current || isPouring || pourArcRef.current > 0.02;
+
     if (draggingRef.current) {
       dragPrevPosRef.current.copy(currentPosRef.current);
       currentPosRef.current.lerp(dragTargetPosRef.current, Math.min(1, dt * 18));
@@ -471,11 +524,27 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         const tScale = getVesselScale(pourTarget.capacityMl);
         const tRimR = tSpec.rimRadius * tScale;
         const tHeight = tSpec.height * tScale;
-        lastPourPosRef.current.set(
-          pourTarget.position[0] - tRimR - 0.048,
-          pourTarget.position[1] + tHeight + 0.042,
-          pourTarget.position[2]
-        );
+        const side = homeX <= pourTarget.position[0] ? -1 : 1;
+        pourSideRef.current = side;
+        // Exact rotated lower-lip IK so the pouring lip hovers right above the target opening
+        const poseAlpha = side * targetTilt;
+        const lipLocalX = -side * spec.rimRadius * vesselScale;
+        const lipLocalY = (spec.height - 0.004) * vesselScale;
+        const cosP = Math.cos(poseAlpha);
+        const sinP = Math.sin(poseAlpha);
+        const lipDx = lipLocalX * cosP - lipLocalY * sinP;
+        const lipDy = lipLocalX * sinP + lipLocalY * cosP;
+        const desiredLipX = pourTarget.position[0] + side * (tRimR * 0.36);
+        const desiredLipY = pourTarget.position[1] + tHeight + 0.055;
+        let pourRootX = desiredLipX - lipDx;
+        const pourRootY = desiredLipY - lipDy;
+        if (pourRootY < pourTarget.position[1] + tHeight + 0.01) {
+          const minSepX = tRimR + spec.outerRadius * vesselScale + 0.014;
+          if (Math.abs(pourRootX - pourTarget.position[0]) < minSepX) {
+            pourRootX = pourTarget.position[0] + side * minSepX;
+          }
+        }
+        lastPourPosRef.current.set(pourRootX, pourRootY, pourTarget.position[2]);
       }
 
       const arc = pourArcRef.current;
@@ -497,22 +566,83 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       );
     }
 
-    // Tilt-to-pour animation
-    const targetTilt = isPouring ? THREE.MathUtils.clamp(pour.tiltAngle, 0, 1.35) : 0;
+    // Soft pulsing target ring: EMERALD for pipette draw/aspirate, CYAN for pour/dispense!
+    if (receiveRingRef.current) {
+      const pipAct = (
+        store as unknown as {
+          activePipetteAction?: { targetVesselId?: string; phase?: string } | null;
+        }
+      ).activePipetteAction;
+      const isPourTarget = Boolean(pour && pour.targetId === vesselId);
+      const isPipetteTarget = Boolean(pipAct && pipAct.targetVesselId === vesselId);
+      const isPipetteHover = transientSceneState.pipetteHoverVesselId === vesselId;
+      const isReceiving = isPourTarget || isPipetteTarget || isPipetteHover;
+      receiveRingRef.current.visible = isReceiving;
+      if (isReceiving) {
+        const isDraw =
+          (isPipetteHover && transientSceneState.pipetteHoverMode === 'draw') ||
+          (isPipetteTarget && pipAct?.phase === 'aspirating');
+        const rMat = receiveRingRef.current.material as THREE.MeshBasicMaterial;
+        rMat.color.set(isDraw ? '#10b981' : '#06b6d4');
+        const pulse = 1 + Math.sin(state.clock.elapsedTime * 5.0) * 0.06;
+        receiveRingRef.current.scale.set(pulse, pulse, 1);
+      }
+    }
+
+    // Tilt-to-pour animation (side=+1 right->left uses +rotZ, side=-1 left->right uses -rotZ)
     currentTiltRef.current = THREE.MathUtils.lerp(
       currentTiltRef.current,
       targetTilt,
-      Math.min(1, delta * 6.5)
+      Math.min(1, delta * 7.0)
     );
+    const tiltDir = pourSideRef.current === 1 ? 1 : -1;
     if (tiltGroupRef.current) {
-      tiltGroupRef.current.rotation.z = -currentTiltRef.current;
+      tiltGroupRef.current.rotation.z = tiltDir * currentTiltRef.current;
     }
     if (pourStreamRef.current) {
-      pourStreamRef.current.visible = currentTiltRef.current > 0.25 && v.volumeMl > 0.5 && !v.shattered;
-      if (pourStreamRef.current.visible) {
+      // Show stream ONLY while actively streaming liquid (isStreaming !== false for legacy pours)
+      const streamingNow = Boolean(
+        isPouring &&
+          (pour.isStreaming === true || pour.staged === undefined) &&
+          v.volumeMl > 0.05 &&
+          !v.shattered &&
+          currentTiltRef.current > 0.2
+      );
+      pourStreamRef.current.visible = streamingNow;
+      if (streamingNow) {
+        const flow = THREE.MathUtils.clamp(pour?.flowRate ?? 10, 0.5, 35);
+        const thick = THREE.MathUtils.lerp(0.45, 1.35, (flow - 0.5) / 34.5);
+        // Attach stream origin to the EXACT rotated lower pouring lip in rootRef local space
+        const alpha = tiltDir * currentTiltRef.current;
+        const lipLocalX = -tiltDir * spec.rimRadius;
+        const lipLocalY = spec.height - 0.004;
+        const cosA = Math.cos(alpha);
+        const sinA = Math.sin(alpha);
+        const lipX = lipLocalX * cosA - lipLocalY * sinA;
+        const lipY = lipLocalX * sinA + lipLocalY * cosA;
+        let streamLenLocal = 0.175;
+        if (pourTarget) {
+          const tSpec = buildVesselSpec(pourTarget.kind);
+          const tScale = getVesselScale(pourTarget.capacityMl);
+          const tFill = THREE.MathUtils.clamp(
+            pourTarget.volumeMl / Math.max(pourTarget.capacityMl, 1),
+            0.04,
+            0.96
+          );
+          const targetLiquidWorldY =
+            pourTarget.position[1] +
+            THREE.MathUtils.lerp(tSpec.liquidBaseY, tSpec.liquidMaxY, tFill) * tScale;
+          const lipWorldY = rootRef.current.position.y + lipY * vesselScale;
+          const dropWorld = THREE.MathUtils.clamp(lipWorldY - targetLiquidWorldY, 0.05, 0.34);
+          streamLenLocal = dropWorld / Math.max(vesselScale, 0.3);
+        }
+        pourStreamRef.current.position.set(lipX, lipY, 0);
+        // Rotate 180 deg around Y when pouring right->left so pourGeo curves inward (-X) with positive scale
+        pourStreamRef.current.rotation.set(0, tiltDir === 1 ? Math.PI : 0, 0);
+        pourStreamRef.current.scale.set(thick, streamLenLocal / 0.175, thick);
         const pMat = pourStreamRef.current.material as THREE.MeshPhysicalMaterial;
         pMat.color.set(pour?.colorHex ?? v.baseColorHex);
-        pMat.opacity = THREE.MathUtils.clamp((currentTiltRef.current - 0.25) * 1.4, 0.25, 0.88);
+        pMat.opacity = THREE.MathUtils.clamp(0.45 + thick * 0.28, 0.38, 0.88);
       }
     }
 
@@ -625,9 +755,9 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       stirBarRef.current.rotation.y += Math.min(radPerSec, 18) * delta;
     }
 
-    // Transmitted liquid floor caustic pool (sapphire for CuSO4, rose for Phenolphthalein, etc.)
+    // Transmitted liquid floor caustic pool (hidden while lifted/pouring)
     if (causticMeshRef.current) {
-      const showCaustic = !v.shattered && v.volumeMl > 2 && v.sedimentHeight < 0.22;
+      const showCaustic = !isFlying && !v.shattered && v.volumeMl > 2 && v.sedimentHeight < 0.22;
       causticMeshRef.current.visible = showCaustic;
       if (showCaustic) {
         const cm = causticMeshRef.current.material as THREE.MeshBasicMaterial;
@@ -638,10 +768,21 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       }
     }
 
-    // Subtle pulse on selection ring (understated matte ring, no neon glare)
+    // Keep bench-resting stir pad, contact shadow & selection ring flat and hidden while flying/pouring
+    if (stirPadRef.current) {
+      stirPadRef.current.visible = !isFlying;
+    }
+    if (groundShadowRef.current) {
+      groundShadowRef.current.visible = !isFlying;
+    }
+
+    // Subtle pulse on selection ring (hidden while flying/pouring so it never floats in mid-air)
     if (ringRef.current) {
-      const mat = ringRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = 0.34 + Math.sin(t * 2.6) * 0.1;
+      ringRef.current.visible = !isFlying;
+      if (ringRef.current.visible) {
+        const mat = ringRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = 0.34 + Math.sin(t * 2.6) * 0.1;
+      }
     }
   });
 
@@ -866,30 +1007,6 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             </mesh>
           )}
 
-          {/* Subtle magnetic stir plate pad under stirred bench vessels */}
-          {vesselMeta.hasStirBar && !vesselMeta.inFumeHood && (
-            <group position={[0, -0.002, 0]}>
-              <mesh position={[0, 0.002, 0]} receiveShadow>
-                <cylinderGeometry
-                  args={[spec.outerRadius * 1.12, spec.outerRadius * 1.15, 0.004, 32]}
-                />
-                <meshStandardMaterial color="#1f2937" roughness={0.45} metalness={0.65} />
-              </mesh>
-              {vesselMeta.heatPower > 0.05 && (
-                <mesh position={[0, 0.0042, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                  <ringGeometry
-                    args={[spec.outerRadius * 0.65, spec.outerRadius * 0.92, 32]}
-                  />
-                  <meshBasicMaterial
-                    color="#991b1b"
-                    transparent
-                    opacity={Math.min(0.55, vesselMeta.heatPower * 0.6)}
-                  />
-                </mesh>
-              )}
-            </group>
-          )}
-
           {/* PTFE Magnetic Stir Bar */}
           {vesselMeta.hasStirBar && (
             <mesh
@@ -988,30 +1105,57 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             />
           </mesh>
 
-          {/* Tilt-to-pour fluid stream */}
-          <mesh
-            ref={pourStreamRef}
-            geometry={pourGeo}
-            position={[spec.rimRadius, spec.height - 0.004, 0]}
-            rotation={[0, 0, 0.55]}
-            visible={false}
-            renderOrder={6}
-          >
-            <meshPhysicalMaterial
-              color={vesselMeta.baseColorHex}
-              transparent
-              opacity={0.7}
-              roughness={0.2}
-              clearcoat={0.15}
-              depthWrite={false}
-            />
-          </mesh>
         </group>
+      )}
+
+      {/* Subtle magnetic stir plate pad (kept outside tiltGroupRef & hidden while flying/pouring) */}
+      {!vesselMeta.shattered && vesselMeta.hasStirBar && !vesselMeta.inFumeHood && (
+        <group ref={stirPadRef} position={[0, -0.002, 0]}>
+          <mesh position={[0, 0.002, 0]} receiveShadow>
+            <cylinderGeometry
+              args={[spec.outerRadius * 1.12, spec.outerRadius * 1.15, 0.004, 32]}
+            />
+            <meshStandardMaterial color="#1f2937" roughness={0.45} metalness={0.65} />
+          </mesh>
+          {vesselMeta.heatPower > 0.05 && (
+            <mesh position={[0, 0.0042, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry
+                args={[spec.outerRadius * 0.65, spec.outerRadius * 0.92, 32]}
+              />
+              <meshBasicMaterial
+                color="#991b1b"
+                transparent
+                opacity={Math.min(0.55, vesselMeta.heatPower * 0.6)}
+              />
+            </mesh>
+          )}
+        </group>
+      )}
+
+      {/* Tilt-to-pour fluid stream (outside tiltGroupRef so it falls vertically from exact rotated lower lip) */}
+      {!vesselMeta.shattered && (
+        <mesh
+          ref={pourStreamRef}
+          geometry={pourGeo}
+          position={[spec.rimRadius, spec.height - 0.004, 0]}
+          rotation={[0, 0, 0]}
+          visible={false}
+          renderOrder={6}
+        >
+          <meshPhysicalMaterial
+            color={vesselMeta.baseColorHex}
+            transparent
+            opacity={0.7}
+            roughness={0.2}
+            clearcoat={0.15}
+            depthWrite={false}
+          />
+        </mesh>
       )}
 
       {/* Crisp subtle contact grounding shadow ring directly under vessel (zero extra render pass) */}
       {!vesselMeta.shattered && (
-        <mesh position={[0, 0.0012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh ref={groundShadowRef} position={[0, 0.0012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[spec.outerRadius * 1.12, 24]} />
           <meshBasicMaterial
             color="#020617"
@@ -1057,6 +1201,31 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         />
       </mesh>
 
+      {/* Soft pulsing cyan receiving ring on target vessel during pour staging/streaming */}
+      <mesh
+        ref={receiveRingRef}
+        position={[0, 0.004, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        visible={false}
+      >
+        <ringGeometry args={[spec.outerRadius + 0.022, spec.outerRadius + 0.036, 48]} />
+        <meshBasicMaterial
+          color="#06b6d4"
+          transparent
+          opacity={0.72}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Drag-over pour target confirmation pill */}
+      {hoverPourLabel && (
+        <Html position={[0, spec.height + 0.06, 0]} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
+          <div className="whitespace-nowrap rounded-md border border-cyan-400/70 bg-slate-950/92 px-2 py-0.5 text-[10px] font-semibold text-cyan-200 shadow-lg backdrop-blur-md">
+            Drop to Pour into {hoverPourLabel}
+          </div>
+        </Html>
+      )}
+
       {/* Active selection ring on benchtop */}
       {isSelected && (
         <mesh ref={ringRef} position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -1082,6 +1251,41 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
                 ? ` · ${(vesselMeta.pressurePa / 101325).toFixed(1)} atm`
                 : ''}
             </span>
+            {vesselMeta.volumeMl > 0.1 && (
+              <button
+                type="button"
+                title="Pour into nearest vessel"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const s = useLabStore.getState();
+                  const others = s.vessels.filter((it) => it.id !== vesselMeta.id && !it.shattered);
+                  if (others.length === 0) return;
+                  let nearest = others[0]!;
+                  let bestD = Infinity;
+                  for (const o of others) {
+                    const d = Math.hypot(
+                      o.position[0] - vesselMeta.position[0],
+                      o.position[2] - vesselMeta.position[2]
+                    );
+                    if (d < bestD) {
+                      bestD = d;
+                      nearest = o;
+                    }
+                  }
+                  const extPour = getExtendedStore();
+                  if (typeof extPour.stagePour === 'function') {
+                    extPour.stagePour(vesselMeta.id, nearest.id);
+                  } else {
+                    extPour.pourVessel?.(vesselMeta.id, nearest.id, Math.min(25, vesselMeta.volumeMl * 0.35));
+                  }
+                }}
+                className="rounded bg-cyan-500/25 px-1 text-[9px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/45"
+              >
+                Pour
+              </button>
+            )}
             <button
               type="button"
               title="Mount on / take off Retort Stand"

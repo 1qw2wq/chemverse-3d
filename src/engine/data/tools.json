@@ -440,7 +440,7 @@
     "spawnType": "bench_item",
     "itemModel": "evaporating_dish",
     "colorHex": "#6c492c",
-    "actionHint": "Click to evaporate sample"
+    "actionHint": "Click to cover/uncover vessel & reduce steam"
   },
   {
     "id": "petri_dish_90",
@@ -550,7 +550,7 @@
     "spawnType": "bench_item",
     "itemModel": "reagent_bottle",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to dry sample & clear steam over silica gel"
   },
   {
     "id": "bunsen_burner",
@@ -620,7 +620,7 @@
     "spawnType": "bench_item",
     "itemModel": "ice_bath",
     "colorHex": "#cbd5e1",
-    "actionHint": "Click to chill vessel by 15 K"
+    "actionHint": "Click to chill vessel toward 0 °C"
   },
   {
     "id": "tripod_gauze",
@@ -670,7 +670,7 @@
     "spawnType": "bench_item",
     "itemModel": "test_tube_rack",
     "colorHex": "#8f6b47",
-    "actionHint": "Click to inspect tube array"
+    "actionHint": "Empty 2x6 wood rack — drag or click to rack real test tubes"
   },
   {
     "id": "wooden_tongs",
@@ -790,7 +790,7 @@
     "spawnType": "bench_item",
     "itemModel": "wash_bottle",
     "colorHex": "#d4d8dd",
-    "actionHint": "Click to add 15 mL H2O"
+    "actionHint": "Click to add 15 mL DI H2O rinse"
   },
   {
     "id": "dropper_bottle",
@@ -810,7 +810,7 @@
     "spawnType": "bench_item",
     "itemModel": "reagent_bottle",
     "colorHex": "#6c492c",
-    "actionHint": "Click to interact on benchtop"
+    "actionHint": "Click to seal/unseal vessel headspace pressure"
   },
   {
     "id": "glass_rod",
@@ -1418,7 +1418,7 @@
     "spawnType": "bench_item",
     "itemModel": "wash_bottle",
     "colorHex": "#cfd6dc",
-    "actionHint": "Click to rinse with ethanol",
+    "actionHint": "Click to add 15 mL ethanol (C2H5OH) rinse",
     "description": "Squeeze bottle with curved nozzle."
   },
   {
@@ -1428,7 +1428,7 @@
     "spawnType": "bench_item",
     "itemModel": "wash_bottle",
     "colorHex": "#d9d3c7",
-    "actionHint": "Click to rinse glassware",
+    "actionHint": "Click to add 15 mL acetone drying rinse",
     "description": "Solvent-resistant drying rinse bottle."
   },
   {
@@ -1438,7 +1438,7 @@
     "spawnType": "bench_item",
     "itemModel": "test_tube_rack",
     "colorHex": "#7d8691",
-    "actionHint": "Click to inspect assay tubes",
+    "actionHint": "Empty 1x6 steel rack — drag or click to rack real test tubes",
     "description": "Autoclavable steel rack holding 6 sample tubes."
   },
   {
@@ -1448,7 +1448,7 @@
     "spawnType": "bench_item",
     "itemModel": "test_tube_rack",
     "colorHex": "#8a6846",
-    "actionHint": "Click to inspect indicator rainbow",
+    "actionHint": "Empty 1x6 oak rack — drag or click to rack real test tubes",
     "description": "Classic varnished oak test tube stand."
   },
   {
@@ -1458,7 +1458,7 @@
     "spawnType": "bench_item",
     "itemModel": "ice_bath",
     "colorHex": "#bcc6d1",
-    "actionHint": "Click to chill selected vessel by 15 K",
+    "actionHint": "Click to chill vessel toward -78 °C with cold CO2 mist",
     "description": "Insulated bath holding frosty cubes."
   },
   {
@@ -1468,7 +1468,7 @@
     "spawnType": "bench_item",
     "itemModel": "ice_bath",
     "colorHex": "#c4cdd6",
-    "actionHint": "Click to cool vessel below freezing",
+    "actionHint": "Click to chill vessel toward -10 °C (ice-brine)",
     "description": "Sub-zero cooling trough."
   },
   {
@@ -1608,7 +1608,7 @@
     "spawnType": "bench_item",
     "itemModel": "reagent_bottle",
     "colorHex": "#8d96a0",
-    "actionHint": "Click to dispense cryogenic fog",
+    "actionHint": "Click to cool toward -196 °C with heavy LN2 fog",
     "description": "Vacuum-insulated liquid nitrogen flask."
   },
   {
@@ -1638,7 +1638,7 @@
     "spawnType": "bench_item",
     "itemModel": "ph_meter_console",
     "colorHex": "#cfd6dc",
-    "actionHint": "Click to read exact pH & electrode mV",
+    "actionHint": "Place beaker under right probe for live pH & mV",
     "description": "Two-point calibrated benchtop meter."
   },
   {
@@ -1658,7 +1658,7 @@
     "spawnType": "bench_item",
     "itemModel": "stir_rod",
     "colorHex": "#cfd6dc",
-    "actionHint": "Click to stir/retrieve bar",
+    "actionHint": "Click to insert or retrieve PTFE magnetic stir bar",
     "description": "PTFE wand with embedded magnet."
   },
   {
@@ -1668,7 +1668,7 @@
     "spawnType": "bench_item",
     "itemModel": "condenser",
     "colorHex": "#e6eff5",
-    "actionHint": "Click to dry gas stream",
+    "actionHint": "Click to absorb moisture & clear water steam",
     "description": "Desiccant-filled moisture guard tube."
   },
   {
@@ -1678,7 +1678,7 @@
     "spawnType": "bench_item",
     "itemModel": "petri_dish",
     "colorHex": "#e6eaee",
-    "actionHint": "Click to fit into Büchner funnel",
+    "actionHint": "Click to filter suspended precipitate flocs",
     "description": "Qualitative cellulose filter discs."
   },
   {
@@ -1688,7 +1688,7 @@
     "spawnType": "bench_item",
     "itemModel": "evaporating_dish",
     "colorHex": "#e2e6ea",
-    "actionHint": "Click to tare solid sample",
+    "actionHint": "Click to weigh dry solids on balance (1.20 g tare)",
     "description": "Anti-static diamond weighing dishes."
   },
   {
@@ -1838,7 +1838,7 @@
     "spawnType": "bench_item",
     "itemModel": "water_bath",
     "colorHex": "#7d8894",
-    "actionHint": "Click to heat reducing-sugar test",
+    "actionHint": "Click to regulate vessel to 95 °C",
     "description": "High-temp water bath for Benedict assay."
   },
   {
@@ -1848,7 +1848,7 @@
     "spawnType": "bench_item",
     "itemModel": "water_bath",
     "colorHex": "#94a0ab",
-    "actionHint": "Click to hold optimal enzyme temperature",
+    "actionHint": "Click to regulate vessel to 37 °C",
     "description": "Precision 37 °C biochemical bath."
   },
   {
@@ -1858,7 +1858,7 @@
     "spawnType": "bench_item",
     "itemModel": "water_bath",
     "colorHex": "#6c7682",
-    "actionHint": "Click to heat reflux reaction",
+    "actionHint": "Click to regulate vessel to 150 °C (silicone oil bath)",
     "description": "High-boiling organic synthesis bath."
   },
   {
@@ -1868,7 +1868,7 @@
     "spawnType": "bench_item",
     "itemModel": "water_bath",
     "colorHex": "#909aa3",
-    "actionHint": "Click to gently warm & agitate vessel",
+    "actionHint": "Click to regulate vessel to 60 °C with 180 RPM agitation",
     "description": "Orbital-agitation stainless bath."
   },
   {
@@ -2038,7 +2038,7 @@
     "spawnType": "bench_item",
     "itemModel": "petri_dish",
     "colorHex": "#e6e8e6",
-    "actionHint": "Click to inspect endpoint contrast",
+    "actionHint": "Click to slide white contrast tile beneath flask",
     "description": "Matte white base tile for spotting faint pink endpoints."
   },
   {
@@ -2058,7 +2058,7 @@
     "spawnType": "bench_item",
     "itemModel": "test_tube_rack",
     "colorHex": "#6c7682",
-    "actionHint": "Click to load Beer-Lambert standards",
+    "actionHint": "Empty 1x6 holder for Beer-Lambert cuvettes",
     "description": "Holds serial dilution cuvettes for calibration curve."
   },
   {
@@ -2068,7 +2068,7 @@
     "spawnType": "bench_item",
     "itemModel": "crucible",
     "colorHex": "#d4d9de",
-    "actionHint": "Click to store dry sample",
+    "actionHint": "Click to dry sample & clear steam over blue silica gel",
     "description": "Moisture-free solid cooling chamber."
   },
   {
@@ -2118,7 +2118,7 @@
     "spawnType": "bench_item",
     "itemModel": "dropper_pipette",
     "colorHex": "#e6eff5",
-    "actionHint": "Click to sample crystalline solid",
+    "actionHint": "Click to read literature melting point (°C) of solids",
     "description": "Thin borosilicate tubes for purity determination."
   },
   {
@@ -2158,7 +2158,7 @@
     "spawnType": "bench_item",
     "itemModel": "ph_meter_console",
     "colorHex": "#cfd6dc",
-    "actionHint": "Click to read exact pH & mV electrode potential",
+    "actionHint": "Place beaker under right probe for live pH & mV",
     "description": "High-precision benchtop pH console with backlit LCD and articulated glass probe arm."
   },
   {
@@ -2178,7 +2178,7 @@
     "spawnType": "bench_item",
     "itemModel": "conductivity_meter",
     "colorHex": "#c8d1d9",
-    "actionHint": "Click to measure Kohlrausch conductivity (mS/cm) & electrolyte class",
+    "actionHint": "Place beaker under right probe for live mS/cm",
     "description": "Dual-platinum benchtop conductivity meter classifying strong, weak, and nonelectrolytes."
   },
   {

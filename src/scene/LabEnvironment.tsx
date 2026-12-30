@@ -538,24 +538,30 @@ export function LabEnvironment({ lightingMode, showGrid, mobileMode = false }: L
               <meshStandardMaterial color="#94a3b8" roughness={0.32} metalness={0.8} />
             </mesh>
           </group>
-          {/* Brass gas valve turret (stem cleanly joined to angled hose barb) */}
+          {/* Brass gas valve turret (stem cleanly joined to hose barb and shutoff wing knob) */}
           <group position={[0.14, 0, 0]}>
             <mesh position={[0, 0.014, 0]} castShadow receiveShadow>
               <cylinderGeometry args={[0.022, 0.026, 0.028, 16]} />
               <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
             </mesh>
-            <mesh position={[0, 0.036, 0]} castShadow>
-              <cylinderGeometry args={[0.011, 0.014, 0.024, 14]} />
+            {/* Lengthened vertical brass stem (bottom 0.024 -> top 0.054) */}
+            <mesh position={[0, 0.039, 0]} castShadow>
+              <cylinderGeometry args={[0.011, 0.014, 0.03, 14]} />
               <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
             </mesh>
             {/* Angled serrated hose barb connected directly into turret stem */}
-            <mesh position={[0, 0.044, 0.022]} rotation={[Math.PI * 0.36, 0, 0]} castShadow>
+            <mesh position={[0, 0.042, 0.022]} rotation={[Math.PI * 0.36, 0, 0]} castShadow>
               <cylinderGeometry args={[0.0055, 0.0078, 0.048, 12]} />
               <meshStandardMaterial color="#b58d34" roughness={0.36} metalness={0.8} />
             </mesh>
-            {/* Gas shutoff wing knob */}
-            <mesh position={[0, 0.056, -0.006]} castShadow>
-              <boxGeometry args={[0.03, 0.008, 0.012]} />
+            {/* Brass spindle pin joining stem solidly to shutoff wing knob */}
+            <mesh position={[0, 0.051, -0.001]} castShadow>
+              <cylinderGeometry args={[0.0055, 0.0055, 0.01, 12]} />
+              <meshStandardMaterial color="#b58d34" roughness={0.34} metalness={0.82} />
+            </mesh>
+            {/* Gas shutoff wing knob seated solidly on spindle (zero floating gap) */}
+            <mesh position={[0, 0.053, -0.003]} castShadow>
+              <boxGeometry args={[0.032, 0.008, 0.012]} />
               <meshStandardMaterial color="#92400e" roughness={0.55} metalness={0.2} />
             </mesh>
           </group>

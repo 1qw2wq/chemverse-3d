@@ -90,7 +90,7 @@ export function MagneticHotplate3D() {
         const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.24, 1.2);
         const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
         localPosRef.current.set(x, BENCH_TOP_Y, z);
-        if (groupRef.current) groupRef.current.position.set(x, BENCH_TOP_Y + 0.014, z);
+        if (groupRef.current) groupRef.current.position.set(x, BENCH_TOP_Y, z);
       }
     };
     const onUp = () => finish(true);
@@ -146,7 +146,7 @@ export function MagneticHotplate3D() {
     const currentTempK = rawCurrentK ?? (hp.enabled ? hp.targetTempK : 295.15);
 
     if (groupRef.current && !draggingRef.current) {
-      groupRef.current.position.set(hp.position[0], hp.position[1] - 0.001, hp.position[2]);
+      groupRef.current.position.set(hp.position[0], hp.position[1], hp.position[2]);
       localPosRef.current.set(hp.position[0], hp.position[1], hp.position[2]);
     }
     const surfaceHeatNorm = THREE.MathUtils.clamp((currentTempK - 333) / 260, 0, 1.0);
@@ -219,7 +219,7 @@ export function MagneticHotplate3D() {
   return (
     <group
       ref={groupRef}
-      position={[-0.36, 0.779, 0.14]}
+      position={[-0.36, BENCH_TOP_Y, 0.14]}
       onPointerDown={handleBodyPointerDown}
       onPointerOver={(e) => {
         e.stopPropagation();
@@ -230,40 +230,55 @@ export function MagneticHotplate3D() {
         e.stopPropagation();
         const hp = getEffectiveHotplate();
         safeFocusCameraOnPoint(
-          [hp.position[0], hp.position[1] + 0.04, hp.position[2]],
+          [hp.position[0], hp.position[1] + 0.055, hp.position[2]],
           'Magnetic Hotplate',
           0.48
         );
       }}
     >
-      <mesh position={[0, -0.022, 0.015]} castShadow receiveShadow>
-        <boxGeometry args={[0.21, 0.036, 0.24]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.42} metalness={0.62} />
+      {/* 4 rubber leveling feet sitting flat on BENCH_TOP_Y (y = 0..0.006) */}
+      {[
+        [-0.088, -0.088],
+        [0.088, -0.088],
+        [-0.088, 0.118],
+        [0.088, 0.118],
+      ].map(([fx, fz], i) => (
+        <mesh key={i} position={[fx!, 0.003, fz!]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.012, 0.013, 0.006, 12]} />
+          <meshStandardMaterial color="#1f242b" roughness={0.9} metalness={0.05} />
+        </mesh>
+      ))}
+      {/* Main powder-coated aluminum chassis raised cleanly above feet (y = 0.006..0.040) */}
+      <mesh position={[0, 0.023, 0.015]} castShadow receiveShadow>
+        <boxGeometry args={[0.21, 0.034, 0.24]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.44} metalness={0.58} />
       </mesh>
-      <mesh ref={topPlateRef} position={[0, -0.001, 0]} receiveShadow>
+      {/* Glazed ceramic heating top plate (y = 0.038..0.044 = HOTPLATE_TOP_HEIGHT!) */}
+      <mesh ref={topPlateRef} position={[0, 0.041, 0]} receiveShadow>
         <boxGeometry args={[0.19, 0.006, 0.19]} />
         <meshStandardMaterial color="#d4dbe2" roughness={0.48} metalness={0.04} />
       </mesh>
       <mesh
         ref={heatRingRef}
-        position={[0, 0.0024, 0]}
+        position={[0, 0.0444, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         visible={false}
       >
         <ringGeometry args={[0.048, 0.072, 36]} />
         <meshBasicMaterial color="#991b1b" transparent opacity={0.45} side={THREE.DoubleSide} />
       </mesh>
-      {/* Front HOT residual-heat warning LED */}
-      <mesh ref={hotLedRef} position={[-0.056, -0.006, 0.138]}>
-        <sphereGeometry args={[0.0038, 8, 8]} />
-        <meshStandardMaterial color="#334155" roughness={0.35} />
-      </mesh>
-      <group position={[0, -0.018, 0.132]} rotation={[-0.38, 0, 0]}>
-        <mesh>
+      {/* Front slanted control panel cleanly above benchtop (unclipped LCD & knobs!) */}
+      <group position={[0, 0.023, 0.132]} rotation={[-0.32, 0, 0]}>
+        <mesh castShadow>
           <boxGeometry args={[0.206, 0.036, 0.014]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.45} metalness={0.4} />
+          <meshStandardMaterial color="#0f172a" roughness={0.48} metalness={0.38} />
         </mesh>
-        <mesh position={[0, 0.002, 0.0076]}>
+        {/* Front HOT residual-heat warning LED */}
+        <mesh ref={hotLedRef} position={[-0.052, 0.011, 0.0085]}>
+          <sphereGeometry args={[0.0038, 8, 8]} />
+          <meshStandardMaterial color="#334155" roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 0.001, 0.0076]}>
           <planeGeometry args={[0.092, 0.026]} />
           <meshBasicMaterial map={display.tex} />
         </mesh>
@@ -291,7 +306,7 @@ export function MagneticHotplate3D() {
         </mesh>
       </group>
       {hovered && (
-        <Html position={[0, 0.06, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, 0.09, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
           <div className="whitespace-nowrap rounded border border-orange-400/40 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-orange-100 backdrop-blur-sm">
             Hotplate · Drag to move · Click knobs
           </div>

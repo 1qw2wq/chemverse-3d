@@ -8,6 +8,7 @@ import {
 } from '@/store/curriculumStore';
 import {
   BENCH_TOP_Y,
+  HOTPLATE_TOP_HEIGHT,
   STAND_RING_HEIGHT_OFFSET,
   computeBalanceGrossMassG,
   getActiveVesselReactions,
@@ -16,6 +17,7 @@ import {
   resolveSafeBenchPos,
   useLabStore,
 } from '@/store/labStore';
+import toolsJson from '@/engine/data/tools.json';
 import { useReplayStore } from '@/store/replayStore';
 import {
   findTitrationEquivalence,
@@ -1314,5 +1316,215 @@ describe('ChemVerse 3D Curriculum Hub & Auto-Verification', () => {
     const mpId = lab.spawnBenchItem({ id: 'mp1', name: 'Mortar & Pestle', category: 'apparatus', itemModel: 'mortar_pestle' });
     useLabStore.getState().interactBenchItem(mpId);
     expect(useLabStore.getState().solidParticles.find((sp) => sp.id === 'gran-test-1')!.size).toBeLessThan(0.9);
+  });
+
+  it('Sprint 18: handles ALL 226 tools in tools.json with real distinct physics and rack hosting', () => {
+    const tools = toolsJson as Array<{
+      id: string;
+      name: string;
+      category: string;
+      itemModel?: string;
+      vesselKind?: string;
+      capacityMl?: number;
+      colorHex?: string;
+      actionHint?: string;
+    }>;
+    expect(tools.length).toBe(226);
+
+    // 1) Iterate EVERY SINGLE tool in tools.json (68 vessels + 158 bench items)
+    for (const t of tools) {
+      useLabStore.getState().resetBench();
+      if (t.vesselKind) {
+        const vid = useLabStore.getState().spawnVessel(
+          t.vesselKind as Parameters<ReturnType<typeof useLabStore.getState>['spawnVessel']>[0],
+          t.name,
+          t.capacityMl ?? 250
+        );
+        expect(vid.length).toBeGreaterThan(0);
+      } else {
+        const bid = useLabStore.getState().spawnBenchItem({
+          id: t.id,
+          name: t.name,
+          category: t.category,
+          itemModel: t.itemModel,
+          colorHex: t.colorHex,
+          actionHint: t.actionHint,
+        });
+        expect(bid.length).toBeGreaterThan(0);
+        const spawned = useLabStore.getState().benchItems.find((i) => i.id === bid);
+        if (spawned) {
+          useLabStore.getState().interactBenchItem(bid);
+          const after = useLabStore.getState().benchItems.find((i) => i.id === bid)!;
+          expect(after.statusText).not.toBe('Used');
+          expect(after.statusText.length).toBeGreaterThan(3);
+        }
+      }
+    }
+
+    // 2) Hotplate raised seat height HOTPLATE_TOP_HEIGHT = 0.044
+    useLabStore.getState().resetBench();
+    const hvId = useLabStore.getState().spawnVessel('beaker', 'HP Beaker', 250);
+    useLabStore.getState().placeVesselOnHotplate(hvId);
+    expect(HOTPLATE_TOP_HEIGHT).toBe(0.044);
+    expect(useLabStore.getState().vessels.find((v) => v.id === hvId)!.position[1]).toBeCloseTo(BENCH_TOP_Y + 0.044, 4);
+
+    // 3) Ethanol wash bottle dispenses ethanol
+    useLabStore.getState().resetBench();
+    const evId = useLabStore.getState().spawnVessel('beaker', 'EtOH Beaker', 250);
+    const wbId = useLabStore.getState().spawnBenchItem({ id: 'wash_bottle_ethanol', name: 'Ethanol Wash Bottle', category: 'apparatus', itemModel: 'wash_bottle' });
+    useLabStore.getState().interactBenchItem(wbId);
+    expect(useLabStore.getState().vessels.find((v) => v.id === evId)!.contents['ethanol'] ?? 0).toBeGreaterThan(0.2);
+
+    // 4) Kipp H2 (buoyant) & H2S (sulfide ppt on CuSO4)
+    useLabStore.getState().resetBench();
+    const kvId = useLabStore.getState().spawnVessel('beaker', 'CuSO4 Beaker', 250);
+    useLabStore.getState().addReagent(kvId, 'cuso4', 0.02, undefined, 50);
+    const kh2Id = useLabStore.getState().spawnBenchItem({ id: 'kipp_generator_h2', name: 'Kipp H2', category: 'apparatus', itemModel: 'kipp_generator' });
+    useLabStore.getState().interactBenchItem(kh2Id);
+    expect(useLabStore.getState().vessels.find((v) => v.id === kvId)!.smokeEmissions.find((e) => e.gasId === 'h2')?.buoyancyFactor).toBeGreaterThan(1);
+    const kh2sId = useLabStore.getState().spawnBenchItem({ id: 'kipp_generator_h2s', name: 'Kipp H2S', category: 'apparatus', itemModel: 'kipp_generator' });
+    useLabStore.getState().interactBenchItem(kh2sId);
+    expect(useLabStore.getState().vessels.find((v) => v.id === kvId)!.sedimentColorHex).toBe('#1e1b18');
+
+    // 5) Oil bath 150°C & Cryo bath -78°C
+    useLabStore.getState().resetBench();
+    const bvId = useLabStore.getState().spawnVessel('beaker', 'Bath Vessel', 250);
+    useLabStore.getState().addReagent(bvId, 'h2o', 2.7, undefined, 50);
+    const bp = useLabStore.getState().vessels.find((v) => v.id === bvId)!.position;
+    const oilId = useLabStore.getState().spawnBenchItem({ id: 'water_bath_oil_150', name: 'Oil Bath 150C', category: 'apparatus', itemModel: 'water_bath' });
+    useLabStore.setState((s) => ({
+      benchItems: s.benchItems.map((it) => (it.id === oilId ? { ...it, position: [bp[0], BENCH_TOP_Y, bp[2]] as [number, number, number], active: true } : it)),
+    }));
+    expect(getVesselThermalStatus(useLabStore.getState().vessels.find((v) => v.id === bvId)!, useLabStore.getState()).label).toBe('Oil Bath 150°C');
+
+    useLabStore.getState().resetBench();
+    const cvId = useLabStore.getState().spawnVessel('beaker', 'Cryo Vessel', 250);
+    const cryoId = useLabStore.getState().spawnBenchItem({ id: 'ice_bath_cryo', name: 'Cryo Bath', category: 'apparatus', itemModel: 'ice_bath' });
+    useLabStore.getState().interactBenchItem(cryoId);
+    expect(useLabStore.getState().vessels.find((v) => v.id === cvId)!.smokeEmissions.some((e) => e.gasId === 'co2')).toBe(true);
+
+    // 6) UV 365 nm lamp switches to uv_darkroom
+    useLabStore.getState().resetBench();
+    useLabStore.getState().spawnBenchItem({ id: 'uv_lamp_365', name: 'UV Lamp 365 nm', category: 'apparatus', itemModel: 'laser' });
+    expect(useLabStore.getState().laserPointer.wavelengthNm).toBe(365);
+    expect(useLabStore.getState().lightingMode).toBe('uv_darkroom');
+
+    // 7) 12-slot test tube rack real hosting, rigid drag, and un-rack on drag away
+    useLabStore.getState().resetBench();
+    const rackId = useLabStore.getState().spawnBenchItem({ id: 'test_tube_rack', name: '12-Slot Rack', category: 'apparatus', itemModel: 'test_tube_rack' });
+    const tubeId = useLabStore.getState().rackVesselInSlot(rackId)!;
+    expect(tubeId).toBeTruthy();
+    expect(useLabStore.getState().benchItems.find((i) => i.id === rackId)!.rackedVesselIds).toContain(tubeId);
+    const tPosBefore = useLabStore.getState().vessels.find((v) => v.id === tubeId)!.position;
+    useLabStore.getState().moveBenchItem(rackId, [0.1, BENCH_TOP_Y, 0.25]);
+    const tPosAfter = useLabStore.getState().vessels.find((v) => v.id === tubeId)!.position;
+    expect(tPosAfter[0]).not.toBeCloseTo(tPosBefore[0], 2);
+    useLabStore.getState().moveVessel(tubeId, [-0.5, BENCH_TOP_Y, 0.2]);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === rackId)!.rackedVesselIds).not.toContain(tubeId);
+
+    // 8) Litmus red/blue, weighing boat (1.2 g), filter paper, magnetic retriever, desiccator, pH meter standby
+    useLabStore.getState().resetBench();
+    const phId = useLabStore.getState().spawnBenchItem({ id: 'ph_meter_console', name: 'pH Meter', category: 'apparatus', itemModel: 'ph_meter_console' });
+    useLabStore.getState().interactBenchItem(phId);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === phId)!.active).toBe(false);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === phId)!.statusText).toContain('Standby');
+
+    const wb2 = useLabStore.getState().spawnBenchItem({ id: 'weighing_boat_pack', name: 'Weighing Boat', category: 'apparatus', itemModel: 'weighing_boat' });
+    const bPan = useLabStore.getState().balance.position;
+    useLabStore.setState((s) => ({
+      balance: { ...s.balance, enabled: true, taredOffsetG: 0 },
+      benchItems: s.benchItems.map((it) => (it.id === wb2 ? { ...it, position: [bPan[0], BENCH_TOP_Y + 0.056, bPan[2]] as [number, number, number] } : it)),
+    }));
+    expect(computeBalanceGrossMassG(useLabStore.getState())).toBeCloseTo(1.2, 2);
+
+    const aVid = useLabStore.getState().spawnVessel('beaker', 'Acid Beaker', 250);
+    useLabStore.getState().addReagent(aVid, 'hcl', 0.1, undefined, 50);
+    const lRed = useLabStore.getState().spawnBenchItem({ id: 'ph_strip_litmus_red', name: 'Red Litmus', category: 'apparatus', itemModel: 'ph_strip_pack' });
+    const lBlue = useLabStore.getState().spawnBenchItem({ id: 'ph_strip_litmus_blue', name: 'Blue Litmus', category: 'apparatus', itemModel: 'ph_strip_pack' });
+    useLabStore.getState().interactBenchItem(lRed);
+    useLabStore.getState().interactBenchItem(lBlue);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === lRed)!.sampledColorHex).toBe('#b91c1c');
+    expect(useLabStore.getState().benchItems.find((i) => i.id === lBlue)!.sampledColorHex).toBe('#b91c1c');
+
+    const retId = useLabStore.getState().spawnBenchItem({ id: 'magnetic_retriever', name: 'Retriever', category: 'apparatus', itemModel: 'stir_rod' });
+    const prevBar = useLabStore.getState().vessels.find((v) => v.id === aVid)!.hasStirBar;
+    useLabStore.getState().interactBenchItem(retId);
+    expect(useLabStore.getState().vessels.find((v) => v.id === aVid)!.hasStirBar).toBe(!prevBar);
+
+    const desId = useLabStore.getState().spawnBenchItem({ id: 'desiccator_glass', name: 'Desiccator', category: 'apparatus', itemModel: 'crucible' });
+    useLabStore.getState().interactBenchItem(desId);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === desId)!.statusText).toContain('Desiccating');
+
+    const gs10 = useLabStore.getState().spawnBenchItem({ id: 'gas_syringe_precision_10', name: '10 mL Syringe', category: 'apparatus', itemModel: 'gas_syringe' });
+    for (let i = 0; i < 20; i++) useLabStore.getState().interactBenchItem(gs10);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === gs10)!.numericValue ?? 0).toBeLessThanOrEqual(10);
+
+    // melting_point capillary reads real meltingPointK
+    useLabStore.getState().addReagent(aVid, 'na', 0.01);
+    const mpCap = useLabStore.getState().spawnBenchItem({ id: 'melt_point_capillary', name: 'MP Capillary', category: 'apparatus', itemModel: 'dropper_pipette' });
+    useLabStore.getState().interactBenchItem(mpCap);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === mpCap)!.statusText).toMatch(/MP:/);
+  });
+
+  it('Sprint 18 Addendum: supports interactive continuous tilt-pouring and animated pipette targeting', () => {
+    const lab = useLabStore.getState();
+    lab.resetBench();
+    const sId = lab.spawnVessel('beaker', 'Source', 250);
+    const dId = lab.spawnVessel('beaker', 'Dest', 250);
+    lab.addReagent(sId, 'h2o', 2.775, undefined, 50);
+    useLabStore.setState((s) => ({
+      vessels: s.vessels.map((v) => (v.id === sId ? { ...v, temperatureK: 330 } : v)),
+    }));
+    lab.addReagent(dId, 'hcl', 0.1, undefined, 50);
+    const initialPH = useLabStore.getState().vessels.find((v) => v.id === dId)!.pH;
+
+    // 1) stagePour -> setPourFlow -> continuous advancePlumes -> auto-stop at targetVolumeMl = 20 mL
+    useLabStore.getState().stagePour(sId, dId);
+    expect(useLabStore.getState().activePour?.staged).toBe(true);
+    expect(useLabStore.getState().activePour?.isStreaming).toBe(false);
+    useLabStore.getState().setPourFlow(25);
+    expect(useLabStore.getState().activePour?.flowRate).toBeCloseTo(25, 1);
+    useLabStore.getState().startContinuousPour(sId, dId, 25, 20);
+    for (let i = 0; i < 30; i++) useLabStore.getState().advancePlumes(0.05);
+    const apDone = useLabStore.getState().activePour!;
+    expect(apDone.isStreaming).toBe(false);
+    expect(apDone.pouredSoFarMl).toBeCloseTo(20, 0);
+    expect(useLabStore.getState().vessels.find((v) => v.id === sId)!.volumeMl).toBeCloseTo(30, 0);
+    expect(useLabStore.getState().vessels.find((v) => v.id === dId)!.volumeMl).toBeCloseTo(70, 0);
+    expect(useLabStore.getState().vessels.find((v) => v.id === dId)!.temperatureK).toBeGreaterThan(300);
+    expect(useLabStore.getState().vessels.find((v) => v.id === dId)!.pH).toBeGreaterThanOrEqual(initialPH);
+
+    // stopPour(true) keeps staged; stopPour(false) clears activePour
+    useLabStore.getState().stopPour(true);
+    expect(useLabStore.getState().activePour?.staged).toBe(true);
+    useLabStore.getState().stopPour(false);
+    expect(useLabStore.getState().activePour).toBeNull();
+
+    // 2) Pipette Addendum: setPipetteTarget, aspiratePipette, dispensePipette, emptyPipette, clearPipetteAction
+    const gunId = useLabStore.getState().spawnBenchItem({
+      id: 'pipette_pump_green_10',
+      name: '10 mL Green Pipette Gun',
+      category: 'apparatus',
+      itemModel: 'pipette_pump',
+    });
+    useLabStore.getState().setPipetteTarget(gunId, sId);
+    expect(useLabStore.getState().activePipetteAction?.phase).toBe('poised');
+    expect(useLabStore.getState().activePipetteAction?.targetVesselId).toBe(sId);
+
+    useLabStore.getState().aspiratePipette(gunId, sId, 5.0);
+    expect(useLabStore.getState().activePipetteAction?.phase).toBe('aspirating');
+    expect(useLabStore.getState().activePipetteAction?.targetVesselId).toBe(sId);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === gunId)!.pipettePayload?.volumeMl).toBeCloseTo(5.0, 2);
+
+    useLabStore.getState().dispensePipette(gunId, dId, 2.5);
+    expect(useLabStore.getState().activePipetteAction?.phase).toBe('dispensing');
+    expect(useLabStore.getState().activePipetteAction?.targetVesselId).toBe(dId);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === gunId)!.pipettePayload?.volumeMl).toBeCloseTo(2.5, 2);
+
+    useLabStore.getState().emptyPipette(gunId);
+    expect(useLabStore.getState().benchItems.find((i) => i.id === gunId)!.pipettePayload).toBeUndefined();
+
+    useLabStore.getState().clearPipetteAction();
+    expect(useLabStore.getState().activePipetteAction).toBeNull();
   });
 });

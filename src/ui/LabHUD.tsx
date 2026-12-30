@@ -46,6 +46,7 @@ import {
   useLabStore,
   type WorkspaceTab,
 } from '@/store/labStore';
+import { resolveToolBehavior } from '@/engine/chemistry/toolSpecs';
 import { useTelemetryStore } from '@/store/telemetryStore';
 import { useReplayStore } from '@/store/replayStore';
 import { useCurriculumStore } from '@/store/curriculumStore';
@@ -113,6 +114,8 @@ export function LabHUD() {
   const smokeGenerator = useLabStore((s) => s.smokeGenerator);
   const laserPointer = useLabStore((s) => s.laserPointer);
   const benchItems = useLabStore((s) => s.benchItems);
+  const activePour = useLabStore((s) => s.activePour);
+  const activePipetteAction = useLabStore((s) => s.activePipetteAction);
   const stagedReagent = useLabStore((s) => s.stagedReagent);
   const stagedReagents = useLabStore((s) => s.stagedReagents);
   const activeStagedReagentId = useLabStore((s) => s.activeStagedReagentId);
@@ -198,6 +201,8 @@ export function LabHUD() {
   const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [pourTargetId, setPourTargetId] = useState<string>('');
+  const [customPourMl, setCustomPourMl] = useState<string>('5');
+  const [customPipetteMl, setCustomPipetteMl] = useState<string>('');
   const [, setThermalTick] = useState(0);
 
   // Refresh live thermal/thermometer readout at ~4 Hz while Vessel or Equipment inspector is open (zero 60 Hz re-render storm)
@@ -240,6 +245,18 @@ export function LabHUD() {
         else if (lab.activeLeftPanel !== 'none') lab.setActiveLeftPanel('none');
         else if (lab.telemetryOpen) lab.setTelemetryOpen(false);
       } else if (e.key === ' ') {
+        const labNow = useLabStore.getState();
+        if (labNow.activePour?.staged && labNow.activePour.targetId) {
+          e.preventDefault();
+          if (!e.repeat && !labNow.activePour.isStreaming) {
+            labNow.startContinuousPour(
+              labNow.activePour.sourceId,
+              labNow.activePour.targetId,
+              labNow.activePour.flowRate
+            );
+          }
+          return;
+        }
         const rep = useReplayStore.getState();
         if (rep.keyframes.length >= 2) {
           e.preventDefault();
@@ -253,8 +270,20 @@ export function LabHUD() {
         setShortcutsOpen((v) => !v);
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') {
+        const labNow = useLabStore.getState();
+        if (labNow.activePour?.staged && labNow.activePour.isStreaming && labNow.activePour.targetVolumeMl == null) {
+          labNow.stopPour(true);
+        }
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [setZenMinimized, shortcutsOpen]);
 
   const selectedVessel = vessels.find((v) => v.id === selectedVesselId) ?? null;
@@ -695,9 +724,39 @@ export function LabHUD() {
                         {burette.visible && <option value="__burette__">Burette (50 mL)</option>}
                       </select>
                     </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      <Button
+                        size="sm"
+                        variant="default"
+                        className="h-6 bg-cyan-600/80 px-1.5 text-[9px] text-white hover:bg-cyan-500"
+                        onClick={() => {
+                          if (!resolvedTarget) return;
+                          useLabStore.getState().stagePour(selectedVessel.id, resolvedTarget);
+                        }}
+                      >
+                        Open Tilt-Pour Controls
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 border-cyan-400/50 px-1.5 text-[9px] text-cyan-200"
+                        onPointerDown={() => {
+                          if (!resolvedTarget) return;
+                          useLabStore.getState().startContinuousPour(selectedVessel.id, resolvedTarget, 10);
+                        }}
+                        onPointerUp={() => useLabStore.getState().stopPour(true)}
+                        onPointerLeave={() => {
+                          if (useLabStore.getState().activePour?.isStreaming && useLabStore.getState().activePour?.targetVolumeMl == null) {
+                            useLabStore.getState().stopPour(true);
+                          }
+                        }}
+                      >
+                        Hold to Pour
+                      </Button>
+                    </div>
                     <div className="grid grid-cols-4 gap-1">
-                      <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(10)}>10 mL</Button>
-                      <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(25)}>25 mL</Button>
+                      <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(5)}>+5 mL</Button>
+                      <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(10)}>+10 mL</Button>
                       <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(selectedVessel.volumeMl * 0.5)}>Half</Button>
                       <Button size="sm" variant="secondary" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(selectedVessel.volumeMl)}>All</Button>
                     </div>
@@ -1026,7 +1085,7 @@ export function LabHUD() {
                     stagedReagents,
                     benchItems,
                   }) - balance.taredOffsetG
-                ).toFixed(2)}{' '}
+                ).toFixed(balance.precisionDecimals ?? 4)}{' '}
                 g
               </span>
             </div>
@@ -1200,11 +1259,26 @@ export function LabHUD() {
                     <span className="truncate">{it.statusText}</span>
                     {it.pipettePayload && (
                       <span className="ml-auto shrink-0 rounded bg-cyan-500/20 px-1 py-0 font-mono text-[8px] text-cyan-200">
-                        {it.pipettePayload.volumeMl.toFixed(1)}/{it.pipettePayload.capacityMl.toFixed(0)} mL
+                        {it.pipettePayload.capacityMl < 1
+                          ? `${(it.pipettePayload.volumeMl * 1000).toFixed(0)}/${(it.pipettePayload.capacityMl * 1000).toFixed(0)} µL`
+                          : `${it.pipettePayload.volumeMl.toFixed(1)}/${it.pipettePayload.capacityMl.toFixed(0)} mL`}
                       </span>
                     )}
                   </div>
-                  {(it.itemModel === 'dropper_pipette' || it.itemModel === 'pipette_pump') && (
+                  {resolveToolBehavior(it.toolId, it.name, it.itemModel).kind === 'test_tube_rack' && (
+                    <div className="mt-1 flex items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-5 flex-1 px-1.5 text-[8.5px]"
+                        onClick={() => useLabStore.getState().rackVesselInSlot(it.id)}
+                      >
+                        Add Test Tube
+                      </Button>
+                    </div>
+                  )}
+                  {(it.itemModel === 'dropper_pipette' || it.itemModel === 'pipette_pump') &&
+                    resolveToolBehavior(it.toolId, it.name, it.itemModel).kind !== 'melting_point' && (
                     <div className="mt-1 grid grid-cols-3 gap-1">
                       <Button
                         size="sm"
@@ -2065,6 +2139,341 @@ export function LabHUD() {
           )}
         </div>
       )}
+
+      {/* Floating Pour Control Dock (bottom-center while tilt-pour is staged or streaming) */}
+      {!showElectroSandbox && activePour && (activePour.staged || activePour.isStreaming) && (() => {
+        const src = vessels.find((v) => v.id === activePour.sourceId);
+        if (!src) return null;
+        const otherVessels = vessels.filter((v) => v.id !== src.id && !v.shattered);
+        const targetId = activePour.targetId ?? otherVessels[0]?.id ?? (burette.visible ? '__burette__' : '');
+        const dst = targetId && targetId !== '__burette__' ? vessels.find((v) => v.id === targetId) : null;
+        const startHold = () => {
+          if (!targetId) return;
+          useLabStore.getState().startContinuousPour(src.id, targetId, activePour.flowRate);
+        };
+        const stopHold = () => {
+          const cur = useLabStore.getState().activePour;
+          if (cur?.isStreaming && cur.targetVolumeMl == null) {
+            useLabStore.getState().stopPour(true);
+          }
+        };
+        const runMeasured = (volMl: number) => {
+          if (!targetId || volMl <= 0) return;
+          useLabStore.getState().startContinuousPour(src.id, targetId, Math.max(activePour.flowRate, 12), volMl);
+        };
+        return (
+          <div className="pointer-events-auto fixed bottom-16 left-1/2 z-30 w-[min(94vw,620px)] -translate-x-1/2">
+            <div className="lab-glass space-y-2 rounded-2xl border border-cyan-400/45 bg-slate-950/90 p-3 shadow-2xl shadow-cyan-950/50 backdrop-blur-xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/40" style={{ backgroundColor: src.baseColorHex }} />
+                  <span className="font-semibold text-white truncate">{shortVesselLabel(src.label)}</span>
+                  <span className="font-mono text-cyan-300">({src.volumeMl.toFixed(1)} mL)</span>
+                  <span className="text-slate-400">→</span>
+                  <select
+                    value={targetId}
+                    onChange={(e) => useLabStore.getState().setPourTarget(e.target.value)}
+                    className="max-w-[175px] truncate rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-white"
+                  >
+                    {otherVessels.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {shortVesselLabel(v.label)} ({v.volumeMl.toFixed(1)}/{v.capacityMl} mL)
+                      </option>
+                    ))}
+                    {burette.visible && (
+                      <option value="__burette__">
+                        Burette ({burette.volumeMl.toFixed(1)}/{burette.capacityMl} mL)
+                      </option>
+                    )}
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="secondary" className="bg-cyan-500/20 font-mono text-[9.5px] text-cyan-200">
+                    Poured: {activePour.pouredSoFarMl.toFixed(1)} mL
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-[9.5px] text-slate-300 hover:text-white"
+                    onClick={() => useLabStore.getState().stopPour(false)}
+                  >
+                    Return Vessel
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant={activePour.isStreaming ? 'default' : 'secondary'}
+                  className={cn(
+                    'h-9 min-w-[148px] select-none touch-none px-4 text-[11px] font-bold tracking-wide',
+                    activePour.isStreaming
+                      ? 'bg-cyan-500 text-slate-950 ring-2 ring-cyan-300 hover:bg-cyan-400'
+                      : 'border border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/35'
+                  )}
+                  onPointerDown={startHold}
+                  onPointerUp={stopHold}
+                  onPointerLeave={stopHold}
+                  onPointerCancel={stopHold}
+                >
+                  {activePour.isStreaming ? 'POURING… (Release to Pause)' : 'HOLD TO POUR (Space)'}
+                </Button>
+                <div className="flex flex-1 min-w-[180px] items-center gap-2">
+                  <div className="flex-1">
+                    <Slider
+                      label="Tilt / Flow"
+                      displayValue={`${activePour.flowRate.toFixed(1)} mL/s`}
+                      min={0.5}
+                      max={35}
+                      step={0.5}
+                      value={activePour.flowRate}
+                      onChange={(flow) => useLabStore.getState().setPourFlow(flow)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  {[
+                    { label: 'Drop 1', rate: 1 },
+                    { label: 'Slow 4', rate: 4 },
+                    { label: 'Steady 12', rate: 12 },
+                    { label: 'Fast 30', rate: 30 },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => useLabStore.getState().setPourFlow(p.rate)}
+                      className={cn(
+                        'rounded border px-1.5 py-0.5 text-[9px] font-medium cursor-pointer',
+                        Math.abs(activePour.flowRate - p.rate) < 0.8
+                          ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100'
+                          : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {[0.5, 1, 5, 10, 25].map((vol) => (
+                    <Button key={vol} size="sm" variant="outline" className="h-5 px-1.5 text-[8.5px]" onClick={() => runMeasured(vol)}>
+                      +{vol}
+                    </Button>
+                  ))}
+                  <Button size="sm" variant="outline" className="h-5 px-1.5 text-[8.5px]" onClick={() => runMeasured(src.volumeMl * 0.5)}>Half</Button>
+                  <Button size="sm" variant="outline" className="h-5 px-1.5 text-[8.5px]" onClick={() => runMeasured(src.volumeMl)}>All</Button>
+                  <input
+                    type="number"
+                    min={0.1}
+                    max={Math.max(1, src.capacityMl)}
+                    step={0.5}
+                    value={customPourMl}
+                    onChange={(e) => setCustomPourMl(e.target.value)}
+                    aria-label="Custom pour volume mL"
+                    className="h-5 w-12 rounded border border-slate-700 bg-slate-900 px-1 font-mono text-[9px] text-white"
+                  />
+                  {activePour.isStreaming ? (
+                    <Button size="sm" variant="destructive" className="h-5 px-2 text-[8.5px]" onClick={() => useLabStore.getState().stopPour(true)}>
+                      Stop
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="default"
+                      className="h-5 bg-cyan-600 px-2 text-[8.5px] text-white hover:bg-cyan-500"
+                      onClick={() => runMeasured(parseFloat(customPourMl) || 5)}
+                    >
+                      Pour{dst ? '' : ' mL'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Floating Pipette Control Dock (bottom-center when a pipette/gun is selected or animating, and Pour dock is closed) */}
+      {!showElectroSandbox && !(activePour && (activePour.staged || activePour.isStreaming)) && (() => {
+        const activePipItem = activePipetteAction
+          ? benchItems.find((it) => it.id === activePipetteAction.itemId)
+          : undefined;
+        const selectedPipItem = selectedBenchItemId
+          ? benchItems.find((it) => it.id === selectedBenchItemId)
+          : undefined;
+        const pip = activePipItem ?? selectedPipItem;
+        if (!pip) return null;
+        if (pip.itemModel !== 'dropper_pipette' && pip.itemModel !== 'pipette_pump') return null;
+        const pSpec = resolveToolBehavior(pip.toolId, pip.name, pip.itemModel);
+        if (pSpec.kind === 'melting_point') return null;
+
+        const capMl = pSpec.capacityMl ?? (pip.itemModel === 'pipette_pump' ? 10 : 3);
+        const isMicro = capMl < 1;
+        const loadedMl = pip.pipettePayload?.volumeMl ?? 0;
+        const fillPct = Math.max(0, Math.min(100, (loadedMl / capMl) * 100));
+        const activeTargetId =
+          pip.pipetteTargetVesselId ??
+          activePipetteAction?.targetVesselId ??
+          selectedVesselId ??
+          vessels[0]?.id ??
+          null;
+        const presets =
+          capMl <= 0.02
+            ? [
+                { label: '2 µL', ml: 0.002 },
+                { label: '5 µL', ml: 0.005 },
+                { label: '10 µL', ml: 0.01 },
+              ]
+            : isMicro
+              ? [
+                  { label: `${Math.round(capMl * 250)} µL`, ml: Number((capMl * 0.25).toFixed(3)) },
+                  { label: `${Math.round(capMl * 500)} µL`, ml: Number((capMl * 0.5).toFixed(3)) },
+                  { label: 'Full', ml: capMl },
+                ]
+              : capMl <= 3
+                ? [
+                    { label: '0.1 mL', ml: 0.1 },
+                    { label: '0.5 mL', ml: 0.5 },
+                    { label: '1.0 mL', ml: 1.0 },
+                    { label: 'Full', ml: capMl },
+                  ]
+                : [
+                    { label: '0.5 mL', ml: 0.5 },
+                    { label: '1 mL', ml: 1.0 },
+                    { label: '2.5 mL', ml: 2.5 },
+                    { label: '5 mL', ml: Math.min(5, capMl) },
+                    { label: 'Full', ml: capMl },
+                  ];
+        const chosenMl = parseFloat(customPipetteMl) > 0 ? parseFloat(customPipetteMl) : (pSpec.stepMl ?? presets[1]?.ml ?? capMl * 0.5);
+        const readout = isMicro
+          ? `${(loadedMl * 1000).toFixed(0)} / ${(capMl * 1000).toFixed(0)} µL`
+          : `${loadedMl.toFixed(1)} / ${capMl.toFixed(1)} mL`;
+
+        return (
+          <div className="pointer-events-auto fixed bottom-16 left-1/2 z-30 w-[min(94vw,590px)] -translate-x-1/2">
+            <div className="lab-glass space-y-2 rounded-2xl border border-emerald-400/40 bg-slate-950/90 p-3 shadow-2xl backdrop-blur-xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/40"
+                    style={{ backgroundColor: pip.pipettePayload?.colorHex ?? '#334155' }}
+                  />
+                  <span className="font-semibold text-white truncate">{pip.name}</span>
+                  <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className="h-full transition-all"
+                      style={{
+                        width: `${fillPct}%`,
+                        backgroundColor: pip.pipettePayload?.colorHex ?? '#22d3ee',
+                      }}
+                    />
+                  </div>
+                  <span className="font-mono text-[9.5px] text-emerald-200">{readout}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-[9.5px] text-slate-300 hover:text-white"
+                  onClick={() => {
+                    useLabStore.getState().clearPipetteAction();
+                    useLabStore.getState().selectBenchItem(null);
+                  }}
+                >
+                  Rest Pipette
+                </Button>
+              </div>
+
+              {vessels.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="mr-1 text-[9px] uppercase tracking-wider text-slate-400">Target:</span>
+                  {vessels
+                    .filter((v) => !v.shattered)
+                    .map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => useLabStore.getState().setPipetteTarget(pip.id, v.id)}
+                        className={cn(
+                          'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] transition-all cursor-pointer',
+                          activeTargetId === v.id
+                            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                            : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                        )}
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: v.baseColorHex }} />
+                        <span>{shortVesselLabel(v.label)}</span>
+                        <span className="font-mono text-[8.5px] text-slate-400">{v.volumeMl.toFixed(0)}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {presets.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => setCustomPipetteMl(String(p.ml))}
+                      className={cn(
+                        'rounded border px-1.5 py-0.5 text-[9px] font-medium cursor-pointer',
+                        Math.abs(chosenMl - p.ml) < 1e-5
+                          ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                          : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={isMicro ? 0.001 : 0.05}
+                    max={capMl}
+                    step={isMicro ? 0.001 : 0.1}
+                    value={customPipetteMl}
+                    placeholder={String(chosenMl)}
+                    onChange={(e) => setCustomPipetteMl(e.target.value)}
+                    aria-label="Custom pipette volume mL"
+                    className="h-5 w-14 rounded border border-slate-700 bg-slate-900 px-1 font-mono text-[9px] text-white"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="h-6 bg-emerald-600 px-2.5 text-[9.5px] text-white hover:bg-emerald-500"
+                    disabled={!activeTargetId}
+                    onClick={() => useLabStore.getState().aspiratePipette(pip.id, activeTargetId ?? undefined, chosenMl)}
+                  >
+                    Draw (Aspirate)
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="h-6 bg-cyan-600 px-2.5 text-[9.5px] text-white hover:bg-cyan-500"
+                    disabled={!activeTargetId || loadedMl <= 0.0001}
+                    onClick={() => useLabStore.getState().dispensePipette(pip.id, activeTargetId ?? undefined, chosenMl)}
+                  >
+                    Dispense (Drop)
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-[9px] text-slate-300 hover:text-white"
+                    disabled={loadedMl <= 0.0001}
+                    onClick={() => useLabStore.getState().emptyPipette(pip.id)}
+                  >
+                    Rinse / Empty
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Bottom Floating Dock: Single-line Camera Presets + Replay Studio Bar */}
       <footer className="flex flex-wrap items-end justify-between gap-2">

@@ -39,6 +39,10 @@ import {
   computeLighterFlameZone,
   LIGHTER_NOZZLE_TOP_Y,
 } from '@/engine/chemistry/flameZones';
+import {
+  getRackSlotLocalOffset,
+  resolveToolBehavior,
+} from '@/engine/chemistry/toolSpecs';
 import type { VesselState } from '@/engine/types';
 
 function makeTestVessel(overrides: Partial<VesselState> = {}): VesselState {
@@ -894,5 +898,100 @@ describe('ChemVerse 3D — Expanded Catalog, Indicators & Signature Reactions', 
     expect(lAbove.powerWatts).toBe(20);
     expect(computeLighterFlameZone(0.15, 0).zoneId).toBe('off');
     expect(computeBunsenFlameZone(0.195, 1.0, 0).zoneId).toBe('off');
+  });
+
+  it('resolves distinct ToolBehaviorSpec and aligned rack slot offsets across all 226 tools', () => {
+    const tools = getToolsCatalog();
+    expect(tools.length).toBe(226);
+
+    const benchTools = tools.filter((t) => t.spawnType === 'bench_item');
+    expect(benchTools.length).toBe(158);
+
+    // Every single one of the 226 tools resolves cleanly without throwing or empty label
+    for (const tool of tools) {
+      const spec = resolveToolBehavior(tool.id, tool.name, tool.itemModel);
+      expect(spec.toolId).toBe(tool.id);
+      expect(spec.kind).toBeTruthy();
+      expect(spec.labelTitle).toBeTruthy();
+    }
+
+    // Specialized wash bottles
+    expect(resolveToolBehavior('wash_bottle_di').dispenseReagentId).toBe('h2o');
+    expect(resolveToolBehavior('wash_bottle_ethanol').dispenseReagentId).toBe('ethanol');
+    expect(resolveToolBehavior('wash_bottle_ethanol').capColor).toBe('#15803d');
+    expect(resolveToolBehavior('wash_bottle_acetone').dispenseReagentId).toBe('acetone');
+    expect(resolveToolBehavior('wash_bottle_acetone').capColor).toBe('#b91c1c');
+
+    // Kipp generators (buoyant H2 vs dense H2S & CO2)
+    expect(resolveToolBehavior('kipp_generator_h2').gasId).toBe('h2');
+    expect(resolveToolBehavior('kipp_generator_h2').buoyancyFactor).toBeGreaterThan(1);
+    expect(resolveToolBehavior('kipp_generator_h2s').gasId).toBe('h2s');
+    expect(resolveToolBehavior('kipp_generator_h2s').buoyancyFactor).toBeLessThan(0);
+    expect(resolveToolBehavior('kipp_generator_1000').capacityMl).toBe(1000);
+
+    // Water/oil baths & ice/cryo baths
+    expect(resolveToolBehavior('water_bath_enzyme_37').targetTempC).toBe(37);
+    expect(resolveToolBehavior('water_bath_boiling_100').targetTempC).toBe(95);
+    expect(resolveToolBehavior('water_bath_oil_150').targetTempC).toBe(150);
+    expect(resolveToolBehavior('water_bath_oil_150').bathLabel).toBe('OIL BATH');
+    expect(resolveToolBehavior('water_bath_shaking').shakingRpm).toBe(180);
+    expect(resolveToolBehavior('ice_bath').targetTempC).toBe(0);
+    expect(resolveToolBehavior('ice_bath_salt').targetTempC).toBe(-10);
+    expect(resolveToolBehavior('ice_bath_cryo').targetTempC).toBe(-78);
+    expect(resolveToolBehavior('ice_bath_cryo').emitsCryoMist).toBe(true);
+
+    // Burners, lasers, balances, probes
+    expect(resolveToolBehavior('meker_burner').flameTempC).toBe(1750);
+    expect(resolveToolBehavior('alcohol_lamp').flameTempC).toBe(650);
+    expect(resolveToolBehavior('tripod_gauze').isTripod).toBe(true);
+    expect(resolveToolBehavior('uv_lamp_365').isUvLamp).toBe(true);
+    expect(resolveToolBehavior('uv_lamp_365').wavelengthNm).toBe(365);
+    expect(resolveToolBehavior('laser_pointer_green').wavelengthNm).toBe(532);
+    expect(resolveToolBehavior('analytical_balance').precisionDecimals).toBe(4);
+    expect(resolveToolBehavior('top_pan_balance').precisionDecimals).toBe(2);
+    expect(resolveToolBehavior('ph_probe').probeKey).toBe('ph');
+    expect(resolveToolBehavior('conductivity_probe').probeKey).toBe('conductivity');
+
+    // Pipettes, pumps, gas syringes, reagent bottles, accessories
+    expect(resolveToolBehavior('micropipette_10').capacityMl).toBe(0.01);
+    expect(resolveToolBehavior('pipette_pump_red_25').accentColor).toBe('#dc2626');
+    expect(resolveToolBehavior('pipette_pump_serological_50').capacityMl).toBe(50);
+    expect(resolveToolBehavior('melt_point_capillary').kind).toBe('melting_point');
+    expect(resolveToolBehavior('gas_syringe_precision_10').capacityMl).toBe(10);
+    expect(resolveToolBehavior('gas_syringe_250').capacityMl).toBe(250);
+    expect(resolveToolBehavior('bottle_solvents_hexane').dispenseReagentId).toBe('hexane');
+    expect(resolveToolBehavior('bottle_dewar_ln2').kind).toBe('dewar_ln2');
+    expect(resolveToolBehavior('desiccator_glass').kind).toBe('desiccator');
+    expect(resolveToolBehavior('titration_tile_white').kind).toBe('titration_tile');
+    expect(resolveToolBehavior('filter_paper_whatman').kind).toBe('filter_paper');
+    expect(resolveToolBehavior('weighing_boat_pack').kind).toBe('weighing_boat');
+    expect(resolveToolBehavior('weighing_boat_pack').massG).toBe(1.2);
+    expect(resolveToolBehavior('watch_glass_100').kind).toBe('watch_glass');
+    expect(resolveToolBehavior('magnetic_retriever').kind).toBe('stir_retriever');
+    expect(resolveToolBehavior('ph_strip_litmus_red').kind).toBe('litmus_red');
+    expect(resolveToolBehavior('ph_strip_litmus_blue').kind).toBe('litmus_blue');
+    expect(resolveToolBehavior('centrifuge_high_speed').rpm).toBe(12000);
+    expect(resolveToolBehavior('drying_tube_cacl2').kind).toBe('drying_tube');
+    expect(resolveToolBehavior('distillation_rig_vacuum').targetTempC).toBe(55);
+    expect(resolveToolBehavior('crucible_alumina_50').maxTempC).toBe(1600);
+
+    // Rack slot geometry alignment: 12-slot 2x6 and 6-slot 1x6
+    const rack12 = resolveToolBehavior('test_tube_rack');
+    expect(rack12.slotCount).toBe(12);
+    expect(rack12.rackRows).toBe(2);
+    expect(rack12.rackCols).toBe(6);
+    const s0 = getRackSlotLocalOffset(12, 0);
+    const s5 = getRackSlotLocalOffset(12, 5);
+    const s6 = getRackSlotLocalOffset(12, 6);
+    const s11 = getRackSlotLocalOffset(12, 11);
+    expect(s0).toEqual([-0.08, 0.016, -0.022]);
+    expect(s5).toEqual([0.08, 0.016, -0.022]);
+    expect(s6).toEqual([-0.08, 0.016, 0.022]);
+    expect(s11).toEqual([0.08, 0.016, 0.022]);
+
+    const rack6 = resolveToolBehavior('cuvette_rack_6');
+    expect(rack6.isCuvetteRack).toBe(true);
+    expect(getRackSlotLocalOffset(6, 0)).toEqual([-0.08, 0.016, 0]);
+    expect(getRackSlotLocalOffset(6, 5)).toEqual([0.08, 0.016, 0]);
   });
 });

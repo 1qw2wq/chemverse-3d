@@ -9,6 +9,11 @@ import {
   type SpawnedBenchItem,
 } from '@/store/labStore';
 import {
+  getRackSlotLocalOffset,
+  resolveToolBehavior,
+} from '@/engine/chemistry/toolSpecs';
+import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
+import {
   getBenchItemRadius,
   getEffectiveBalance,
   getEffectiveRingHeight,
@@ -91,7 +96,7 @@ function createVacuumGaugeTexture(size = 128): THREE.CanvasTexture {
   return tex;
 }
 
-function createGasSyringeScaleTex(): THREE.CanvasTexture {
+function createGasSyringeScaleTex(maxMl = 100): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
@@ -102,17 +107,20 @@ function createGasSyringeScaleTex(): THREE.CanvasTexture {
     ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let ml = 0; ml <= 100; ml += 5) {
-      const x = 36 + (ml / 100) * 440;
-      const major = ml % 20 === 0;
+    const steps = 20;
+    for (let i = 0; i <= steps; i++) {
+      const frac = i / steps;
+      const x = 36 + frac * 440;
+      const major = i % 4 === 0;
       ctx.lineWidth = major ? 3 : 1.6;
       ctx.beginPath();
       ctx.moveTo(x, 12);
       ctx.lineTo(x, major ? 44 : 30);
       ctx.stroke();
       if (major) {
+        const val = Math.round(maxMl * frac);
         ctx.font = '700 20px ui-monospace, monospace';
-        ctx.fillText(`${ml}`, x, 48);
+        ctx.fillText(`${val}`, x, 48);
       }
     }
     ctx.font = '600 14px ui-monospace, monospace';
@@ -426,6 +434,9 @@ interface BenchItemMeshProps {
 function BenchItemMesh({ item }: BenchItemMeshProps) {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const [pipetteHoverHint, setPipetteHoverHint] = useState<string | null>(null);
+  const lastPipetteHintRef = useRef<string | null>(null);
+  const pipetteBulbRef = useRef<THREE.Mesh>(null);
   const isSelected = useLabStore(
     (s) => (s as unknown as { selectedBenchItemId?: string | null }).selectedBenchItemId === item.id
   );
@@ -457,6 +468,12 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
   const pulseRef = useRef(0);
   const lastDrawRef = useRef(-10);
   const needleAngleRef = useRef(-2.15);
+
+  const toolSpec = useMemo(
+    () => resolveToolBehavior(item.toolId, item.name, item.itemModel),
+    [item.toolId, item.name, item.itemModel]
+  );
+  const scaleFactor = toolSpec.scaleFactor ?? 1.0;
 
   const modelGeos = useMemo(() => buildSculptedGeos(item.itemModel), [item.itemModel]);
 
@@ -558,17 +575,27 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
     [item.itemModel]
   );
   const syringeScaleTex = useMemo(
-    () => ((item.itemModel as string) === 'gas_syringe' ? createGasSyringeScaleTex() : null),
-    [item.itemModel]
+    () =>
+      (item.itemModel as string) === 'gas_syringe'
+        ? createGasSyringeScaleTex(toolSpec.capacityMl ?? 100)
+        : null,
+    [item.itemModel, toolSpec.capacityMl]
   );
   const bottleLabel = useMemo(
     () =>
       item.itemModel === 'reagent_bottle'
-        ? createBottleLabelTex(item.name, 'LAB REAGENT')
+        ? createBottleLabelTex(toolSpec.labelTitle || item.name, 'LAB REAGENT')
         : item.itemModel === 'wash_bottle'
-          ? createBottleLabelTex('DI H₂O', 'DISTILLED WATER')
+          ? createBottleLabelTex(
+              toolSpec.labelTitle || 'DI H₂O',
+              toolSpec.dispenseReagentId === 'ethanol'
+                ? 'ETHANOL'
+                : toolSpec.dispenseReagentId === 'acetone'
+                  ? 'ACETONE'
+                  : 'DISTILLED WATER'
+            )
           : null,
-    [item.itemModel, item.name]
+    [item.itemModel, item.name, toolSpec.labelTitle, toolSpec.dispenseReagentId]
   );
 
   // Clean disposal of all procedural geometries, materials & textures on unmount
@@ -597,6 +624,14 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       if (!wasDown && !wasDragging) return;
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
+      if (transientSceneState.pipetteHoverVesselId !== null) {
+        transientSceneState.pipetteHoverVesselId = null;
+        transientSceneState.pipetteHoverMode = null;
+      }
+      if (lastPipetteHintRef.current !== null) {
+        lastPipetteHintRef.current = null;
+        setPipetteHoverHint(null);
+      }
       if (!commit) return;
       if (movedRef.current) {
         const p = dragTargetRef.current;
@@ -607,13 +642,14 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
           mountBenchItemOnStand?: (id: string | null) => void;
           aspiratePipette?: (itemId: string, vesselId?: string) => void;
           dispensePipette?: (itemId: string, vesselId?: string) => void;
+          selectBenchItem?: (id: string | null) => void;
         };
         const isPipetteTool =
-          item.itemModel === 'dropper_pipette' ||
+          (item.itemModel === 'dropper_pipette' && toolSpec.kind !== 'melting_point') ||
           (item.itemModel as string) === 'pipette_pump';
         const nearVessel = isPipetteTool
           ? st.vessels.find(
-              (v) => !v.shattered && Math.hypot(p.x - v.position[0], p.z - v.position[2]) <= 0.13
+              (v) => !v.shattered && Math.hypot(p.x - v.position[0], p.z - v.position[2]) <= 0.16
             )
           : undefined;
         if (nearVessel) {
@@ -626,6 +662,7 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
           } else {
             stExt.dispensePipette?.(item.id, nearVessel.id);
           }
+          stExt.selectBenchItem?.(item.id);
           pulseRef.current = 1.0;
           st.moveBenchItem(item.id, [
             THREE.MathUtils.clamp(nearVessel.position[0] + 0.12, -1.2, 1.18),
@@ -681,6 +718,43 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
           false
         );
         dragTargetRef.current.set(res.position[0], res.position[1] + GRAB_LIFT_Y, res.position[2]);
+
+        // Live drag-over preview for dropper_pipette & pipette_pump
+        const isPipetteTool =
+          (item.itemModel === 'dropper_pipette' && toolSpec.kind !== 'melting_point') ||
+          (item.itemModel as string) === 'pipette_pump';
+        if (isPipetteTool) {
+          const st = useLabStore.getState();
+          const nearV = st.vessels.find(
+            (v) =>
+              !v.shattered &&
+              Math.hypot(res.position[0] - v.position[0], res.position[2] - v.position[2]) <= 0.16
+          );
+          if (nearV) {
+            const live = st.benchItems.find((b) => b.id === item.id) as
+              | (SpawnedBenchItem & { pipettePayload?: { volumeMl?: number } })
+              | undefined;
+            const mode: 'draw' | 'dispense' =
+              (live?.pipettePayload?.volumeMl ?? 0) < 0.05 ? 'draw' : 'dispense';
+            transientSceneState.pipetteHoverVesselId = nearV.id;
+            transientSceneState.pipetteHoverMode = mode;
+            const msg =
+              mode === 'draw'
+                ? `Drop to Draw from ${nearV.label}`
+                : `Drop to Dispense into ${nearV.label}`;
+            if (msg !== lastPipetteHintRef.current) {
+              lastPipetteHintRef.current = msg;
+              setPipetteHoverHint(msg);
+            }
+          } else {
+            transientSceneState.pipetteHoverVesselId = null;
+            transientSceneState.pipetteHoverMode = null;
+            if (lastPipetteHintRef.current !== null) {
+              lastPipetteHintRef.current = null;
+              setPipetteHoverHint(null);
+            }
+          }
+        }
       }
     };
     const onUp = () => finish(true);
@@ -815,8 +889,115 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       }
     }
 
-    // Click pulse animations across hand tools
-    if (pulseRef.current > 0) {
+    // Click pulse + Choreographed Flying Pipette Animation (aspirating / dispensing / poised)
+    const isRealPipette =
+      (item.itemModel === 'dropper_pipette' && toolSpec.kind !== 'melting_point') ||
+      (item.itemModel as string) === 'pipette_pump';
+    const pipAct = isRealPipette
+      ? (
+          liveStore as unknown as {
+            activePipetteAction?: {
+              itemId: string;
+              phase: 'aspirating' | 'dispensing' | 'poised';
+              targetVesselId: string;
+              volumeMl: number;
+              colorHex: string;
+              startedAtMs: number;
+              durationMs: number;
+            } | null;
+          }
+        ).activePipetteAction
+      : null;
+    const myPipAct = pipAct && pipAct.itemId === item.id ? pipAct : null;
+    const pipTargetV = myPipAct
+      ? liveStore.vessels.find((v) => v.id === myPipAct.targetVesselId && !v.shattered)
+      : undefined;
+
+    if (isRealPipette && toolAnimRef.current && myPipAct && pipTargetV && !draggingRef.current) {
+      const tSpec = buildVesselSpec(pipTargetV.kind);
+      const tScale = getVesselScale(pipTargetV.capacityMl);
+      const rimWorldY = pipTargetV.position[1] + tSpec.height * tScale;
+      const invS = 1 / Math.max(0.2, scaleFactor);
+      const dx = (pipTargetV.position[0] - liveItem.position[0]) * invS;
+      const dz = (pipTargetV.position[2] - liveItem.position[2]) * invS;
+      const rimLocalY = (rimWorldY - liveItem.position[1]) * invS;
+      const p =
+        myPipAct.durationMs > 0
+          ? THREE.MathUtils.clamp((Date.now() - myPipAct.startedAtMs) / myPipAct.durationMs, 0, 1)
+          : 0.5;
+      const isDropper = item.itemModel === 'dropper_pipette';
+      const tipToOriginY = isDropper ? 0.08 : 0.02;
+
+      let glide = 1;
+      let yAboveRim = 0.055;
+      let bulbSqueeze = 1.0;
+      let showDrip = false;
+      let dripFrac = 0;
+
+      if (myPipAct.phase === 'aspirating') {
+        if (p < 0.28) {
+          glide = p / 0.28;
+          yAboveRim = 0.055;
+        } else if (p < 0.52) {
+          const dp = (p - 0.28) / 0.24;
+          yAboveRim = THREE.MathUtils.lerp(0.055, -0.04, dp);
+          bulbSqueeze = 1.0 - Math.sin(dp * Math.PI * 0.5) * 0.24;
+        } else if (p < 0.78) {
+          const rp = (p - 0.52) / 0.26;
+          yAboveRim = THREE.MathUtils.lerp(-0.04, -0.036, rp);
+          bulbSqueeze = THREE.MathUtils.lerp(0.76, 1.0, rp);
+        } else {
+          const wp = (p - 0.78) / 0.22;
+          yAboveRim = THREE.MathUtils.lerp(-0.036, 0.06, wp);
+        }
+      } else if (myPipAct.phase === 'dispensing') {
+        if (p < 0.22) {
+          glide = p / 0.22;
+          yAboveRim = 0.034;
+        } else if (p < 0.78) {
+          const dp = (p - 0.22) / 0.56;
+          yAboveRim = 0.034;
+          bulbSqueeze = 1.0 - Math.sin(dp * Math.PI) * 0.22;
+          showDrip = true;
+          dripFrac = (dp * 2.5) % 1.0;
+        } else {
+          const wp = (p - 0.78) / 0.22;
+          yAboveRim = THREE.MathUtils.lerp(0.034, 0.06, wp);
+        }
+      } else {
+        // poised breathing bob
+        yAboveRim = 0.055 + Math.sin(t * 2.6) * 0.0025;
+      }
+
+      const targetX = dx * glide;
+      const targetY = (rimLocalY + yAboveRim + tipToOriginY) * glide;
+      const targetZ = dz * glide;
+      toolAnimRef.current.position.set(
+        THREE.MathUtils.lerp(toolAnimRef.current.position.x, targetX, Math.min(1, dt * 14)),
+        THREE.MathUtils.lerp(toolAnimRef.current.position.y, targetY, Math.min(1, dt * 14)),
+        THREE.MathUtils.lerp(toolAnimRef.current.position.z, targetZ, Math.min(1, dt * 14))
+      );
+      toolAnimRef.current.rotation.set(0, 0, isDropper ? Math.PI / 2 * glide : 0);
+      if (pipetteBulbRef.current) {
+        pipetteBulbRef.current.scale.set(1, bulbSqueeze, bulbSqueeze);
+      }
+      if (actionDropRef.current) {
+        actionDropRef.current.visible = showDrip;
+        if (showDrip) {
+          const worldTipY = liveItem.position[1] + targetY * scaleFactor - tipToOriginY * scaleFactor;
+          const dripDrop = 0.095;
+          actionDropRef.current.position.set(
+            dx,
+            targetY - tipToOriginY - dripFrac * dripFrac * (dripDrop * invS),
+            dz
+          );
+          (actionDropRef.current.material as THREE.MeshStandardMaterial).color.set(
+            myPipAct.colorHex || '#7dd3fc'
+          );
+          void worldTipY;
+        }
+      }
+    } else if (pulseRef.current > 0) {
       if (item.itemModel === 'wash_bottle' && toolAnimRef.current) {
         toolAnimRef.current.rotation.z = -Math.sin(pulseRef.current * Math.PI) * 0.24;
       }
@@ -847,10 +1028,35 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       }
     } else {
       if (toolAnimRef.current) {
-        toolAnimRef.current.rotation.set(0, 0, 0);
-        toolAnimRef.current.position.set(0, 0, 0);
+        const restLerp = Math.min(1, dt * 10);
+        toolAnimRef.current.position.x = THREE.MathUtils.lerp(
+          toolAnimRef.current.position.x,
+          0,
+          restLerp
+        );
+        toolAnimRef.current.position.y = THREE.MathUtils.lerp(
+          toolAnimRef.current.position.y,
+          0,
+          restLerp
+        );
+        toolAnimRef.current.position.z = THREE.MathUtils.lerp(
+          toolAnimRef.current.position.z,
+          0,
+          restLerp
+        );
+        toolAnimRef.current.rotation.z = THREE.MathUtils.lerp(
+          toolAnimRef.current.rotation.z,
+          0,
+          restLerp
+        );
+        toolAnimRef.current.rotation.y = THREE.MathUtils.lerp(
+          toolAnimRef.current.rotation.y,
+          0,
+          restLerp
+        );
         toolAnimRef.current.scale.set(1, 1, 1);
       }
+      if (pipetteBulbRef.current) pipetteBulbRef.current.scale.set(1, 1, 1);
       if (calStirrerRef.current) calStirrerRef.current.position.y = 0;
       if (actionDropRef.current) actionDropRef.current.visible = false;
     }
@@ -858,14 +1064,33 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
     // Dynamic pH strip color sampled from selected vessel or item.sampledColorHex
     if (item.itemModel === 'ph_strip_pack' && phStripTipRef.current) {
       const sel = liveStore.vessels.find((v) => v.id === liveStore.selectedVesselId);
-      const col = liveItem.sampledColorHex ?? (sel ? phToStripColor(sel.pH) : '#b8b18f');
+      const fallbackStrip =
+        toolSpec.kind === 'litmus_red'
+          ? '#dc2626'
+          : toolSpec.kind === 'litmus_blue'
+            ? '#2563eb'
+            : '#b8b18f';
+      const col =
+        liveItem.sampledColorHex ??
+        (sel
+          ? toolSpec.kind === 'litmus_red'
+            ? sel.pH > 7.2
+              ? '#2563eb'
+              : '#dc2626'
+            : toolSpec.kind === 'litmus_blue'
+              ? sel.pH < 6.8
+                ? '#dc2626'
+                : '#2563eb'
+              : phToStripColor(sel.pH)
+          : fallbackStrip);
       (phStripTipRef.current.material as THREE.MeshStandardMaterial).color.set(col);
     }
 
-    // Live Gas Syringe sliding plunger proportional to collected gas volume (0..100 mL)
+    // Live Gas Syringe sliding plunger proportional to exact capacityMl (10/25/50/100/250 mL)
     if ((item.itemModel as string) === 'gas_syringe' && syringePlungerRef.current) {
-      const volMl = THREE.MathUtils.clamp(liveItem.numericValue ?? (liveItem.active ? 42 : 0), 0, 100);
-      const targetX = -0.068 + (volMl / 100) * 0.11;
+      const capMl = Math.max(1, toolSpec.capacityMl ?? 100);
+      const volMl = THREE.MathUtils.clamp(liveItem.numericValue ?? (liveItem.active ? capMl * 0.42 : 0), 0, capMl);
+      const targetX = -0.068 + (volMl / capMl) * 0.11;
       syringePlungerRef.current.position.x = THREE.MathUtils.lerp(
         syringePlungerRef.current.position.x,
         targetX,
@@ -873,23 +1098,24 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       );
     }
 
-    // Live Water Bath digital temperature LCD
+    // Live Water / Oil Bath digital temperature LCD
     if ((item.itemModel as string) === 'water_bath' && waterBathDisplay && t - lastDrawRef.current > 0.35) {
       lastDrawRef.current = t;
-      const tempC = liveItem.numericValue ?? (liveItem.active ? 60.0 : 25.0);
+      const idleTarget = toolSpec.targetTempC ?? 60.0;
+      const tempC = liveItem.numericValue ?? (liveItem.active ? idleTarget : 25.0);
       const ctx = waterBathDisplay.canvas.getContext('2d');
       if (ctx) {
         ctx.fillStyle = '#0f171a';
         ctx.fillRect(0, 0, 256, 96);
-        ctx.strokeStyle = '#475b66';
+        ctx.strokeStyle = toolSpec.bathLabel?.includes('OIL') ? '#8c6b32' : '#475b66';
         ctx.lineWidth = 3;
         ctx.strokeRect(2, 2, 252, 92);
-        ctx.fillStyle = '#8fa9b8';
+        ctx.fillStyle = toolSpec.bathLabel?.includes('OIL') ? '#e0b86b' : '#8fa9b8';
         ctx.font = '600 13px ui-monospace, monospace';
         ctx.textAlign = 'left';
-        ctx.fillText('BATH TEMP', 14, 24);
+        ctx.fillText(toolSpec.bathLabel || 'BATH TEMP', 14, 24);
         ctx.textAlign = 'right';
-        ctx.fillText(liveItem.active ? 'HEAT' : 'IDLE', 240, 24);
+        ctx.fillText(liveItem.active ? 'HEAT' : `SET ${Math.round(idleTarget)}°`, 240, 24);
         ctx.fillStyle = liveItem.active ? '#d18a52' : '#94a3b8';
         ctx.font = '700 36px ui-monospace, monospace';
         ctx.textAlign = 'center';
@@ -929,25 +1155,23 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       uvDisplay.tex.needsUpdate = true;
     }
 
-    // Digital Benchtop pH Meter live LCD (pH + Nernstian mV)
+    // Digital Benchtop pH Meter live LCD (checks actual vessel proximity to right-side probe tip!)
     if ((item.itemModel as string) === 'ph_meter_console' && phDisplay) {
-      mats.ledStatus.emissive.set(liveItem.active ? '#10b981' : '#334155');
-      mats.ledStatus.emissiveIntensity = liveItem.active ? 1.15 : 0.0;
+      const probeX = liveItem.position[0] + 0.168;
+      const probeZ = liveItem.position[2] + 0.014;
+      const nearVessel = liveStore.vessels.find(
+        (v) => !v.shattered && Math.hypot(v.position[0] - probeX, v.position[2] - probeZ) <= 0.26
+      );
+      const measuring = Boolean(nearVessel);
+      mats.ledStatus.emissive.set(measuring ? '#10b981' : '#334155');
+      mats.ledStatus.emissiveIntensity = measuring ? 1.15 : 0.0;
       if (t - lastDrawRef.current > 0.25) {
         lastDrawRef.current = t;
-        const sel = liveStore.vessels.find((v) => v.id === liveStore.selectedVesselId);
-        const phVal =
-          liveItem.numericValue !== undefined && Number.isFinite(liveItem.numericValue)
-            ? liveItem.numericValue
-            : sel
-              ? sel.pH
-              : 7.0;
-        const mV = 59.16 * (7.0 - phVal);
         const ctx = phDisplay.canvas.getContext('2d');
         if (ctx) {
           ctx.fillStyle = '#0c1c24';
           ctx.fillRect(0, 0, 256, 112);
-          ctx.strokeStyle = '#2d6375';
+          ctx.strokeStyle = measuring ? '#2d6375' : '#334155';
           ctx.lineWidth = 3;
           ctx.strokeRect(2, 2, 252, 108);
           ctx.fillStyle = '#7dd3fc';
@@ -955,23 +1179,42 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
           ctx.textAlign = 'left';
           ctx.fillText('BENCHTOP pH', 14, 22);
           ctx.textAlign = 'right';
-          ctx.fillStyle = liveItem.active ? '#4ade80' : '#94a3b8';
-          ctx.fillText(liveItem.active ? 'MEAS' : 'STBY', 242, 22);
-          ctx.fillStyle = '#e0f2fe';
-          ctx.font = '700 42px ui-monospace, monospace';
-          ctx.textAlign = 'left';
-          ctx.fillText(`${THREE.MathUtils.clamp(phVal, 0, 14).toFixed(2)}`, 14, 68);
-          ctx.font = '600 18px ui-monospace, monospace';
-          ctx.fillStyle = '#7dd3fc';
-          ctx.fillText('pH', 132, 66);
-          ctx.textAlign = 'right';
-          ctx.fillStyle = '#fbbf24';
-          ctx.font = '600 15px ui-monospace, monospace';
-          ctx.fillText(`${mV >= 0 ? '+' : ''}${mV.toFixed(1)} mV`, 242, 95);
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '500 13px ui-monospace, monospace';
-          ctx.fillText(phVal < 6.5 ? 'ACIDIC' : phVal > 7.5 ? 'BASIC' : 'NEUTRAL', 14, 95);
+          ctx.fillStyle = measuring ? '#4ade80' : '#94a3b8';
+          ctx.fillText(measuring ? 'MEAS' : 'STBY', 242, 22);
+          if (measuring && nearVessel) {
+            const phVal =
+              liveItem.numericValue !== undefined && Number.isFinite(liveItem.numericValue)
+                ? liveItem.numericValue
+                : nearVessel.pH;
+            const mV = 59.16 * (7.0 - phVal);
+            ctx.fillStyle = '#e0f2fe';
+            ctx.font = '700 42px ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(`${THREE.MathUtils.clamp(phVal, 0, 14).toFixed(2)}`, 14, 68);
+            ctx.font = '600 18px ui-monospace, monospace';
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillText('pH', 132, 66);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = '600 15px ui-monospace, monospace';
+            ctx.fillText(`${mV >= 0 ? '+' : ''}${mV.toFixed(1)} mV`, 242, 95);
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '500 13px ui-monospace, monospace';
+            ctx.fillText(phVal < 6.5 ? 'ACIDIC' : phVal > 7.5 ? 'BASIC' : 'NEUTRAL', 14, 95);
+          } else {
+            ctx.fillStyle = '#64748b';
+            ctx.font = '700 38px ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('--.--', 14, 68);
+            ctx.font = '600 18px ui-monospace, monospace';
+            ctx.fillStyle = '#475569';
+            ctx.fillText('pH', 142, 66);
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 13px ui-monospace, monospace';
+            ctx.fillText('PLACE BEAKER', 14, 95);
+          }
         }
         phDisplay.tex.needsUpdate = true;
       }
@@ -994,54 +1237,77 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       }
     }
 
-    // Digital Conductivity / TDS Meter live LCD
+    // Digital Conductivity / TDS Meter live LCD (checks actual vessel proximity to right-side probe tip!)
     if ((item.itemModel as string) === 'conductivity_meter' && condDisplay) {
-      mats.ledStatus.emissive.set(liveItem.active ? '#38bdf8' : '#334155');
-      mats.ledStatus.emissiveIntensity = liveItem.active ? 1.15 : 0.0;
+      const probeX = liveItem.position[0] + 0.168;
+      const probeZ = liveItem.position[2] + 0.014;
+      const nearVessel = liveStore.vessels.find(
+        (v) => !v.shattered && Math.hypot(v.position[0] - probeX, v.position[2] - probeZ) <= 0.26
+      );
+      const measuring = Boolean(nearVessel);
+      mats.ledStatus.emissive.set(measuring ? '#38bdf8' : '#334155');
+      mats.ledStatus.emissiveIntensity = measuring ? 1.15 : 0.0;
       if (t - lastDrawRef.current > 0.25) {
         lastDrawRef.current = t;
-        const msCm =
-          liveItem.numericValue !== undefined && Number.isFinite(liveItem.numericValue)
-            ? Math.max(0, liveItem.numericValue)
-            : 0.0;
-        const statusUpper = (liveItem.statusText ?? '').toUpperCase();
-        const elecClass = statusUpper.includes('STRONG')
-          ? 'STRONG'
-          : statusUpper.includes('WEAK')
-            ? 'WEAK'
-            : statusUpper.includes('NONE')
-              ? 'NONE'
-              : msCm >= 5.0
-                ? 'STRONG'
-                : msCm >= 0.15
-                  ? 'WEAK'
-                  : 'NONE';
         const ctx = condDisplay.canvas.getContext('2d');
         if (ctx) {
           ctx.fillStyle = '#0e1920';
           ctx.fillRect(0, 0, 256, 112);
-          ctx.strokeStyle = '#335c73';
+          ctx.strokeStyle = measuring ? '#335c73' : '#334155';
           ctx.lineWidth = 3;
           ctx.strokeRect(2, 2, 252, 108);
           ctx.fillStyle = '#93c5fd';
           ctx.font = '600 13px ui-monospace, monospace';
           ctx.textAlign = 'left';
           ctx.fillText('CONDUCTIVITY', 14, 22);
-          ctx.textAlign = 'right';
-          ctx.fillStyle =
-            elecClass === 'STRONG' ? '#4ade80' : elecClass === 'WEAK' ? '#fbbf24' : '#94a3b8';
-          ctx.fillText(elecClass, 242, 22);
-          ctx.fillStyle = '#f0f9ff';
-          ctx.font = '700 36px ui-monospace, monospace';
-          ctx.textAlign = 'left';
-          ctx.fillText(msCm >= 100 ? msCm.toFixed(0) : msCm.toFixed(2), 14, 68);
-          ctx.font = '600 15px ui-monospace, monospace';
-          ctx.fillStyle = '#7dd3fc';
-          ctx.fillText('mS/cm', 172, 66);
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '500 13px ui-monospace, monospace';
-          ctx.fillText(`TDS ~${Math.round(msCm * 500)} ppm`, 14, 95);
+          if (measuring) {
+            const msCm =
+              liveItem.numericValue !== undefined && Number.isFinite(liveItem.numericValue)
+                ? Math.max(0, liveItem.numericValue)
+                : 0.0;
+            const statusUpper = (liveItem.statusText ?? '').toUpperCase();
+            const elecClass = statusUpper.includes('STRONG')
+              ? 'STRONG'
+              : statusUpper.includes('WEAK')
+                ? 'WEAK'
+                : statusUpper.includes('NONE')
+                  ? 'NONE'
+                  : msCm >= 5.0
+                    ? 'STRONG'
+                    : msCm >= 0.15
+                      ? 'WEAK'
+                      : 'NONE';
+            ctx.textAlign = 'right';
+            ctx.fillStyle =
+              elecClass === 'STRONG' ? '#4ade80' : elecClass === 'WEAK' ? '#fbbf24' : '#94a3b8';
+            ctx.fillText(elecClass, 242, 22);
+            ctx.fillStyle = '#f0f9ff';
+            ctx.font = '700 36px ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(msCm >= 100 ? msCm.toFixed(0) : msCm.toFixed(2), 14, 68);
+            ctx.font = '600 15px ui-monospace, monospace';
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillText('mS/cm', 172, 66);
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '500 13px ui-monospace, monospace';
+            ctx.fillText(`TDS ~${Math.round(msCm * 500)} ppm`, 14, 95);
+          } else {
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText('STBY', 242, 22);
+            ctx.fillStyle = '#64748b';
+            ctx.font = '700 34px ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('--.--', 14, 68);
+            ctx.font = '600 15px ui-monospace, monospace';
+            ctx.fillStyle = '#475569';
+            ctx.fillText('mS/cm', 160, 66);
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 13px ui-monospace, monospace';
+            ctx.fillText('PLACE BEAKER', 14, 95);
+          }
         }
         condDisplay.tex.needsUpdate = true;
       }
@@ -1094,6 +1360,147 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
   };
 
   const renderModel = () => {
+    // Distinct visual sub-variants dispatched by toolSpecs.ts kind
+    if (toolSpec.kind === 'titration_tile') {
+      return (
+        <mesh position={[0, 0.004, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.16, 0.008, 0.16]} />
+          <meshStandardMaterial color="#f4f3ef" roughness={0.28} metalness={0.02} />
+        </mesh>
+      );
+    }
+    if (toolSpec.kind === 'filter_paper') {
+      return (
+        <group>
+          <mesh position={[0, 0.004, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.052, 0.052, 0.008, 28]} />
+            <meshStandardMaterial color="#f3f2ed" roughness={0.94} />
+          </mesh>
+          <mesh position={[0.008, 0.009, 0.004]} rotation={[0.04, 0.25, -0.05]}>
+            <cylinderGeometry args={[0.052, 0.052, 0.0012, 28]} />
+            <meshStandardMaterial color="#faf9f6" roughness={0.95} />
+          </mesh>
+        </group>
+      );
+    }
+    if (toolSpec.kind === 'weighing_boat') {
+      return (
+        <group>
+          <mesh position={[0, 0.004, 0]} rotation={[0, Math.PI / 4, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.044, 0.032, 0.008, 4]} />
+            <meshStandardMaterial color="#f1f5f9" roughness={0.48} metalness={0.0} />
+          </mesh>
+          <mesh position={[0, 0.006, 0]} rotation={[0, Math.PI / 4, 0]}>
+            <cylinderGeometry args={[0.036, 0.028, 0.004, 4]} />
+            <meshStandardMaterial color="#e2e8f0" roughness={0.52} />
+          </mesh>
+        </group>
+      );
+    }
+    if (toolSpec.kind === 'watch_glass') {
+      return (
+        <mesh position={[0, 0.012, 0]} rotation={[Math.PI, 0, 0]} material={mats.glass}>
+          <sphereGeometry args={[0.052, 24, 10, 0, Math.PI * 2, 0, 0.56]} />
+        </mesh>
+      );
+    }
+    if (toolSpec.kind === 'desiccator') {
+      return (
+        <group>
+          {/* Heavy borosilicate lower bowl */}
+          <mesh position={[0, 0.042, 0]} material={mats.glass} receiveShadow>
+            <cylinderGeometry args={[0.088, 0.068, 0.084, 26]} />
+          </mesh>
+          {/* Blue silica-gel desiccant bed at bottom */}
+          <mesh position={[0, 0.018, 0]}>
+            <cylinderGeometry args={[0.064, 0.062, 0.028, 22]} />
+            <meshStandardMaterial color="#2563eb" roughness={0.78} />
+          </mesh>
+          {/* Perforated porcelain plate */}
+          <mesh position={[0, 0.052, 0]} material={mats.porcelain}>
+            <cylinderGeometry args={[0.078, 0.078, 0.006, 24]} />
+          </mesh>
+          {/* Ground flange & dome cover */}
+          <mesh position={[0, 0.086, 0]} material={mats.frostedGlass}>
+            <cylinderGeometry args={[0.092, 0.092, 0.01, 26]} />
+          </mesh>
+          <mesh position={[0, 0.09, 0]} material={mats.glass}>
+            <sphereGeometry args={[0.084, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
+          </mesh>
+          {/* Vacuum stopcock knob on top */}
+          <mesh position={[0, 0.18, 0]} material={mats.glass}>
+            <cylinderGeometry args={[0.012, 0.015, 0.022, 14]} />
+          </mesh>
+          <mesh position={[0, 0.194, 0]} material={mats.pumpBlue}>
+            <boxGeometry args={[0.028, 0.009, 0.011]} />
+          </mesh>
+        </group>
+      );
+    }
+    if (toolSpec.kind === 'dewar_ln2') {
+      return (
+        <group>
+          {/* Silvered vacuum-insulated cryogenic LN2 Dewar flask */}
+          <mesh position={[0, 0.078, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.058, 0.058, 0.156, 26]} />
+            <meshStandardMaterial color="#cbd5e1" roughness={0.22} metalness={0.86} />
+          </mesh>
+          <mesh position={[0, 0.168, 0]}>
+            <cylinderGeometry args={[0.024, 0.056, 0.028, 24]} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.28} metalness={0.8} />
+          </mesh>
+          {/* Insulated neck & blue vent cap */}
+          <mesh position={[0, 0.194, 0]} material={mats.ceramicDark}>
+            <cylinderGeometry args={[0.026, 0.024, 0.028, 18]} />
+          </mesh>
+          <mesh position={[0, 0.214, 0]} material={mats.pumpBlue}>
+            <cylinderGeometry args={[0.022, 0.022, 0.014, 18]} />
+          </mesh>
+          {/* Cryo frost band */}
+          <mesh position={[0, 0.178, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.026, 0.0035, 8, 20]} />
+            <meshStandardMaterial color="#e0f2fe" roughness={0.8} />
+          </mesh>
+        </group>
+      );
+    }
+    if (toolSpec.kind === 'melting_point') {
+      return (
+        <group>
+          {/* Glass vial holding fine capillary tubes */}
+          <mesh position={[0, 0.044, 0]} material={mats.glass} receiveShadow>
+            <cylinderGeometry args={[0.018, 0.018, 0.088, 16]} />
+          </mesh>
+          <mesh position={[0, 0.006, 0]} material={mats.ceramicDark}>
+            <cylinderGeometry args={[0.021, 0.022, 0.012, 16]} />
+          </mesh>
+          {[-0.006, -0.002, 0.002, 0.006].map((cx, i) => (
+            <mesh key={i} position={[cx, 0.068 + (i % 2) * 0.006, (i % 2) * 0.004 - 0.002]} rotation={[0.04 * (i - 1.5), 0, 0.06 * (i - 1.5)]}>
+              <cylinderGeometry args={[0.0014, 0.0014, 0.105, 8]} />
+              <meshStandardMaterial color="#e2e8f0" transparent opacity={0.82} roughness={0.18} />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+    if (toolSpec.kind === 'stir_retriever') {
+      return (
+        <group ref={toolAnimRef}>
+          <mesh position={[0, 0.006, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.porcelain} castShadow>
+            <cylinderGeometry args={[0.0032, 0.0032, 0.18, 10]} />
+          </mesh>
+          {/* White PTFE magnetic capsule retrieval tip */}
+          <mesh position={[-0.094, 0.006, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <capsuleGeometry args={[0.0065, 0.016, 6, 12]} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.28} metalness={0.04} />
+          </mesh>
+          <mesh position={[0.09, 0.006, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.pumpBlue}>
+            <cylinderGeometry args={[0.0055, 0.0045, 0.024, 10]} />
+          </mesh>
+        </group>
+      );
+    }
+
     switch (item.itemModel) {
       case 'crucible':
         return (
@@ -1282,12 +1689,12 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
               <boxGeometry args={[0.125, 0.016, 0.038]} />
             </mesh>
             <group ref={toolAnimRef}>
-              {/* Sculpted graduated Pasteur pipette (LatheGeometry) */}
+              {/* Sculpted graduated Pasteur pipette (LatheGeometry: tip aligned strictly to -X!) */}
               {modelGeos.dropper && (
                 <mesh
                   geometry={modelGeos.dropper}
                   position={[0, 0.024, 0]}
-                  rotation={[0, 0, Math.PI / 2]}
+                  rotation={[0, 0, -Math.PI / 2]}
                   material={mats.glass}
                   castShadow
                 />
@@ -1303,7 +1710,13 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
                 <meshStandardMaterial color="#7dd3fc" transparent opacity={0.85} roughness={0.2} />
               </mesh>
               {/* Ribbed rubber squeeze bulb */}
-              <mesh position={[0.064, 0.024, 0]} rotation={[0, 0, Math.PI / 2]} material={mats.rubber} castShadow>
+              <mesh
+                ref={pipetteBulbRef}
+                position={[0.064, 0.024, 0]}
+                rotation={[0, 0, Math.PI / 2]}
+                material={mats.rubber}
+                castShadow
+              >
                 <capsuleGeometry args={[0.0095, 0.024, 6, 12]} />
               </mesh>
             </group>
@@ -1314,41 +1727,69 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
           </group>
         );
 
-      case 'test_tube_rack':
+      case 'test_tube_rack': {
+        // Genuine EMPTY test-tube / cuvette rack (zero fake static colored tubes!)
+        const slotCount = toolSpec.slotCount ?? 12;
+        const rows = toolSpec.rackRows ?? (slotCount >= 12 ? 2 : 1);
+        const rackDepth = rows > 1 ? 0.088 : 0.056;
+        const rackMat =
+          toolSpec.rackMaterial === 'steel'
+            ? mats.steel
+            : toolSpec.rackMaterial === 'plastic'
+              ? mats.pumpBlue
+              : mats.wood;
+        const isCuvette = Boolean(toolSpec.isCuvetteRack);
         return (
           <group>
-            <mesh position={[0, 0.008, 0]} material={mats.wood} castShadow receiveShadow>
-              <boxGeometry args={[0.21, 0.016, 0.066]} />
+            {/* Bottom solid shelf w/ recessed dark seating wells */}
+            <mesh position={[0, 0.008, 0]} material={rackMat} castShadow receiveShadow>
+              <boxGeometry args={[0.214, 0.016, rackDepth]} />
             </mesh>
-            <mesh position={[-0.095, 0.056, 0]} material={mats.wood} castShadow>
-              <boxGeometry args={[0.012, 0.088, 0.058]} />
+            {/* Left & Right side pillars */}
+            <mesh position={[-0.1, 0.052, 0]} material={rackMat} castShadow>
+              <boxGeometry args={[0.012, 0.082, rackDepth - 0.006]} />
             </mesh>
-            <mesh position={[0.095, 0.056, 0]} material={mats.wood} castShadow>
-              <boxGeometry args={[0.012, 0.088, 0.058]} />
+            <mesh position={[0.1, 0.052, 0]} material={rackMat} castShadow>
+              <boxGeometry args={[0.012, 0.082, rackDepth - 0.006]} />
             </mesh>
-            <mesh position={[0, 0.096, 0]} material={mats.wood} castShadow>
-              <boxGeometry args={[0.21, 0.01, 0.062]} />
+            {/* Upper perforated deck */}
+            <mesh position={[0, 0.09, 0]} material={rackMat} castShadow>
+              <boxGeometry args={[0.214, 0.01, rackDepth - 0.004]} />
             </mesh>
-            {RACK_TUBE_COLORS.map((col, idx) => {
-              const x = -0.072 + idx * 0.0288;
-              const tubeCol = idx === 0 && item.sampledColorHex ? item.sampledColorHex : col;
+            {/* Authentic empty slot holes & bottom wells aligned to getRackSlotLocalOffset */}
+            {Array.from({ length: slotCount }).map((_, idx) => {
+              const [sx, , sz] = getRackSlotLocalOffset(slotCount, idx);
               return (
-                <group key={idx} position={[x, 0.018, 0]}>
-                  <mesh ref={idx === 0 ? sampleMeshRef : undefined} position={[0, 0.032, 0]}>
-                    <cylinderGeometry args={[0.008, 0.008, 0.056, 14]} />
-                    <meshStandardMaterial color={tubeCol} transparent opacity={0.76} roughness={0.34} />
+                <group key={idx} position={[sx, 0, sz]}>
+                  {/* Recessed bottom well */}
+                  <mesh position={[0, 0.0166, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                    {isCuvette ? (
+                      <planeGeometry args={[0.016, 0.016]} />
+                    ) : (
+                      <circleGeometry args={[0.011, 14]} />
+                    )}
+                    <meshStandardMaterial color="#1e242b" roughness={0.9} />
                   </mesh>
-                  <mesh position={[0, 0.068, 0]} material={mats.glass}>
-                    <cylinderGeometry args={[0.0095, 0.0095, 0.128, 12]} />
+                  {/* Upper dark hole ring / square opening */}
+                  <mesh position={[0, 0.0956, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                    {isCuvette ? (
+                      <planeGeometry args={[0.016, 0.016]} />
+                    ) : (
+                      <circleGeometry args={[0.0125, 16]} />
+                    )}
+                    <meshStandardMaterial color="#11161c" roughness={0.92} />
                   </mesh>
-                  <mesh position={[0, 0.132, 0]} rotation={[Math.PI / 2, 0, 0]} material={mats.glass}>
-                    <torusGeometry args={[0.01, 0.0014, 6, 16]} />
-                  </mesh>
+                  {!isCuvette && (
+                    <mesh position={[0, 0.0962, 0]} rotation={[Math.PI / 2, 0, 0]} material={rackMat}>
+                      <torusGeometry args={[0.013, 0.0014, 6, 16]} />
+                    </mesh>
+                  )}
                 </group>
               );
             })}
           </group>
         );
+      }
 
       case 'condenser':
         return (
@@ -1398,19 +1839,32 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
           </group>
         );
 
-      case 'ice_bath':
+      case 'ice_bath': {
+        const isCryo = Boolean(toolSpec.emitsCryoMist);
         return (
           <group>
             {/* Double-walled insulated ice bucket (LatheGeometry) */}
             {modelGeos.bucket && (
-              <mesh geometry={modelGeos.bucket} material={mats.ceramicDark} castShadow receiveShadow />
+              <mesh geometry={modelGeos.bucket} material={isCryo ? mats.porcelain : mats.ceramicDark} castShadow receiveShadow />
             )}
-            {/* Chilled water layer */}
+            {/* Pale cryo frost rim for dry-ice / LN2 baths */}
+            {isCryo && (
+              <mesh position={[0, 0.0725, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[0.081, 0.005, 8, 24]} />
+                <meshStandardMaterial color="#e0f2fe" roughness={0.72} />
+              </mesh>
+            )}
+            {/* Chilled water / cryo fluid layer */}
             <mesh position={[0, 0.056, 0]} rotation={[-Math.PI / 2, 0, 0]}>
               <circleGeometry args={[0.072, 24]} />
-              <meshStandardMaterial color="#b4cbd8" transparent opacity={0.62} roughness={0.28} />
+              <meshStandardMaterial
+                color={isCryo ? '#dbeafe' : '#b4cbd8'}
+                transparent
+                opacity={isCryo ? 0.78 : 0.62}
+                roughness={0.28}
+              />
             </mesh>
-            {/* Faceted crystalline ice shards */}
+            {/* Faceted crystalline ice shards or white dry-ice pellets */}
             {[
               [-0.032, -0.022, 0.25, 0.019],
               [0.018, -0.028, -0.4, 0.018],
@@ -1424,15 +1878,25 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
                 key={i}
                 position={[x!, 0.06, z!]}
                 rotation={[0.2 * ((i % 3) - 1), ry!, 0.18]}
-                scale={[1.15, 0.78, 0.95]}
-                material={mats.ice}
+                scale={isCryo ? [0.95, 0.9, 0.95] : [1.15, 0.78, 0.95]}
                 castShadow
               >
-                <dodecahedronGeometry args={[r!, 0]} />
+                {isCryo ? (
+                  <cylinderGeometry args={[0.009, 0.009, 0.022, 10]} />
+                ) : (
+                  <dodecahedronGeometry args={[r!, 0]} />
+                )}
+                <meshStandardMaterial
+                  color={isCryo ? '#f1f5f9' : '#d8e6f0'}
+                  transparent={!isCryo}
+                  opacity={isCryo ? 0.95 : 0.82}
+                  roughness={isCryo ? 0.82 : 0.42}
+                />
               </mesh>
             ))}
           </group>
         );
+      }
 
       case 'centrifuge':
         return (
@@ -1530,10 +1994,10 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
                 <cylinderGeometry args={[0.031, 0.031, 0.082, 20]} />
                 <meshStandardMaterial color="#b9d4e6" transparent opacity={0.48} roughness={0.28} />
               </mesh>
-              {/* Ribbed blue screw cap */}
+              {/* Color-coded screw cap driven by toolSpec.capColor (DI blue / Ethanol green / Acetone red) */}
               <mesh position={[0, 0.15, 0]}>
                 <cylinderGeometry args={[0.0185, 0.0185, 0.018, 18]} />
-                <meshStandardMaterial color="#36628a" roughness={0.58} />
+                <meshStandardMaterial color={toolSpec.capColor || '#36628a'} roughness={0.58} />
               </mesh>
               {/* Curved TubeGeometry swan-neck dispensing spout */}
               {modelGeos.spout && <mesh geometry={modelGeos.spout} material={mats.ldpe} />}
@@ -1552,7 +2016,22 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
           </group>
         );
 
-      case 'ph_strip_pack':
+      case 'ph_strip_pack': {
+        if (toolSpec.kind === 'litmus_red' || toolSpec.kind === 'litmus_blue') {
+          const litmusHex = toolSpec.kind === 'litmus_red' ? '#b91c1c' : '#1d4ed8';
+          return (
+            <group>
+              <mesh position={[0, 0.008, 0]} castShadow receiveShadow>
+                <boxGeometry args={[0.072, 0.016, 0.04]} />
+                <meshStandardMaterial color={litmusHex} roughness={0.86} />
+              </mesh>
+              <mesh ref={phStripTipRef} position={[0, 0.019, 0.008]} rotation={[0.18, 0, 0]}>
+                <boxGeometry args={[0.056, 0.0022, 0.016]} />
+                <meshStandardMaterial color={toolSpec.kind === 'litmus_red' ? '#dc2626' : '#2563eb'} roughness={0.92} />
+              </mesh>
+            </group>
+          );
+        }
         return (
           <group>
             <mesh position={[0, 0.032, 0]} material={mats.porcelain} castShadow receiveShadow>
@@ -1570,6 +2049,7 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
             </mesh>
           </group>
         );
+      }
 
       case 'spatula':
         return (
@@ -1707,8 +2187,14 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
             <mesh position={[0, 0.085, 0]} material={mats.ceramicDark}>
               <boxGeometry args={[0.204, 0.006, 0.159]} />
             </mesh>
-            <mesh position={[0, 0.078, -0.01]} rotation={[-Math.PI / 2, 0, 0]} material={mats.waterMatte}>
+            <mesh position={[0, 0.078, -0.01]} rotation={[-Math.PI / 2, 0, 0]}>
               <planeGeometry args={[0.172, 0.115]} />
+              <meshStandardMaterial
+                color={toolSpec.bathFluidColor || '#9db8c9'}
+                transparent
+                opacity={toolSpec.bathLabel?.includes('OIL') ? 0.84 : 0.62}
+                roughness={0.34}
+              />
             </mesh>
             {waterBathDisplay && (
               <mesh position={[0, 0.036, 0.079]}>
@@ -1869,9 +2355,10 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
               <mesh position={[0, 0.184, 0]} material={mats.rubber}>
                 <cylinderGeometry args={[0.013, 0.0085, 0.022, 16]} />
               </mesh>
-              {/* Beveled Pipette Gun horizontal barrel housing */}
-              <mesh position={[0.018, 0.214, 0]} rotation={[0, 0, Math.PI / 2 - 0.18]} material={mats.pumpBlue} castShadow>
+              {/* Beveled Pipette Gun horizontal barrel housing (color-coded by toolSpec.accentColor) */}
+              <mesh position={[0.018, 0.214, 0]} rotation={[0, 0, Math.PI / 2 - 0.18]} castShadow>
                 <capsuleGeometry args={[0.018, 0.062, 6, 14]} />
+                <meshStandardMaterial color={toolSpec.accentColor || '#335f7d'} roughness={0.58} metalness={0.12} />
               </mesh>
               {/* Rounded angled pistol grip w/ matte dark rubber pad */}
               <mesh position={[0.046, 0.17, 0]} rotation={[0, 0, -0.34]} material={mats.porcelain} castShadow>
@@ -1909,42 +2396,53 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       case 'ph_meter_console' as SpawnedBenchItem['itemModel']:
         return (
           <group>
-            <mesh position={[0, 0.032, -0.005]} material={mats.porcelain} castShadow receiveShadow>
-              <boxGeometry args={[0.155, 0.064, 0.13]} />
+            {/* Base console housing (height 0.054, top y = 0.054) */}
+            <mesh position={[0, 0.027, -0.004]} material={mats.porcelain} castShadow receiveShadow>
+              <boxGeometry args={[0.155, 0.054, 0.13]} />
             </mesh>
-            <mesh position={[0, 0.072, -0.022]} rotation={[-0.45, 0, 0]} material={mats.ceramicDark} castShadow>
-              <boxGeometry args={[0.148, 0.062, 0.022]} />
+            {/* Raised angled bezel cleanly above base top (ZERO clipped LCD text!) */}
+            <mesh position={[0, 0.088, -0.022]} rotation={[-0.36, 0, 0]} material={mats.ceramicDark} castShadow>
+              <boxGeometry args={[0.148, 0.064, 0.02]} />
             </mesh>
             {phDisplay && (
-              <mesh position={[0, 0.077, -0.01]} rotation={[-0.45, 0, 0]}>
-                <planeGeometry args={[0.122, 0.05]} />
+              <mesh position={[0, 0.09, -0.011]} rotation={[-0.36, 0, 0]}>
+                <planeGeometry args={[0.126, 0.052]} />
                 <meshBasicMaterial map={phDisplay.tex} />
               </mesh>
             )}
             {[-0.044, -0.015, 0.015, 0.044].map((bx, i) => (
-              <mesh key={i} position={[bx, 0.038, 0.062]} material={i === 1 ? mats.pumpBlue : mats.steel}>
+              <mesh key={i} position={[bx, 0.036, 0.062]} material={i === 1 ? mats.pumpBlue : mats.steel}>
                 <boxGeometry args={[0.022, 0.01, 0.008]} />
               </mesh>
             ))}
-            <mesh position={[-0.06, 0.054, 0.058]} material={mats.ledStatus}>
+            <mesh position={[-0.06, 0.048, 0.058]} material={mats.ledStatus}>
               <sphereGeometry args={[0.0038, 10, 8]} />
             </mesh>
-            <mesh position={[0.072, 0.12, -0.018]} material={mats.steel} castShadow>
-              <cylinderGeometry args={[0.0045, 0.005, 0.18, 12]} />
+            {/* Right-side articulated electrode stand rod (completely clear of LCD!) */}
+            <mesh position={[0.084, 0.006, -0.01]} material={mats.ceramicDark}>
+              <cylinderGeometry args={[0.015, 0.018, 0.012, 16]} />
             </mesh>
-            <mesh position={[0.052, 0.205, 0.006]} rotation={[0.25, 0, 1.32]} material={mats.steel}>
-              <cylinderGeometry args={[0.0035, 0.0035, 0.052, 10]} />
+            <mesh position={[0.084, 0.11, -0.01]} material={mats.steel} castShadow>
+              <cylinderGeometry args={[0.0045, 0.005, 0.2, 12]} />
             </mesh>
-            <mesh position={[0.028, 0.195, 0.018]} material={mats.ceramicDark}>
-              <boxGeometry args={[0.024, 0.018, 0.022]} />
+            <mesh position={[0.084, 0.194, -0.01]} material={mats.ceramicDark}>
+              <boxGeometry args={[0.022, 0.022, 0.022]} />
             </mesh>
-            <mesh position={[0.028, 0.15, 0.018]} material={mats.glass}>
-              <cylinderGeometry args={[0.006, 0.006, 0.11, 14]} />
+            {/* Exact horizontal arm joining [0.084, 0.194, -0.010] -> [0.168, 0.194, 0.014] */}
+            <mesh position={[0.126, 0.194, 0.002]} rotation={[0, -0.2783, Math.PI / 2]} material={mats.steel}>
+              <cylinderGeometry args={[0.0035, 0.0035, 0.0874, 10]} />
             </mesh>
-            <mesh position={[0.028, 0.175, 0.018]} material={mats.pumpBlue}>
+            <mesh position={[0.168, 0.194, 0.014]} material={mats.ceramicDark}>
+              <boxGeometry args={[0.02, 0.02, 0.022]} />
+            </mesh>
+            {/* Glass pH electrode hanging at [0.168, 0.136, 0.014], bulb at y = 0.080 */}
+            <mesh position={[0.168, 0.136, 0.014]} material={mats.glass}>
+              <cylinderGeometry args={[0.006, 0.006, 0.108, 14]} />
+            </mesh>
+            <mesh position={[0.168, 0.162, 0.014]} material={mats.pumpBlue}>
               <cylinderGeometry args={[0.0068, 0.0068, 0.016, 12]} />
             </mesh>
-            <mesh position={[0.028, 0.094, 0.018]}>
+            <mesh position={[0.168, 0.08, 0.014]}>
               <sphereGeometry args={[0.0065, 12, 10]} />
               <meshStandardMaterial color="#38bdf8" transparent opacity={0.7} roughness={0.22} />
             </mesh>
@@ -1986,40 +2484,53 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       case 'conductivity_meter' as SpawnedBenchItem['itemModel']:
         return (
           <group>
-            <mesh position={[0, 0.03, -0.004]} material={mats.ceramicDark} castShadow receiveShadow>
-              <boxGeometry args={[0.15, 0.06, 0.126]} />
+            {/* Base console housing (height 0.054, top y = 0.054) */}
+            <mesh position={[0, 0.027, -0.004]} material={mats.ceramicDark} castShadow receiveShadow>
+              <boxGeometry args={[0.155, 0.054, 0.13]} />
             </mesh>
-            <mesh position={[0, 0.069, -0.02]} rotation={[-0.45, 0, 0]} material={mats.steel}>
-              <boxGeometry args={[0.142, 0.058, 0.02]} />
+            {/* Raised angled bezel cleanly above base top (ZERO clipped LCD text!) */}
+            <mesh position={[0, 0.088, -0.022]} rotation={[-0.36, 0, 0]} material={mats.steel}>
+              <boxGeometry args={[0.148, 0.064, 0.02]} />
             </mesh>
             {condDisplay && (
-              <mesh position={[0, 0.074, -0.009]} rotation={[-0.45, 0, 0]}>
-                <planeGeometry args={[0.118, 0.048]} />
+              <mesh position={[0, 0.09, -0.011]} rotation={[-0.36, 0, 0]}>
+                <planeGeometry args={[0.126, 0.052]} />
                 <meshBasicMaterial map={condDisplay.tex} />
               </mesh>
             )}
-            <mesh position={[-0.056, 0.048, 0.056]} material={mats.ledStatus}>
+            <mesh position={[-0.056, 0.046, 0.058]} material={mats.ledStatus}>
               <sphereGeometry args={[0.0038, 10, 8]} />
             </mesh>
             {[-0.03, 0, 0.03].map((bx, i) => (
-              <mesh key={i} position={[bx, 0.034, 0.06]} material={mats.porcelain}>
+              <mesh key={i} position={[bx, 0.034, 0.062]} material={mats.porcelain}>
                 <boxGeometry args={[0.022, 0.01, 0.007]} />
               </mesh>
             ))}
-            <mesh position={[0.068, 0.112, -0.014]} material={mats.steel}>
-              <cylinderGeometry args={[0.0042, 0.0045, 0.165, 10]} />
+            {/* Right-side probe stand rod & exact horizontal arm completely clear of LCD */}
+            <mesh position={[0.084, 0.006, -0.01]} material={mats.ceramicDark}>
+              <cylinderGeometry args={[0.015, 0.018, 0.012, 16]} />
             </mesh>
-            <mesh position={[0.048, 0.188, 0.01]} rotation={[0.2, 0, 1.35]} material={mats.steel}>
-              <cylinderGeometry args={[0.0032, 0.0032, 0.046, 10]} />
+            <mesh position={[0.084, 0.11, -0.01]} material={mats.steel} castShadow>
+              <cylinderGeometry args={[0.0045, 0.005, 0.2, 12]} />
             </mesh>
-            <mesh position={[0.028, 0.135, 0.022]} material={mats.ceramicDark}>
-              <cylinderGeometry args={[0.0075, 0.0075, 0.105, 14]} />
+            <mesh position={[0.084, 0.194, -0.01]} material={mats.ceramicDark}>
+              <boxGeometry args={[0.022, 0.022, 0.022]} />
             </mesh>
-            <mesh position={[0.028, 0.094, 0.022]} material={mats.steel}>
-              <cylinderGeometry args={[0.008, 0.008, 0.006, 14]} />
+            <mesh position={[0.126, 0.194, 0.002]} rotation={[0, -0.2783, Math.PI / 2]} material={mats.steel}>
+              <cylinderGeometry args={[0.0035, 0.0035, 0.0874, 10]} />
             </mesh>
-            <mesh position={[0.028, 0.084, 0.022]} material={mats.steel}>
-              <cylinderGeometry args={[0.008, 0.008, 0.006, 14]} />
+            <mesh position={[0.168, 0.194, 0.014]} material={mats.ceramicDark}>
+              <boxGeometry args={[0.02, 0.02, 0.022]} />
+            </mesh>
+            {/* Dual-platinum black conductivity electrode cell hanging at [0.168, 0.136, 0.014] */}
+            <mesh position={[0.168, 0.136, 0.014]} material={mats.ceramicDark}>
+              <cylinderGeometry args={[0.0075, 0.0075, 0.108, 14]} />
+            </mesh>
+            <mesh position={[0.168, 0.092, 0.014]} material={mats.steel}>
+              <cylinderGeometry args={[0.0082, 0.0082, 0.006, 14]} />
+            </mesh>
+            <mesh position={[0.168, 0.08, 0.014]} material={mats.steel}>
+              <cylinderGeometry args={[0.0082, 0.0082, 0.006, 14]} />
             </mesh>
           </group>
         );
@@ -2139,25 +2650,70 @@ function BenchItemMesh({ item }: BenchItemMeshProps) {
       }}
       onPointerOut={() => setHovered(false)}
     >
-      {renderModel()}
-      {(hovered || isSelected) && (
+      <group scale={scaleFactor}>{renderModel()}</group>
+      {pipetteHoverHint && (
+        <Html position={[0, 0.24, 0]} center zIndexRange={[2, 0]} style={{ pointerEvents: 'none' }}>
+          <div className="whitespace-nowrap rounded-md border border-emerald-400/65 bg-slate-950/92 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 shadow-lg backdrop-blur-md">
+            {pipetteHoverHint}
+          </div>
+        </Html>
+      )}
+      {(hovered || isSelected) && !pipetteHoverHint && (
         <Html position={[0, 0.175, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
           <div className="flex items-center gap-1 whitespace-nowrap rounded border border-slate-500/50 bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium text-slate-200 shadow-md backdrop-blur-sm">
             <span>{item.name}</span>
-            <button
-              type="button"
-              title="Use / Interact"
-              style={{ pointerEvents: 'auto' }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                pulseRef.current = 1.0;
-                useLabStore.getState().interactBenchItem(item.id);
-              }}
-              className="ml-0.5 rounded bg-cyan-500/25 px-1 text-[9px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/45"
-            >
-              Use
-            </button>
+            {((item.itemModel === 'dropper_pipette' && toolSpec.kind !== 'melting_point') ||
+              (item.itemModel as string) === 'pipette_pump') ? (
+              <>
+                <button
+                  type="button"
+                  title="Draw / Aspirate"
+                  style={{ pointerEvents: 'auto' }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const st = useLabStore.getState() as unknown as {
+                      aspiratePipette?: (itemId: string) => void;
+                    };
+                    st.aspiratePipette?.(item.id);
+                  }}
+                  className="ml-0.5 rounded bg-emerald-500/25 px-1 text-[9px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/45"
+                >
+                  Draw
+                </button>
+                <button
+                  type="button"
+                  title="Dispense / Drop"
+                  style={{ pointerEvents: 'auto' }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const st = useLabStore.getState() as unknown as {
+                      dispensePipette?: (itemId: string) => void;
+                    };
+                    st.dispensePipette?.(item.id);
+                  }}
+                  className="rounded bg-cyan-500/25 px-1 text-[9px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/45"
+                >
+                  Drop
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                title="Use / Interact"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  pulseRef.current = 1.0;
+                  useLabStore.getState().interactBenchItem(item.id);
+                }}
+                className="ml-0.5 rounded bg-cyan-500/25 px-1 text-[9px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/45"
+              >
+                Use
+              </button>
+            )}
             <button
               type="button"
               title="Delete item (Del / Right-click)"

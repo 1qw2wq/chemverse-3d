@@ -419,6 +419,34 @@ Per user feedback (*"the color of the solution need to be as realistic as possbl
 
 ---
 
+## Sprint 18 — All 226 Tools Real Physics, Hotplate/Turret/Rack/Meter Fixes, Tilt-Pour Studio & Target-Animated Pipettes (Verified)
+- **All 226 Tools Differentiated (`@chem-engine`, `@ui-curriculum`, `@scene-vfx`):**
+  - `src/engine/chemistry/toolSpecs.ts` & `src/engine/data/tools.json`: Exact per-tool `ToolBehaviorSpec` across all **158/158 bench items** and **68 vessel items** (`getRackSlotLocalOffset` 12-slot `2×6` / 6-slot `1×6`); updated 28 `actionHint` strings.
+  - `src/store/labStore.ts`: Wired every tool via `resolveToolBehavior` (ethanol/acetone/DI wash bottles, H₂/H₂S/CO₂ Kipp generators, 37/60/95/150°C water/oil baths + shaking RPM, 0/-10/-78°C cryo + -196°C LN₂ Dewar, Bunsen/Meker/Alcohol lamps, 365 nm UV lamp & 532 nm green laser, 4/2-decimal balances & real `massG`, micropipette µL precision, `meltingPointK`, gas syringe caps, real `test_tube_rack` hosting w/ `rackedVesselIds` & rigid drag, desiccator, titration tile, weighing boat, watch glass, litmus red/blue, magnetic retriever, centrifuges).
+- **3 User Screenshot Fixes (`@scene-vfx` & `@ui-curriculum`):**
+  - `MagneticHotplate3D.tsx` & `LabEnvironment.tsx`: Raised hotplate onto 4 rubber feet sitting flat on `BENCH_TOP_Y` (`HOTPLATE_TOP_HEIGHT = 0.044`, unclipped LCD/knobs); lengthened brass gas turret stem/spindle so wing knob seats solidly (zero gap).
+  - `SpawnableItems3D.tsx`: Deleted all 6 fake static rack tubes; `test_tube_rack` now renders authentic empty wood/steel/plastic holes hosting real `test_tube` vessels.
+  - `ph_meter_console` & `conductivity_meter`: Raised unclipped LCD (`STBY / --.-- / PLACE BEAKER` when no vessel near probe), moved electrode stand arm to right side clear of screens.
+- **Vessel-to-Vessel Tilt-Pour Overhaul (`@ui-curriculum` & `@scene-vfx`):**
+  - `ActivePourControlState`, shared `transferLiquidStep`, `stagePour`, `setPourTarget`, `setPourFlow`, `startContinuousPour`, `stopPour`, continuous 60 Hz streaming inside `advancePlumes`, **Floating Pour Control Dock** (`HOLD TO POUR`, `Space` hold, 4 speed pills, `0.5–35 mL/s` slider, measured buttons, live `Poured: X.X mL`).
+  - Fixed `BorosilicateVessel.tsx` tilt-pour bugs caught during verification: moved `pourStreamRef` & `stirPadRef` outside `tiltGroupRef`, exact rotated lower-lip IK for both left→right and right→left pours, hid stir pad/shadow/caustic/ring while flying/pouring.
+- **Pipette Target-Vessel Choreography (`@ui-curriculum` & `@scene-vfx`):**
+  - `ActivePipetteAction`, `setPipetteTarget`, `clearPipetteAction`, `emptyPipette`, **Floating Pipette Control Dock** (fill bar, target pills, scaled presets, `Draw`/`Dispense`/`Rinse / Empty`/`Rest Pipette`), upright tip-down choreography + bulb squeeze + emerald/cyan target rings.
+- **Verified Outputs:**
+  - `tsc -p tsconfig.app.json --noEmit` & `-p tsconfig.node.json --noEmit` -> **exit 0 (0 errors)**
+  - `vitest run` -> **4/4 files, 94/94 passed** (`Duration 4.84s`: `chemistry` 37/37, `electro-bio-circuits` 20/20, `curriculum` 32/32, `replay` 5/5)
+  - `GITHUB_PAGES=true vite build` -> **exit 0** (`3352 modules`, `precache 27 entries / 17244.38 KiB`)
+  - Local `vite build` (`/` base in `dist/`) -> **exit 0** (`3352 modules`, `precache 27 entries / 17244.20 KiB`)
+  - Headless Chromium (**0 console errors, 0 page exceptions, 0 WebGL/GLSL issues, empty startup confirmed, `1280×800` zero overflow**):
+    - `s18-01-hotplate-and-turret.png`: Clean `250 mL Beaker` on raised hotplate (`+0.044`), brass gas turret knob seated solidly on stem.
+    - `s18-02-test-tube-rack-real.png`: Empty 12-slot `2×6` wood rack (zero fake static tubes) holding real `test_tube` vessels.
+    - `s18-03-ph-and-cond-meters.png`: Unclipped pH & Conductivity meter LCDs (`STBY / --.-- / PLACE BEAKER`), right-side probe arms clear of screens.
+    - `s18-04-specialized-tools.png`: Green-cap Ethanol Wash Bottle, `150.0 °C` Silicone Oil Bath, Titration Tile, Weighing Boat, Vacuum Desiccator, Red Litmus Pack.
+    - `s18-05-pour-control-dock.png`: Lower lip poised over target rim, curved stream straight into blue `CuSO₄`, zero floating stir pad/ring, cyan receiving ring, full Floating Pour Control Dock (`POURED: 3.6 mL`).
+    - `s18-06-pipette-target-anim.png`: Sculpted green `Pipette Pump 10 mL` pointing straight down w/ blue column animating toward target `250 mL Beaker`.
+
+---
+
 ## Sprint 15 — Dry Sodium Visibility, Movable Multi-Tool Retort Stand Rig, Faucet/Gas Turret Fix, Separatory Funnel & Burette Hardware, and 100% Working Tools Audit (Verified)
 - **Dry Sodium Visibility in Empty Beakers (`src/store/labStore.ts`, `src/scene/vfx/SolidsInSolution3D.tsx`, `src/scene/equipment/ReagentDispenser3D.tsx`):**
   - Fixed fatal dry/airborne physics escape: zeroed high horizontal jet speeds when `!hasLiquid`, added gravity, damped floor bounce, dry-glass friction, radial glass-wall clamp (`maxR = 0.76`), stir-bar clearance nudge, and post-repulsion clamping so sodium chunks NEVER fly out of empty beakers.
