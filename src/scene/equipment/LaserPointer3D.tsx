@@ -17,6 +17,8 @@ const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 export function LaserPointer3D() {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const isSelected = useLabStore((s) => s.selectedEquipment === 'laser');
+  const lpState = useLabStore((s) => s.laserPointer);
   const standBaseRef = useRef<THREE.Mesh>(null);
   const standPostRef = useRef<THREE.Mesh>(null);
   const beamGroupRef = useRef<THREE.Group>(null);
@@ -44,10 +46,20 @@ export function LaserPointer3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit && !movedRef.current) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'laser',
+            id: 'laser',
+            label: 'Laser Pointer',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (commit && movedRef.current) {
@@ -186,13 +198,6 @@ export function LaserPointer3D() {
     }
   };
 
-  const handleToggle = (e: { stopPropagation: () => void }) => {
-    e.stopPropagation();
-    if (movedRef.current) return;
-    const next = !getEffectiveLaserPointer().enabled;
-    getExtendedStore().setLaserPointer?.({ enabled: next });
-  };
-
   return (
     <group>
       {/* Dynamic optical stand base anchored to lp.origin */}
@@ -202,7 +207,7 @@ export function LaserPointer3D() {
         castShadow
         receiveShadow
         onPointerDown={handlePointerDown}
-        onClick={handleToggle}
+        onClick={(e) => e.stopPropagation()}
         onPointerOver={(e) => {
           e.stopPropagation();
           setHovered(true);
@@ -222,7 +227,7 @@ export function LaserPointer3D() {
         ref={mountRef}
         position={[-0.92, BENCH_TOP_Y + 0.11, 0.34]}
         onPointerDown={handlePointerDown}
-        onClick={handleToggle}
+        onClick={(e) => e.stopPropagation()}
         onPointerOver={(e) => {
           e.stopPropagation();
           setHovered(true);
@@ -242,11 +247,85 @@ export function LaserPointer3D() {
           <cylinderGeometry args={[0.006, 0.008, 0.008, 12]} />
           <meshStandardMaterial color="#b58d34" roughness={0.32} metalness={0.84} />
         </mesh>
-        {hovered && (
-          <Html position={[0, 0.09, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-            <div className="whitespace-nowrap rounded border border-emerald-400/40 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-emerald-100 backdrop-blur-sm">
-              Laser Pointer · Drag · Click ON/OFF
-            </div>
+        {(hovered || isSelected) && (
+          <Html position={[0, 0.095, 0]} center zIndexRange={[isSelected ? 9 : 2, 0]} style={{ pointerEvents: 'none' }}>
+            {!isSelected ? (
+              <div className="whitespace-nowrap rounded border border-emerald-400/45 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-emerald-100 backdrop-blur-sm">
+                Laser Pointer · {lpState.enabled ? 'ON' : 'Off'} · Click for controls
+              </div>
+            ) : (
+              <div
+                role="toolbar"
+                aria-label="Laser Pointer controls"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-400/50 bg-slate-950/92 px-2 py-1 text-[9px] font-medium text-emerald-100 shadow-lg backdrop-blur-md"
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().setLaserPointer({ enabled: !lpState.enabled });
+                  }}
+                  className={`rounded px-1.5 py-0.5 font-bold ${
+                    lpState.enabled ? 'bg-rose-500/35 text-rose-100' : 'bg-emerald-500/30 text-emerald-100'
+                  }`}
+                >
+                  {lpState.enabled ? 'Beam OFF' : 'Beam ON'}
+                </button>
+                {([
+                  ['532nm', '#22c55e'],
+                  ['650nm', '#ef4444'],
+                  ['405nm', '#8b5cf6'],
+                ] as const).map(([lbl, hex]) => (
+                  <button
+                    key={lbl}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().setLaserPointer({ enabled: true, colorHex: hex });
+                    }}
+                    className={`rounded px-1 py-0.5 ${
+                      lpState.colorHex === hex
+                        ? 'bg-emerald-500/35 text-emerald-100'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const s = useLabStore.getState();
+                    const v =
+                      s.vessels.find(
+                        (x) => x.id === (s.selectedVesselId ?? s.lastVesselId) && !x.shattered
+                      ) ?? s.vessels.find((x) => !x.shattered);
+                    if (v) {
+                      s.setLaserPointer({
+                        enabled: true,
+                        target: [v.position[0], v.position[1] + 0.08, v.position[2]],
+                      });
+                    }
+                  }}
+                  className="rounded bg-cyan-500/25 px-1.5 py-0.5 text-cyan-200 hover:bg-cyan-500/40"
+                >
+                  Aim Vessel
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().selectEquipment(null);
+                  }}
+                  className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </Html>
         )}
       </group>

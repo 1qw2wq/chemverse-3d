@@ -93,6 +93,8 @@ export function BuretteStand3D() {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
   const [standHovered, setStandHovered] = useState(false);
+  const isStandSelected = useLabStore((s) => s.selectedEquipment === 'stand');
+  const isBuretteSelected = useLabStore((s) => s.selectedEquipment === 'burette');
 
   const standGroupRef = useRef<THREE.Group>(null);
   const ringGroupRef = useRef<THREE.Group>(null);
@@ -144,6 +146,8 @@ export function BuretteStand3D() {
     const ext = s as unknown as ExtendedBuretteSlice;
     return ext.burette?.colorHex ?? '#dce7ee';
   });
+  const buretteFlowMode = useLabStore((s) => s.burette.flowMode);
+  const buretteMolarity = useLabStore((s) => s.burette.titrantMolarity);
   const buretteVolumeMl = useLabStore((s) => {
     const ext = s as unknown as ExtendedBuretteSlice;
     return ext.burette?.volumeMl ?? 48.5;
@@ -164,10 +168,20 @@ export function BuretteStand3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'burette',
+            id: 'burette',
+            label: '50 mL Burette',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (!commit) return;
@@ -226,10 +240,20 @@ export function BuretteStand3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finishStand = () => {
+      const wasDown = standPointerDownRef.current;
       const wasDragging = standDraggingRef.current;
       standPointerDownRef.current = false;
       standDraggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'stand',
+            id: 'stand',
+            label: 'Retort Stand',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
     };
@@ -415,10 +439,16 @@ export function BuretteStand3D() {
 
   const toggleStopcock = (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
-    const burette = getEffectiveBurette();
-    const next = !(burette.dropping || burette.stopcockOpen > 0.05);
-    transientSceneState.buretteDropPulse = 0.45;
-    getExtendedStore().setBurette?.({ dropping: next, stopcockOpen: next ? 0.5 : 0 });
+    const s = useLabStore.getState();
+    const curMode = s.burette.flowMode;
+    const nextMode =
+      curMode === 'closed' ? 'dropwise' : curMode === 'dropwise' ? 'stream' : 'closed';
+    transientSceneState.buretteDropPulse = nextMode !== 'closed' ? 0.45 : 0;
+    s.setBurette({
+      flowMode: nextMode,
+      dropping: nextMode !== 'closed',
+      stopcockOpen: nextMode === 'closed' ? 0 : nextMode === 'dropwise' ? 0.35 : 1.0,
+    });
   };
 
   const handleTubePointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -466,6 +496,7 @@ export function BuretteStand3D() {
         ref={standGroupRef}
         position={standPos}
         onPointerDown={handleStandPointerDown}
+        onClick={(e) => e.stopPropagation()}
         onPointerOver={(e) => {
           e.stopPropagation();
           setStandHovered(true);
@@ -556,79 +587,112 @@ export function BuretteStand3D() {
           <meshStandardMaterial color="#38bdf8" roughness={0.48} metalness={0.2} />
         </mesh>
 
-        {/* Interactive hover pill on Stand Rig with height step controls */}
-        {standHovered && (
-          <Html position={[0, 0.82, -0.16]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-            <div className="flex items-center gap-1 whitespace-nowrap rounded border border-cyan-400/45 bg-slate-950/90 px-2 py-0.5 text-[9px] font-medium text-cyan-100 shadow-lg backdrop-blur-sm">
-              <span>
-                Stand {(liveRingHeight * 100).toFixed(1)} cm
-                {connectedCount > 0 ? ` (${connectedCount})` : ''}
-              </span>
-              <button
-                type="button"
-                title="Raise Ring (+1.5 cm)"
+        {/* Interactive Stand Rig 3D Control Toolbar (compact pill on hover; full toolbar ONLY when selected) */}
+        {(standHovered || isStandSelected) && (
+          <Html
+            position={[0, 0.82, -0.16]}
+            center
+            zIndexRange={[isStandSelected ? 9 : 2, 0]}
+            style={{ pointerEvents: 'none' }}
+          >
+            {!isStandSelected ? (
+              <div className="whitespace-nowrap rounded border border-cyan-400/45 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-cyan-100 backdrop-blur-sm">
+                Retort Stand · {(liveRingHeight * 100).toFixed(1)} cm
+                {connectedCount > 0 ? ` (${connectedCount})` : ''} · Click for controls
+              </div>
+            ) : (
+              <div
+                role="toolbar"
+                aria-label="Retort Stand controls"
                 style={{ pointerEvents: 'auto' }}
                 onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  stepRingHeight(0.015);
-                }}
-                className="rounded bg-sky-500/25 px-1 font-bold text-sky-200 hover:bg-sky-500/45"
+                className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-cyan-400/50 bg-slate-950/92 px-2 py-1 text-[9px] font-medium text-cyan-100 shadow-lg backdrop-blur-md"
               >
-                ▲
-              </button>
-              <button
-                type="button"
-                title="Lower Ring (-1.5 cm)"
-                style={{ pointerEvents: 'auto' }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  stepRingHeight(-0.015);
-                }}
-                className="rounded bg-sky-500/25 px-1 font-bold text-sky-200 hover:bg-sky-500/45"
-              >
-                ▼
-              </button>
-              <button
-                type="button"
-                style={{ pointerEvents: 'auto' }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  useLabStore.getState().placeBurnerUnderStand();
-                }}
-                className="rounded bg-orange-500/25 px-1 font-semibold text-orange-200 hover:bg-orange-500/45"
-              >
-                Burner
-              </button>
-              <button
-                type="button"
-                style={{ pointerEvents: 'auto' }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  useLabStore.getState().placeLighterUnderStand();
-                }}
-                className="rounded bg-amber-500/25 px-1 font-semibold text-amber-200 hover:bg-amber-500/45"
-              >
-                Lighter
-              </button>
-              {retortStand.underStandHeat !== 'none' && (
+                <span>
+                  Stand {(liveRingHeight * 100).toFixed(1)} cm
+                  {connectedCount > 0 ? ` (${connectedCount})` : ''}
+                </span>
                 <button
                   type="button"
-                  style={{ pointerEvents: 'auto' }}
-                  onPointerDown={(e) => e.stopPropagation()}
+                  title="Raise Ring (+1.5 cm)"
                   onClick={(e) => {
                     e.stopPropagation();
-                    useLabStore.getState().removeHeatUnderStand();
+                    stepRingHeight(0.015);
                   }}
-                  className="rounded bg-slate-700/80 px-1 text-slate-200 hover:bg-slate-600"
+                  className="rounded bg-sky-500/25 px-1 font-bold text-sky-200 hover:bg-sky-500/45"
                 >
-                  Clear Heat
+                  ▲
                 </button>
-              )}
-            </div>
+                <button
+                  type="button"
+                  title="Lower Ring (-1.5 cm)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    stepRingHeight(-0.015);
+                  }}
+                  className="rounded bg-sky-500/25 px-1 font-bold text-sky-200 hover:bg-sky-500/45"
+                >
+                  ▼
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const s = useLabStore.getState();
+                    const v =
+                      s.vessels.find(
+                        (x) => x.id === (s.selectedVesselId ?? s.lastVesselId) && !x.shattered
+                      ) ?? s.vessels.find((x) => !x.shattered);
+                    if (v) s.mountVesselOnStand(s.retortStand.mountedVesselId === v.id ? null : v.id);
+                  }}
+                  className="rounded bg-cyan-500/25 px-1.5 font-semibold text-cyan-200 hover:bg-cyan-500/45"
+                >
+                  {hasStandVessel ? 'Unclamp' : 'Clamp Vessel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().placeBurnerUnderStand();
+                  }}
+                  className="rounded bg-orange-500/25 px-1 font-semibold text-orange-200 hover:bg-orange-500/45"
+                >
+                  Burner
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().placeLighterUnderStand();
+                  }}
+                  className="rounded bg-amber-500/25 px-1 font-semibold text-amber-200 hover:bg-amber-500/45"
+                >
+                  Lighter
+                </button>
+                {retortStand.underStandHeat !== 'none' && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().removeHeatUnderStand();
+                    }}
+                    className="rounded bg-slate-700/80 px-1 text-slate-200 hover:bg-slate-600"
+                  >
+                    Clear Heat
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().selectEquipment(null);
+                  }}
+                  className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </Html>
         )}
       </group>
@@ -639,6 +703,7 @@ export function BuretteStand3D() {
           ref={tubeGroupRef}
           position={standPos}
           onPointerDown={handleTubePointerDown}
+          onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => {
             e.stopPropagation();
             const p = tubeGroupRef.current?.position ?? unmountedPosRef.current;
@@ -695,7 +760,12 @@ export function BuretteStand3D() {
           </mesh>
 
           {/* Rotatable PTFE Stopcock */}
-          <group ref={stopcockRef} position={[0, 0.268, 0]} onClick={toggleStopcock}>
+          <group
+            ref={stopcockRef}
+            position={[0, 0.268, 0]}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={toggleStopcock}
+          >
             <mesh rotation={[0, 0, Math.PI / 2]}>
               <cylinderGeometry args={[0.006, 0.006, 0.038, 12]} />
               <meshStandardMaterial color="#e8edf2" roughness={0.45} />
@@ -727,46 +797,144 @@ export function BuretteStand3D() {
             </mesh>
           ))}
 
-          {/* Interactive hover pill with reagent name, Drop, and On/Off Stand toggle */}
-          {hovered && (
-            <Html position={[0, 0.65, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-              <div className="flex items-center gap-1 whitespace-nowrap rounded border border-sky-400/40 bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium text-sky-100 shadow-md backdrop-blur-sm">
-                <span>
-                  {buretteReagentName} ({buretteVolumeMl.toFixed(1)} mL)
-                </span>
-                <button
-                  type="button"
+          {/* Rich 3D Burette Control Toolbar directly on the Burette (compact pill on hover; full toolbar ONLY when selected) */}
+          {(hovered || isBuretteSelected) && (
+            <Html
+              position={[0, 0.66, 0]}
+              center
+              zIndexRange={[isBuretteSelected ? 9 : 2, 0]}
+              style={{ pointerEvents: 'none' }}
+            >
+              {!isBuretteSelected ? (
+                <div className="whitespace-nowrap rounded border border-sky-400/45 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-sky-100 backdrop-blur-sm">
+                  50 mL Burette · {buretteVolumeMl.toFixed(1)} mL · Click for controls
+                </div>
+              ) : (
+                <div
+                  role="toolbar"
+                  aria-label="50 mL Burette controls"
                   style={{ pointerEvents: 'auto' }}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    transientSceneState.buretteDropPulse = 0.45;
-                    const ext = useLabStore.getState() as unknown as ExtendedBuretteSlice;
-                    ext.dispenseBuretteDrop?.();
-                  }}
-                  className="rounded bg-cyan-500/25 px-1 font-semibold text-cyan-200 hover:bg-cyan-500/45"
+                  className="flex flex-col gap-1 rounded-lg border border-sky-400/55 bg-slate-950/92 px-2.5 py-1.5 text-[9.5px] font-medium text-sky-100 shadow-xl backdrop-blur-md"
                 >
-                  Drop
-                </button>
-                <button
-                  type="button"
-                  style={{ pointerEvents: 'auto' }}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const ext = useLabStore.getState() as unknown as ExtendedBuretteSlice;
-                    const nextMounted = !(ext.burette?.mountedOnStand ?? true);
-                    const livePos = useLabStore.getState().retortStand.position;
-                    ext.setBuretteMounted?.(
-                      nextMounted,
-                      nextMounted ? livePos : [livePos[0] + 0.28, BENCH_TOP_Y, livePos[2] + 0.2]
-                    );
-                  }}
-                  className="rounded bg-slate-700/80 px-1 text-slate-200 hover:bg-slate-600"
-                >
-                  {buretteMounted ? 'Off Stand' : 'On Stand'}
-                </button>
-              </div>
+                  <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+                    <span className="font-semibold">
+                      {buretteReagentName} · {buretteVolumeMl.toFixed(1)}/50 mL
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const ext = useLabStore.getState() as unknown as ExtendedBuretteSlice;
+                          const nextMounted = !(ext.burette?.mountedOnStand ?? true);
+                          const livePos = useLabStore.getState().retortStand.position;
+                          ext.setBuretteMounted?.(
+                            nextMounted,
+                            nextMounted ? livePos : [livePos[0] + 0.28, BENCH_TOP_Y, livePos[2] + 0.2]
+                          );
+                        }}
+                        className="rounded bg-slate-800 px-1.5 py-0.5 text-[8.5px] text-slate-200 hover:bg-slate-700"
+                      >
+                        {buretteMounted ? 'Off Stand' : 'On Stand'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          useLabStore.getState().selectEquipment(null);
+                        }}
+                        className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={toggleStopcock}
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                        buretteFlowMode === 'closed'
+                          ? 'bg-emerald-500/30 text-emerald-100 hover:bg-emerald-500/45'
+                          : buretteFlowMode === 'dropwise'
+                            ? 'bg-amber-500/35 text-amber-100 hover:bg-amber-500/50'
+                            : 'bg-rose-500/35 text-rose-100 hover:bg-rose-500/50'
+                      }`}
+                    >
+                      {buretteFlowMode === 'closed'
+                        ? '▶ Dropwise'
+                        : buretteFlowMode === 'dropwise'
+                          ? '▶▶ Stream'
+                          : '⏹ Close'}
+                    </button>
+                    {([0.05, 1, 5] as const).map((ml) => (
+                      <button
+                        key={ml}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          transientSceneState.buretteDropPulse = 0.45;
+                          useLabStore.getState().dispenseBuretteDrop(ml);
+                        }}
+                        className="rounded bg-cyan-500/25 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold text-cyan-200 hover:bg-cyan-500/40"
+                      >
+                        {ml === 0.05 ? '+Drop' : `+${ml}mL`}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useLabStore.getState().refillBurette();
+                      }}
+                      className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[8.5px] font-semibold text-sky-200 hover:bg-sky-500/40"
+                    >
+                      Refill
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    <span className="text-[8.5px] text-slate-400">Load:</span>
+                    {([
+                      ['NaOH', 'naoh', '#e0f2fe'],
+                      ['HCl', 'hcl', '#fef3c7'],
+                      ['KMnO₄', 'kmno4', '#7e22ce'],
+                      ['AgNO₃', 'agno3', '#e2e8f0'],
+                    ] as const).map(([lbl, rid, hex]) => (
+                      <button
+                        key={rid}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          useLabStore.getState().fillBurette(rid, 50, lbl, hex);
+                        }}
+                        className="rounded bg-slate-800 px-1 py-0.5 text-[8.5px] text-slate-200 hover:bg-slate-700"
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                    <span className="ml-0.5 text-[8.5px] text-slate-500">|</span>
+                    {([0.1, 0.2, 0.5] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const s = useLabStore.getState();
+                          s.refillBurette(s.burette.reagentId, m);
+                        }}
+                        className={`rounded px-1 py-0.5 font-mono text-[8.5px] ${
+                          Math.abs(buretteMolarity - m) < 0.01
+                            ? 'bg-amber-500/35 text-amber-100'
+                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        {m}M
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </Html>
           )}
         </group>

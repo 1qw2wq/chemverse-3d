@@ -32,10 +32,13 @@ const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 export function LabLighter3D() {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const isSelected = useLabStore((s) => s.selectedEquipment === 'lighter');
+  const lighterState = useLabStore((s) => s.lighter);
   const enabled = useLabStore((s) =>
     Boolean(
       (s as unknown as ExtendedLighterSlice).lighter?.enabled ||
-        s.retortStand.underStandHeat === 'lighter'
+        s.retortStand.underStandHeat === 'lighter' ||
+        s.selectedEquipment === 'lighter'
     )
   );
   const targetVesselId = useLabStore(
@@ -73,10 +76,20 @@ export function LabLighter3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit && !movedRef.current) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'lighter',
+            id: 'lighter',
+            label: 'Lab Lighter',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (commit && movedRef.current && customPosRef.current) {
@@ -139,7 +152,8 @@ export function LabLighter3D() {
     const l = (store as unknown as ExtendedLighterSlice).lighter;
     const stand = store.retortStand;
     const underStandLighter = stand.visible && stand.underStandHeat === 'lighter';
-    if (!l?.enabled && !underStandLighter) {
+    const showBody = Boolean(l?.enabled || underStandLighter || store.selectedEquipment === 'lighter');
+    if (!showBody) {
       rootRef.current.visible = false;
       if (lightRef.current) lightRef.current.intensity = 0;
       return;
@@ -151,13 +165,14 @@ export function LabLighter3D() {
       underStandLighter || (stand.visible && v && v.id === stand.mountedVesselId)
     );
 
-    if (!targetOnStand && (!v || v.shattered)) {
+    if (!targetOnStand && (!v || v.shattered) && !customPosRef.current && store.selectedEquipment !== 'lighter') {
       rootRef.current.visible = false;
       if (lightRef.current) lightRef.current.intensity = 0;
       return;
     }
 
     rootRef.current.visible = true;
+    const isLit = Boolean(l?.enabled);
     const t = state.clock.elapsedTime;
     const power = THREE.MathUtils.clamp(l?.flamePower ?? 0.7, 0.2, 1.0);
     const ringH = getEffectiveRingHeight();
@@ -177,11 +192,16 @@ export function LabLighter3D() {
         rootRef.current.position.set(v.position[0] + 0.075, v.position[1] + 0.018, v.position[2] + 0.03);
         rootRef.current.rotation.set(0, -0.35, 0.92);
         if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, -0.92);
+      } else {
+        rootRef.current.position.set(-0.22, BENCH_TOP_Y + 0.088, 0.26);
+        rootRef.current.rotation.set(0, 0, 0);
+        if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
       }
     }
 
     const flicker = 1 + Math.sin(t * 27.0) * 0.06 + Math.cos(t * 19.0) * 0.035;
     if (flameRigRef.current) {
+      flameRigRef.current.visible = isLit;
       const rawScaleY = (0.75 + power * 0.65) * flicker;
       const maxScaleY = targetOnStand
         ? Math.max(0.25, (ringH - 0.094) / LIGHTER_FLAME_H)
@@ -204,7 +224,7 @@ export function LabLighter3D() {
     if (lightRef.current) {
       const modeMult =
         store.lightingMode === 'daylight' ? 0.32 : store.lightingMode === 'uv_darkroom' ? 1.1 : 0.78;
-      lightRef.current.intensity = (0.36 + power * 0.38) * modeMult * flicker;
+      lightRef.current.intensity = isLit ? (0.36 + power * 0.38) * modeMult * flicker : 0;
     }
   });
 
@@ -222,18 +242,6 @@ export function LabLighter3D() {
     }
   };
 
-  const handleToggle = (e: { stopPropagation: () => void }) => {
-    e.stopPropagation();
-    if (movedRef.current) return;
-    const ext = useLabStore.getState() as unknown as ExtendedLighterSlice;
-    const curr = Boolean(ext.lighter?.enabled);
-    if (useLabStore.getState().retortStand.underStandHeat === 'lighter' && curr) {
-      useLabStore.getState().removeHeatUnderStand();
-    } else {
-      ext.setLighter?.({ enabled: !curr });
-    }
-  };
-
   if (!enabled && !targetVesselId) return null;
 
   return (
@@ -241,7 +249,7 @@ export function LabLighter3D() {
       ref={rootRef}
       visible={false}
       onPointerDown={handlePointerDown}
-      onClick={handleToggle}
+      onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
@@ -290,11 +298,67 @@ export function LabLighter3D() {
         decay={2}
         color="#fb923c"
       />
-      {hovered && (
-        <Html position={[0, 0.07, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="whitespace-nowrap rounded border border-amber-400/40 bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium text-amber-100 backdrop-blur-sm">
-            Lab Lighter · Drag · Click ON/OFF
-          </div>
+      {(hovered || isSelected) && (
+        <Html position={[0, 0.085, 0]} center zIndexRange={[isSelected ? 9 : 2, 0]} style={{ pointerEvents: 'none' }}>
+          {!isSelected ? (
+            <div className="whitespace-nowrap rounded border border-amber-400/40 bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium text-amber-100 backdrop-blur-sm">
+              Lab Lighter · {lighterState.enabled ? 'Lit' : 'Off'} · Click for controls
+            </div>
+          ) : (
+            <div
+              role="toolbar"
+              aria-label="Lab Lighter controls"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-400/55 bg-slate-950/92 px-2 py-1 text-[9px] font-medium text-amber-100 shadow-lg backdrop-blur-md"
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().setLighter({ enabled: !lighterState.enabled });
+                }}
+                className={`rounded px-1.5 py-0.5 font-bold ${
+                  lighterState.enabled ? 'bg-rose-500/35 text-rose-100' : 'bg-amber-500/35 text-amber-100'
+                }`}
+              >
+                {lighterState.enabled ? 'Off' : '🔥 Ignite'}
+              </button>
+              <input
+                type="range"
+                min={0.25}
+                max={1}
+                step={0.05}
+                aria-label="Lighter flame power"
+                value={lighterState.flamePower}
+                onChange={(e) =>
+                  useLabStore.getState().setLighter({ flamePower: Number(e.target.value), enabled: true })
+                }
+                className="h-1.5 w-12 accent-amber-400"
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().placeLighterUnderStand();
+                }}
+                className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700"
+              >
+                Under Stand
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().setLighter({ enabled: false, targetVesselId: null });
+                  useLabStore.getState().selectEquipment(null);
+                }}
+                className="rounded px-1 text-slate-400 hover:text-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </Html>
       )}
     </group>

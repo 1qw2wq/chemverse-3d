@@ -1240,3 +1240,47 @@ export function resolveToolBehavior(
     actionNote: name ? `Interact with ${name}` : `Interact with ${toolId}`,
   };
 }
+
+/**
+ * Returns strictly unique, strictly ascending step-volume presets (in mL)
+ * scaled cleanly to any pipette capacity (micropipettes < 1 mL, 1 mL, 1.5 mL
+ * Pasteur, 2 mL, 3 mL, 10 mL, 25 mL, 50 mL serological, etc.).
+ */
+export function getPipetteStepPresets(capMl: number, isGun = false): number[] {
+  const cap = Number(
+    Math.max(0.001, Number.isFinite(capMl) ? capMl : isGun ? 10.0 : 3.0).toFixed(4)
+  );
+  let raw: number[];
+  if (cap < 1) {
+    raw = [
+      Number((cap * 0.1).toFixed(4)),
+      Number((cap * 0.25).toFixed(4)),
+      Number((cap * 0.5).toFixed(4)),
+      cap,
+    ];
+  } else if (cap <= 1.2) {
+    raw = [0.05, 0.25, 0.5, cap];
+  } else if (cap <= 2.2) {
+    raw = isGun ? [0.25, 0.5, 1.0, cap] : [0.05, 0.25, 0.5, cap];
+  } else if (cap <= 5.0) {
+    raw = [0.05, 0.5, 1.5, cap];
+  } else if (cap <= 15.0) {
+    raw = [0.5, 2.5, 5, cap];
+  } else {
+    raw = [1, 5, Number((cap * 0.5).toFixed(1)), cap];
+  }
+
+  const unique: number[] = [];
+  for (const v of raw) {
+    if (!Number.isFinite(v) || v <= 0 || v > cap + 1e-6) continue;
+    const clamped = Math.min(v, cap);
+    if (!unique.some((u) => Math.abs(u - clamped) < 1e-6)) {
+      unique.push(clamped);
+    }
+  }
+  if (!unique.some((u) => Math.abs(u - cap) < 1e-6)) {
+    unique.push(cap);
+  }
+  unique.sort((a, b) => a - b);
+  return unique;
+}

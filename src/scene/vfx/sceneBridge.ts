@@ -80,6 +80,7 @@ export interface ActivePourState {
   staged?: boolean;
   targetVolumeMl?: number | null;
   pouredSoFarMl?: number;
+  isDrySolidPour?: boolean;
 }
 
 export interface ExtendedEquipmentSlice {
@@ -669,17 +670,21 @@ export function resolveLiveDragPosition(
     stagedReagents?: Array<{ id: string; position: [number, number, number]; phase?: string }>;
   };
 
-  // Detect magnetic drag-to-pour target when dragging a vessel with liquid near another intact vessel
+  // Detect magnetic drag-to-pour target when dragging a vessel with liquid or dry solids near another intact vessel
   if (allowPourTarget) {
     const draggedVessel = store.vessels.find((item) => item.id === dragId);
-    const hasLiquidToPour = Boolean(draggedVessel && draggedVessel.volumeMl > 0.1);
+    const hasContentsToPour = Boolean(
+      draggedVessel &&
+        (draggedVessel.volumeMl > 0.1 ||
+          Object.values(draggedVessel.contents).some((m) => Number.isFinite(m) && m > 1e-6))
+    );
     let bestDist = Infinity;
     for (let i = 0; i < store.vessels.length; i++) {
       const v = store.vessels[i]!;
       if (v.id === dragId || v.shattered) continue;
       const otherR = getVesselOuterRadius(v.kind, v.capacityMl);
       const dist = Math.hypot(x - v.position[0], z - v.position[2]);
-      const hoverRadius = hasLiquidToPour
+      const hoverRadius = hasContentsToPour
         ? itemRadius + otherR + 0.07
         : (itemRadius + otherR) * 0.68;
       if (dist < hoverRadius && dist < bestDist) {

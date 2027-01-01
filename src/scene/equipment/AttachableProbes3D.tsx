@@ -107,6 +107,7 @@ interface ExtendedProbeState {
 export function AttachableProbes3D() {
   const { camera, raycaster, gl } = useThree();
   const [thermHovered, setThermHovered] = useState(false);
+  const isThermSelected = useLabStore((s) => s.selectedEquipment === 'thermometer');
 
   const attachedRootRef = useRef<THREE.Group>(null);
   const phGroupRef = useRef<THREE.Group>(null);
@@ -142,10 +143,20 @@ export function AttachableProbes3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'thermometer',
+            id: 'thermometer',
+            label: 'Thermometer',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (!commit) return;
@@ -387,6 +398,7 @@ export function AttachableProbes3D() {
         visible={thermVisible}
         position={[-0.12, BENCH_TOP_Y + 0.012, 0.34]}
         onPointerDown={handleThermPointerDown}
+        onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => {
           e.stopPropagation();
           const p = thermRootRef.current?.position ?? localPosRef.current;
@@ -441,13 +453,72 @@ export function AttachableProbes3D() {
           <meshPhysicalMaterial color="#f4f8fb" transparent opacity={0.45} roughness={0.12} />
         </mesh>
 
-        {(thermHovered || badgeHasVessel) && (
-          <Html position={[0, 0.16, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-            <div
-              className={`whitespace-nowrap rounded border bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium shadow backdrop-blur-sm ${badgeToneClass}`}
-            >
-              {badgeTempC.toFixed(1)} °C · {badgeLabel}
-            </div>
+        {(thermHovered || badgeHasVessel || isThermSelected) && (
+          <Html
+            position={[0, 0.165, 0]}
+            center
+            zIndexRange={[isThermSelected ? 9 : 2, 0]}
+            style={{ pointerEvents: 'none' }}
+          >
+            {!isThermSelected ? (
+              <div
+                className={`whitespace-nowrap rounded-md border bg-slate-950/88 px-1.5 py-0.5 text-[9px] font-medium shadow backdrop-blur-sm ${badgeToneClass}`}
+              >
+                {badgeTempC.toFixed(1)} °C · {badgeLabel}
+              </div>
+            ) : (
+              <div
+                role="toolbar"
+                aria-label="Thermometer controls"
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                className={`flex items-center gap-1 whitespace-nowrap rounded-md border bg-slate-950/92 px-1.5 py-0.5 text-[9px] font-medium shadow backdrop-blur-sm ${badgeToneClass}`}
+              >
+                <span>
+                  {badgeTempC.toFixed(1)} °C · {badgeLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const s = useLabStore.getState();
+                    const v =
+                      s.vessels.find((x) => x.id === (s.selectedVesselId ?? s.lastVesselId) && !x.shattered) ??
+                      s.vessels.find((x) => !x.shattered);
+                    if (v) {
+                      s.moveThermometer([v.position[0], v.position[1] + 0.08, v.position[2]], v.id);
+                    }
+                  }}
+                  className="rounded bg-cyan-500/25 px-1 text-cyan-200 hover:bg-cyan-500/40"
+                >
+                  Dip
+                </button>
+                {badgeHasVessel && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().setThermometerImmersed(
+                        !useLabStore.getState().probes.thermometerImmersed
+                      );
+                    }}
+                    className="rounded bg-slate-800 px-1 text-slate-200 hover:bg-slate-700"
+                  >
+                    Lift/Submerge
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().selectEquipment(null);
+                  }}
+                  className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </Html>
         )}
       </group>

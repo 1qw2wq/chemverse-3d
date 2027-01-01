@@ -3,7 +3,12 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FluidPlumeKind, VesselState } from '@/engine/types';
-import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, useLabStore } from '@/store/labStore';
+import {
+  BENCH_TOP_Y,
+  computeVesselSolidState,
+  FUME_HOOD_FLOOR_Y,
+  useLabStore,
+} from '@/store/labStore';
 import {
   buildLiquidGeometry,
   buildVesselSpec,
@@ -11,6 +16,7 @@ import {
   createGlassCrackTexture,
   createGraduationsTexture,
   getVesselScale,
+  type VesselGeometrySpec,
 } from './glassGeometries';
 import {
   createLiquidDiffusionMaterial,
@@ -75,6 +81,66 @@ function createFloorCausticTexture(size = 128): THREE.CanvasTexture {
   return tex;
 }
 
+function createGranularBumpTexture(size = 128): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#c8ced6';
+    ctx.fillRect(0, 0, size, size);
+    // Deterministic multi-scale crystal/grain stipple so piled solids look granular, never flat plastic
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 900; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 0.8 + rand() * 2.4;
+      const lum = Math.round(145 + rand() * 105);
+      ctx.fillStyle = `rgb(${lum},${lum},${lum})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 3);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildSolidBedGeometry(spec: VesselGeometrySpec, fillFraction: number): THREE.BufferGeometry {
+  const clamped = THREE.MathUtils.clamp(fillFraction, 0.015, 0.95);
+  const yMin = spec.liquidBaseY + 0.0008;
+  const yEdge = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, clamped * 0.92);
+  const crownLift = Math.min(0.016, (yEdge - yMin) * 0.24);
+  const yPeak = Math.min(spec.liquidMaxY, yEdge + crownLift);
+
+  const pts: THREE.Vector2[] = [new THREE.Vector2(0, yMin)];
+  const wallSteps = 14;
+  for (let i = 0; i <= wallSteps; i++) {
+    const f = i / wallSteps;
+    const y = THREE.MathUtils.lerp(yMin, yEdge, f);
+    const r = Math.max(0.004, spec.innerRadiusAtY(y) * 0.985);
+    pts.push(new THREE.Vector2(r, y));
+  }
+  // Curved angle-of-repose granular heap dome across top surface
+  const edgeR = Math.max(0.004, spec.innerRadiusAtY(yEdge) * 0.985);
+  const domeSteps = 8;
+  for (let j = 1; j <= domeSteps; j++) {
+    const u = 1 - j / domeSteps; // 1 -> 0
+    const r = edgeR * u;
+    const domeY = yEdge + crownLift * Math.cos((u * Math.PI) * 0.5);
+    pts.push(new THREE.Vector2(r, Math.min(yPeak, domeY)));
+  }
+  return new THREE.LatheGeometry(pts, 32);
+}
+
 const SHARD_LAYOUT = [
   { x: -0.055, z: 0.032, ry: 0.4, rx: 0.12, sx: 0.042, sz: 0.032 },
   { x: 0.062, z: -0.025, ry: 1.9, rx: -0.08, sx: 0.05, sz: 0.028 },
@@ -99,7 +165,11 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     ).stagedReagent;
     return Boolean(staged && staged.isDispensing && (staged.targetVesselId ?? s.selectedVesselId) === vesselId);
   });
-  const selectVessel = useLabStore((s) => s.selectVessel);
+  const activePourForThis = useLabStore((s) =>
+    s.activePour && s.activePour.sourceId === vesselId ? s.activePour : null
+  );
+  const armedObject = useLabStore((s) => s.armedObject);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { camera, raycaster, gl } = useThree();
 
   const rootRef = useRef<THREE.Group>(null);
@@ -120,6 +190,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const pourPreTiltRef = useRef<number>(0);
   const draggingRef = useRef(false);
   const pointerDownRef = useRef(false);
+  const selectOnlyClickRef = useRef(false);
   const dragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragOffsetRef = useRef(new THREE.Vector3());
   const hitPointRef = useRef(new THREE.Vector3());
@@ -147,6 +218,19 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     () => buildLiquidGeometry(spec, fillQuantized),
     [spec, fillQuantized]
   );
+
+  const solidState = useMemo(
+    () => (vesselMeta ? computeVesselSolidState(vesselMeta) : null),
+    [vesselMeta]
+  );
+  const rawBedFill = solidState && solidState.bedFillFrac > 0.015 ? solidState.bedFillFrac : 0;
+  const bedFillQuantized =
+    rawBedFill > 0 ? Math.max(0.02, Math.round(rawBedFill * 40) / 40) : 0;
+  const solidBedGeo = useMemo(
+    () => (bedFillQuantized > 0 ? buildSolidBedGeometry(spec, bedFillQuantized) : null),
+    [spec, bedFillQuantized]
+  );
+  const granularTex = useMemo(() => createGranularBumpTexture(128), []);
 
   const gradThetaLen =
     kind === 'burette'
@@ -254,22 +338,76 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     return new THREE.TubeGeometry(curve, 18, 0.0044, 8, false);
   }, []);
 
+  // Watertight invisible DoubleSide hitbox matching the vessel exterior envelope
+  // (independent of fillQuantized / liquid shader so clicking anywhere on the lower
+  // liquid region or upper glass wall always raycasts reliably).
+  const hitboxGeo = useMemo(() => {
+    const pad = 0.004;
+    const fullH = spec.height + spec.wallThickness;
+    if (kind === 'separatory_funnel') {
+      // Leave lower PTFE stopcock (y = 0.052) unobstructed for direct clicking
+      const h = Math.max(0.06, fullH - 0.072);
+      const g = new THREE.CylinderGeometry(spec.outerRadius + pad, spec.outerRadius * 0.48, h, 20);
+      g.translate(0, 0.072 + h * 0.5, 0);
+      return g;
+    }
+    if (kind === 'burette') {
+      // Leave lower PTFE stopcock (y = 0.044) unobstructed for direct clicking
+      const h = Math.max(0.08, fullH - 0.062);
+      const g = new THREE.CylinderGeometry(spec.outerRadius + pad, spec.outerRadius + pad, h, 16);
+      g.translate(0, 0.062 + h * 0.5, 0);
+      return g;
+    }
+    if (kind === 'erlenmeyer' || kind === 'volumetric_flask') {
+      const topR = Math.max(spec.rimRadius + pad, spec.outerRadius * 0.46);
+      const g = new THREE.CylinderGeometry(topR, spec.outerRadius + pad, fullH, 20);
+      g.translate(0, fullH * 0.5, 0);
+      return g;
+    }
+    if (kind === 'round_bottom' || kind === 'pressure_flask') {
+      const topR = Math.max(spec.rimRadius + 0.012, spec.outerRadius * 0.58);
+      const g = new THREE.CylinderGeometry(topR, spec.outerRadius + pad, fullH, 20);
+      g.translate(0, fullH * 0.5, 0);
+      return g;
+    }
+    const r = Math.max(spec.outerRadius, spec.rimRadius) + pad;
+    const g = new THREE.CylinderGeometry(r, r, fullH, 20);
+    g.translate(0, fullH * 0.5, 0);
+    return g;
+  }, [kind, spec]);
+
+  const hitboxMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        colorWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    []
+  );
+
   // Dispose imperative Three.js resources cleanly on unmount / change
   useEffect(() => () => spec.glassGeo.dispose(), [spec]);
   useEffect(() => () => liquidGeo.dispose(), [liquidGeo]);
+  useEffect(() => () => solidBedGeo?.dispose(), [solidBedGeo]);
+  useEffect(() => () => granularTex.dispose(), [granularTex]);
   useEffect(() => () => graduationsTex.dispose(), [graduationsTex]);
   useEffect(() => () => crackTex.dispose(), [crackTex]);
   useEffect(() => () => frostTex.dispose(), [frostTex]);
   useEffect(() => () => causticTex.dispose(), [causticTex]);
   useEffect(() => () => shardGeo.dispose(), [shardGeo]);
   useEffect(() => () => pourGeo.dispose(), [pourGeo]);
+  useEffect(() => () => hitboxGeo.dispose(), [hitboxGeo]);
   useEffect(
     () => () => {
       liquidMat.dispose();
       glassOuterMat.dispose();
       glassInnerMat.dispose();
+      hitboxMat.dispose();
     },
-    [liquidMat, glassOuterMat, glassInnerMat]
+    [liquidMat, glassOuterMat, glassInnerMat, hitboxMat]
   );
 
   // Global pointer listeners during active vessel drag (with 6px deadzone, collision, pour-drop, pointercancel & blur)
@@ -277,10 +415,23 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     const dom = gl.domElement;
 
     const finishDrag = (commit: boolean) => {
+      const wasPointerDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasPointerDown && commit) {
+          const store = useLabStore.getState();
+          const me = store.vessels.find((item) => item.id === vesselId);
+          if (me && !me.shattered) {
+            store.handleObjectClick(
+              { kind: 'vessel', id: vesselId, label: me.label },
+              { selectOnly: selectOnlyClickRef.current }
+            );
+          }
+        }
+        return;
+      }
 
       transientSceneState.draggingVesselId = null;
       transientSceneState.orbitLockedByDrag = false;
@@ -302,14 +453,18 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
 
       const store = useLabStore.getState();
       const me = store.vessels.find((item) => item.id === vesselId);
-      if (pourTargetId && me && !me.shattered && me.volumeMl > 0.1) {
-        const extPour = getExtendedStore();
-        if (typeof extPour.stagePour === 'function') {
-          extPour.stagePour(vesselId, pourTargetId);
-        } else {
-          extPour.pourVessel?.(vesselId, pourTargetId, Math.min(25, me.volumeMl * 0.35));
+      if (pourTargetId && me && !me.shattered) {
+        if (me.volumeMl > 0.1) {
+          store.startContinuousPour(vesselId, pourTargetId, 10);
+          return;
         }
-        return;
+        const hasDrySolids = Object.values(me.contents).some(
+          (mol) => Number.isFinite(mol) && mol > 1e-6
+        );
+        if (hasDrySolids) {
+          store.pourDrySolidsBetweenVessels(vesselId, pourTargetId, 1.0);
+          return;
+        }
       }
 
       const pos = transientSceneState.dragWorldPos;
@@ -470,16 +625,17 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
 
     // Spring-damped smooth drag following + velocity tilt (or sync live/replay transform)
     const dt = Math.min(delta, 0.05);
-    // Smooth arc-to-pour kinematics when activePour targets another vessel
+    // Smooth arc-to-pour kinematics when activePour targets another vessel OR the 50 mL burette
     const pour = getEffectivePour();
     const isPouring = pour !== null && pour.sourceId === vesselId;
+    const isBurettePourTarget = Boolean(isPouring && pour?.targetId === '__burette__');
     const pourTarget =
-      isPouring && pour?.targetId
+      isPouring && pour?.targetId && !isBurettePourTarget
         ? store.vessels.find((it) => it.id === pour.targetId && !it.shattered)
         : undefined;
     pourArcRef.current = THREE.MathUtils.lerp(
       pourArcRef.current,
-      isPouring && pourTarget ? 1 : 0,
+      isPouring && (pourTarget || isBurettePourTarget) ? 1 : 0,
       Math.min(1, dt * 6.0)
     );
 
@@ -519,12 +675,34 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           : v.position[1];
       const homeZ = liveStand.mountedVesselId === vesselId ? liveStand.position[2] : v.position[2];
 
-      if (pourTarget) {
-        const tSpec = buildVesselSpec(pourTarget.kind);
-        const tScale = getVesselScale(pourTarget.capacityMl);
-        const tRimR = tSpec.rimRadius * tScale;
-        const tHeight = tSpec.height * tScale;
-        const side = homeX <= pourTarget.position[0] ? -1 : 1;
+      if (pourTarget || isBurettePourTarget) {
+        let targetX: number;
+        let targetBaseY: number;
+        let targetZ: number;
+        let tRimR: number;
+        let tHeight: number;
+        if (pourTarget) {
+          const tSpec = buildVesselSpec(pourTarget.kind);
+          const tScale = getVesselScale(pourTarget.capacityMl);
+          targetX = pourTarget.position[0];
+          targetBaseY = pourTarget.position[1];
+          targetZ = pourTarget.position[2];
+          tRimR = tSpec.rimRadius * tScale;
+          tHeight = tSpec.height * tScale;
+        } else {
+          const stand = store.retortStand;
+          const bPos = store.burette.mountedOnStand ? stand.position : store.burette.position;
+          const hasMainObj = Boolean(
+            stand.mountedVesselId || stand.mountedBottleId || stand.mountedBenchItemIds.length > 0
+          );
+          const buretteYOffset = hasMainObj ? Math.max(0.14, getEffectiveRingHeight() - 0.055) : 0;
+          targetX = bPos[0];
+          targetBaseY = bPos[1] + buretteYOffset;
+          targetZ = bPos[2];
+          tRimR = 0.014;
+          tHeight = 0.635;
+        }
+        const side = homeX <= targetX ? -1 : 1;
         pourSideRef.current = side;
         // Exact rotated lower-lip IK so the pouring lip hovers right above the target opening
         const poseAlpha = side * targetTilt;
@@ -534,17 +712,17 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         const sinP = Math.sin(poseAlpha);
         const lipDx = lipLocalX * cosP - lipLocalY * sinP;
         const lipDy = lipLocalX * sinP + lipLocalY * cosP;
-        const desiredLipX = pourTarget.position[0] + side * (tRimR * 0.36);
-        const desiredLipY = pourTarget.position[1] + tHeight + 0.055;
+        const desiredLipX = targetX + side * (tRimR * 0.36);
+        const desiredLipY = targetBaseY + tHeight + 0.055;
         let pourRootX = desiredLipX - lipDx;
         const pourRootY = desiredLipY - lipDy;
-        if (pourRootY < pourTarget.position[1] + tHeight + 0.01) {
+        if (pourRootY < targetBaseY + tHeight + 0.01) {
           const minSepX = tRimR + spec.outerRadius * vesselScale + 0.014;
-          if (Math.abs(pourRootX - pourTarget.position[0]) < minSepX) {
-            pourRootX = pourTarget.position[0] + side * minSepX;
+          if (Math.abs(pourRootX - targetX) < minSepX) {
+            pourRootX = targetX + side * minSepX;
           }
         }
-        lastPourPosRef.current.set(pourRootX, pourRootY, pourTarget.position[2]);
+        lastPourPosRef.current.set(pourRootX, pourRootY, targetZ);
       }
 
       const arc = pourArcRef.current;
@@ -566,24 +744,37 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       );
     }
 
-    // Soft pulsing target ring: EMERALD for pipette draw/aspirate, CYAN for pour/dispense!
+    // Soft pulsing target ring: EMERALD for pipette draw/aspirate, CYAN for pour/dispense/2-click target!
     if (receiveRingRef.current) {
-      const pipAct = (
-        store as unknown as {
-          activePipetteAction?: { targetVesselId?: string; phase?: string } | null;
-        }
-      ).activePipetteAction;
+      const pipAct = store.activePipetteAction;
+      const armed = store.armedObject;
+      const isArmedPairCandidate = Boolean(
+        armed &&
+          !(armed.kind === 'vessel' && armed.id === vesselId) &&
+          (armed.kind === 'bench_item' ||
+            armed.kind === 'staged_bottle' ||
+            (armed.kind === 'vessel' &&
+              (() => {
+                const sv = store.vessels.find((x) => x.id === armed.id);
+                return Boolean(
+                  sv &&
+                    !sv.shattered &&
+                    (sv.volumeMl > 0.1 || Object.values(sv.contents).some((m) => m > 1e-6))
+                );
+              })()))
+      );
       const isPourTarget = Boolean(pour && pour.targetId === vesselId);
       const isPipetteTarget = Boolean(pipAct && pipAct.targetVesselId === vesselId);
       const isPipetteHover = transientSceneState.pipetteHoverVesselId === vesselId;
-      const isReceiving = isPourTarget || isPipetteTarget || isPipetteHover;
+      const isReceiving = isPourTarget || isPipetteTarget || isPipetteHover || isArmedPairCandidate;
       receiveRingRef.current.visible = isReceiving;
       if (isReceiving) {
         const isDraw =
           (isPipetteHover && transientSceneState.pipetteHoverMode === 'draw') ||
           (isPipetteTarget && pipAct?.phase === 'aspirating');
         const rMat = receiveRingRef.current.material as THREE.MeshBasicMaterial;
-        rMat.color.set(isDraw ? '#10b981' : '#06b6d4');
+        rMat.color.set(isDraw ? '#10b981' : isArmedPairCandidate && !isPourTarget ? '#38bdf8' : '#06b6d4');
+        rMat.opacity = isPourTarget || isPipetteTarget ? 0.76 : 0.42;
         const pulse = 1 + Math.sin(state.clock.elapsedTime * 5.0) * 0.06;
         receiveRingRef.current.scale.set(pulse, pulse, 1);
       }
@@ -600,11 +791,12 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       tiltGroupRef.current.rotation.z = tiltDir * currentTiltRef.current;
     }
     if (pourStreamRef.current) {
-      // Show stream ONLY while actively streaming liquid (isStreaming !== false for legacy pours)
+      const isDryPour = Boolean(pour?.isDrySolidPour);
+      // Show stream while actively streaming liquid OR pouring dry granular solids
       const streamingNow = Boolean(
         isPouring &&
           (pour.isStreaming === true || pour.staged === undefined) &&
-          v.volumeMl > 0.05 &&
+          (v.volumeMl > 0.05 || isDryPour) &&
           !v.shattered &&
           currentTiltRef.current > 0.2
       );
@@ -625,7 +817,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           const tSpec = buildVesselSpec(pourTarget.kind);
           const tScale = getVesselScale(pourTarget.capacityMl);
           const tFill = THREE.MathUtils.clamp(
-            pourTarget.volumeMl / Math.max(pourTarget.capacityMl, 1),
+            Math.max(pourTarget.volumeMl / Math.max(pourTarget.capacityMl, 1), computeVesselSolidState(pourTarget).bedFillFrac),
             0.04,
             0.96
           );
@@ -635,6 +827,8 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           const lipWorldY = rootRef.current.position.y + lipY * vesselScale;
           const dropWorld = THREE.MathUtils.clamp(lipWorldY - targetLiquidWorldY, 0.05, 0.34);
           streamLenLocal = dropWorld / Math.max(vesselScale, 0.3);
+        } else if (isBurettePourTarget) {
+          streamLenLocal = 0.075 / Math.max(vesselScale, 0.3);
         }
         pourStreamRef.current.position.set(lipX, lipY, 0);
         // Rotate 180 deg around Y when pouring right->left so pourGeo curves inward (-X) with positive scale
@@ -642,7 +836,8 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         pourStreamRef.current.scale.set(thick, streamLenLocal / 0.175, thick);
         const pMat = pourStreamRef.current.material as THREE.MeshPhysicalMaterial;
         pMat.color.set(pour?.colorHex ?? v.baseColorHex);
-        pMat.opacity = THREE.MathUtils.clamp(0.45 + thick * 0.28, 0.38, 0.88);
+        pMat.roughness = isDryPour ? 0.85 : 0.2;
+        pMat.opacity = isDryPour ? 0.92 : THREE.MathUtils.clamp(0.45 + thick * 0.28, 0.38, 0.88);
       }
     }
 
@@ -791,22 +986,24 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (vesselMeta.shattered) return;
     e.stopPropagation();
-    selectVessel(vesselMeta.id);
 
-    if (e.button === 0 && !e.shiftKey) {
-      const hit = new THREE.Vector3();
-      DRAG_PLANE.constant = -vesselMeta.position[1];
-      if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
-        pointerDownRef.current = true;
-        dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
-        dragOffsetRef.current.set(
-          vesselMeta.position[0] - hit.x,
-          0,
-          vesselMeta.position[2] - hit.z
-        );
-        dragTargetPosRef.current.set(...vesselMeta.position);
-        currentPosRef.current.set(...vesselMeta.position);
-        transientSceneState.dragWorldPos.set(...vesselMeta.position);
+    if (e.button === 0) {
+      selectOnlyClickRef.current = Boolean(e.shiftKey || e.altKey);
+      pointerDownRef.current = true;
+      dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
+      if (!e.shiftKey) {
+        const hit = new THREE.Vector3();
+        DRAG_PLANE.constant = -vesselMeta.position[1];
+        if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
+          dragOffsetRef.current.set(
+            vesselMeta.position[0] - hit.x,
+            0,
+            vesselMeta.position[2] - hit.z
+          );
+          dragTargetPosRef.current.set(...vesselMeta.position);
+          currentPosRef.current.set(...vesselMeta.position);
+          transientSceneState.dragWorldPos.set(...vesselMeta.position);
+        }
       }
     }
   };
@@ -833,6 +1030,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       rotation={vesselMeta.rotation}
       scale={vesselScale}
       onPointerDown={handlePointerDown}
+      onClick={(e) => e.stopPropagation()}
       onDoubleClick={handleDoubleClick}
     >
       {/* Shattered Glass State */}
@@ -883,6 +1081,9 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         </group>
       ) : (
         <group ref={tiltGroupRef}>
+          {/* Dedicated invisible DoubleSide hitbox for reliable pointer selection anywhere on vessel (base, lower liquid, upper glass) */}
+          <mesh geometry={hitboxGeo} material={hitboxMat} />
+
           {/* Cork support ring for round-bottom / pressure flasks */}
           {(vesselMeta.kind === 'round_bottom' || vesselMeta.kind === 'pressure_flask') && (
             <>
@@ -930,6 +1131,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
               {/* Clickable PTFE stopcock at stem throat */}
               <group
                 position={[0, 0.052, 0]}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
                   useLabStore.getState().drainSeparatoryLayer(vesselMeta.id);
@@ -969,6 +1171,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
               {/* Clickable PTFE stopcock on burette vessel */}
               <group
                 position={[0, 0.044, 0]}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
                   useLabStore.getState().dispenseFromBuretteVessel(vesselMeta.id, 1.0);
@@ -1020,6 +1223,20 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             </mesh>
           )}
 
+          {/* 3D Granular Solid Bed / Heap Mesh — rises realistically from 0% to 95% capacity as particles accumulate! */}
+          {solidBedGeo && solidState && (
+            <mesh geometry={solidBedGeo} renderOrder={1}>
+              <meshStandardMaterial
+                color={solidState.dominantColorHex}
+                map={granularTex}
+                bumpMap={granularTex}
+                bumpScale={0.0045}
+                roughness={0.82}
+                metalness={0.08}
+              />
+            </mesh>
+          )}
+
           {/* Inner liquid volume with custom GLSL swirl/diffusion/frost/boiling shader */}
           {vesselMeta.volumeMl > 0.5 && (
             <mesh geometry={liquidGeo} material={liquidMat} renderOrder={2} />
@@ -1056,6 +1273,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             ref={crackMeshRef}
             position={[0, overlayHeight * 0.48, 0]}
             visible={false}
+            raycast={() => null}
             renderOrder={6}
           >
             <cylinderGeometry
@@ -1075,6 +1293,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             ref={frostMeshRef}
             position={[0, overlayHeight * 0.46, 0]}
             visible={false}
+            raycast={() => null}
             renderOrder={6}
           >
             <cylinderGeometry
@@ -1140,6 +1359,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           position={[spec.rimRadius, spec.height - 0.004, 0]}
           rotation={[0, 0, 0]}
           visible={false}
+          raycast={() => null}
           renderOrder={6}
         >
           <meshPhysicalMaterial
@@ -1155,7 +1375,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
 
       {/* Crisp subtle contact grounding shadow ring directly under vessel (zero extra render pass) */}
       {!vesselMeta.shattered && (
-        <mesh ref={groundShadowRef} position={[0, 0.0012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh ref={groundShadowRef} position={[0, 0.0012, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
           <circleGeometry args={[spec.outerRadius * 1.12, 24]} />
           <meshBasicMaterial
             color="#020617"
@@ -1172,6 +1392,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           position={[0.012, 0.0022, 0.012]}
           rotation={[-Math.PI / 2, 0, 0]}
           visible={false}
+          raycast={() => null}
         >
           <circleGeometry args={[spec.outerRadius * 1.24, 24]} />
           <meshBasicMaterial
@@ -1191,6 +1412,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         position={[0, 0.004, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         visible={false}
+        raycast={() => null}
       >
         <ringGeometry args={[spec.outerRadius + 0.022, spec.outerRadius + 0.032, 48]} />
         <meshBasicMaterial
@@ -1207,6 +1429,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         position={[0, 0.004, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         visible={false}
+        raycast={() => null}
       >
         <ringGeometry args={[spec.outerRadius + 0.022, spec.outerRadius + 0.036, 48]} />
         <meshBasicMaterial
@@ -1228,7 +1451,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
 
       {/* Active selection ring on benchtop */}
       {isSelected && (
-        <mesh ref={ringRef} position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh ref={ringRef} position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
           <ringGeometry args={[spec.outerRadius + 0.012, spec.outerRadius + 0.02, 48]} />
           <meshBasicMaterial
             color={vesselMeta.shattered ? '#be123c' : '#38bdf8'}
@@ -1239,93 +1462,368 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
         </mesh>
       )}
 
-      {/* Floating glass badge with inline 1-click Delete (✕) button when selected (hidden while actively pouring into this vessel) */}
-      {isSelected && !isDispenseTargetActive && (
-        <Html position={[0, spec.height + 0.055, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-400/40 bg-slate-950/85 px-2 py-0.5 text-[10px] font-medium tracking-wide text-cyan-200 shadow-lg backdrop-blur-md">
-            <span>
-              {vesselMeta.shattered ? 'SHATTERED · ' : ''}
-              {Object.keys(vesselMeta.activeReactionRates).length > 0 ? '⚗ Reacting · ' : ''}
-              {vesselMeta.label} · {(vesselMeta.temperatureK - 273.15).toFixed(1)}°C
-              {vesselMeta.pressurePa > 140000
-                ? ` · ${(vesselMeta.pressurePa / 101325).toFixed(1)} atm`
-                : ''}
-            </span>
-            {vesselMeta.volumeMl > 0.1 && (
-              <button
-                type="button"
-                title="Pour into nearest vessel"
-                style={{ pointerEvents: 'auto' }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const s = useLabStore.getState();
-                  const others = s.vessels.filter((it) => it.id !== vesselMeta.id && !it.shattered);
-                  if (others.length === 0) return;
-                  let nearest = others[0]!;
-                  let bestD = Infinity;
-                  for (const o of others) {
-                    const d = Math.hypot(
-                      o.position[0] - vesselMeta.position[0],
-                      o.position[2] - vesselMeta.position[2]
-                    );
-                    if (d < bestD) {
-                      bestD = d;
-                      nearest = o;
-                    }
-                  }
-                  const extPour = getExtendedStore();
-                  if (typeof extPour.stagePour === 'function') {
-                    extPour.stagePour(vesselMeta.id, nearest.id);
-                  } else {
-                    extPour.pourVessel?.(vesselMeta.id, nearest.id, Math.min(25, vesselMeta.volumeMl * 0.35));
-                  }
-                }}
-                className="rounded bg-cyan-500/25 px-1 text-[9px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/45"
-              >
-                Pour
-              </button>
-            )}
-            <button
-              type="button"
-              title="Mount on / take off Retort Stand"
+      {/* In-World 3D Vessel & Pouring Control Toolbar right above the container */}
+      {(isSelected || activePourForThis) && !isDispenseTargetActive && (
+        <Html
+          position={[0, spec.height + (activePourForThis ? 0.085 : 0.06), 0]}
+          center
+          zIndexRange={[8, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          {activePourForThis ? (
+            <div
+              role="toolbar"
+              aria-label={`${vesselMeta.label} pouring controls`}
               style={{ pointerEvents: 'auto' }}
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                const s = useLabStore.getState();
-                const onStand = s.retortStand.mountedVesselId === vesselMeta.id;
-                s.mountVesselOnStand(onStand ? null : vesselMeta.id);
-              }}
-              className="rounded bg-sky-500/25 px-1 text-[9px] font-semibold text-sky-200 transition-colors hover:bg-sky-500/45"
+              className="flex flex-col gap-1 rounded-lg border border-cyan-400/60 bg-slate-950/92 px-2.5 py-1.5 text-[10px] text-slate-100 shadow-xl backdrop-blur-md"
             >
-              Stand
-            </button>
-            <button
-              type="button"
-              title="Delete vessel (Del)"
+              <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+                <span className="font-semibold text-cyan-200">
+                  {activePourForThis.isDrySolidPour ? 'Pouring Solids' : 'Pouring'} ·{' '}
+                  {activePourForThis.pouredSoFarMl?.toFixed(1) ?? '0.0'} mL ({vesselMeta.volumeMl.toFixed(1)} mL left)
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().stopPour(false);
+                  }}
+                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold text-slate-200 hover:bg-slate-700"
+                >
+                  ↩ Done
+                </button>
+              </div>
+              {!activePourForThis.isDrySolidPour && (
+                <>
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(activePourForThis.isStreaming)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        if (activePourForThis.isStreaming) {
+                          s.stopPour(true);
+                        } else if (activePourForThis.targetId) {
+                          s.startContinuousPour(
+                            activePourForThis.sourceId,
+                            activePourForThis.targetId,
+                            activePourForThis.flowRate
+                          );
+                        }
+                      }}
+                      className={`rounded px-2 py-0.5 text-[9px] font-bold transition-colors ${
+                        activePourForThis.isStreaming
+                          ? 'bg-amber-500/30 text-amber-200 hover:bg-amber-500/45'
+                          : 'bg-emerald-500/30 text-emerald-200 hover:bg-emerald-500/45'
+                      }`}
+                    >
+                      {activePourForThis.isStreaming ? '⏸ Pause' : '▶ Pour'}
+                    </button>
+                    {([
+                      ['Drop', 2],
+                      ['Med', 10],
+                      ['Fast', 25],
+                    ] as const).map(([lbl, rate]) => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          useLabStore.getState().setPourFlow(rate);
+                        }}
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-medium ${
+                          Math.abs(activePourForThis.flowRate - rate) < 1.5
+                            ? 'bg-cyan-500/35 text-cyan-100'
+                            : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={35}
+                      step={0.5}
+                      aria-label="Pour flow rate mL/s"
+                      value={activePourForThis.flowRate}
+                      onChange={(e) => useLabStore.getState().setPourFlow(Number(e.target.value))}
+                      className="h-1.5 w-14 accent-cyan-400"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    {([5, 25] as const).map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!activePourForThis.targetId) return;
+                          useLabStore
+                            .getState()
+                            .startContinuousPour(activePourForThis.sourceId, activePourForThis.targetId, 14, amt);
+                        }}
+                        className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-500/35"
+                      >
+                        +{amt} mL
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!activePourForThis.targetId) return;
+                        useLabStore
+                          .getState()
+                          .startContinuousPour(
+                            activePourForThis.sourceId,
+                            activePourForThis.targetId,
+                            16,
+                            Math.max(1, vesselMeta.volumeMl * 0.5)
+                          );
+                      }}
+                      className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-500/35"
+                    >
+                      Half
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!activePourForThis.targetId) return;
+                        useLabStore
+                          .getState()
+                          .startContinuousPour(
+                            activePourForThis.sourceId,
+                            activePourForThis.targetId,
+                            22,
+                            vesselMeta.volumeMl
+                          );
+                      }}
+                      className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-500/35"
+                    >
+                      All
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div
+              role="toolbar"
+              aria-label={`${vesselMeta.label} controls`}
               style={{ pointerEvents: 'auto' }}
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                const s = useLabStore.getState() as unknown as {
-                  removeVessel?: (id: string) => void;
-                };
-                if (typeof s.removeVessel === 'function') {
-                  s.removeVessel(vesselMeta.id);
-                } else {
-                  useLabStore.setState((prev) => ({
-                    vessels: prev.vessels.filter((v) => v.id !== vesselMeta.id),
-                    selectedVesselId:
-                      prev.selectedVesselId === vesselMeta.id ? null : prev.selectedVesselId,
-                  }));
-                }
-              }}
-              className="ml-0.5 rounded px-1 text-[10px] font-bold leading-none text-rose-300 transition-colors hover:bg-rose-500/30 hover:text-rose-100"
+              className="flex flex-col gap-1 rounded-lg border border-cyan-400/45 bg-slate-950/88 px-2 py-1 text-[10px] font-medium text-cyan-100 shadow-xl backdrop-blur-md"
             >
-              ✕
-            </button>
-          </div>
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="font-semibold text-cyan-200">
+                  {vesselMeta.shattered ? 'SHATTERED · ' : ''}
+                  {Object.keys(vesselMeta.activeReactionRates).length > 0 ? '⚗ ' : ''}
+                  {vesselMeta.label}
+                </span>
+                <span className="text-slate-300">
+                  {vesselMeta.volumeMl > 0.1
+                    ? `${vesselMeta.volumeMl.toFixed(1)}/${vesselMeta.capacityMl} mL`
+                    : solidState && solidState.bedFillFrac > 0.005
+                      ? `Solids ${Math.round(solidState.bedFillFrac * 100)}% (${solidState.totalSolidMassG.toFixed(1)} g)`
+                      : `Empty (${vesselMeta.capacityMl} mL)`}
+                  {' · '}
+                  {(vesselMeta.temperatureK - 273.15).toFixed(1)}°C
+                  {vesselMeta.volumeMl > 0.5 ? ` · pH ${vesselMeta.pH.toFixed(1)}` : ''}
+                </span>
+                {armedObject?.kind === 'vessel' && armedObject.id === vesselMeta.id && (
+                  <span className="rounded bg-sky-500/25 px-1 text-[8px] font-bold text-sky-200">
+                    Click 2nd object
+                  </span>
+                )}
+                <button
+                  type="button"
+                  title="More vessel controls"
+                  aria-pressed={moreOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMoreOpen((v) => !v);
+                  }}
+                  className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-slate-700"
+                >
+                  {moreOpen ? '▴' : 'Tools ▾'}
+                </button>
+                <button
+                  type="button"
+                  title="Delete vessel (Del)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().removeVessel(vesselMeta.id);
+                  }}
+                  className="rounded px-1 text-[10px] font-bold leading-none text-rose-300 hover:bg-rose-500/30 hover:text-rose-100"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Direct 1-click Pour + Quick Solvent Fill right on the 3D container */}
+              {!vesselMeta.shattered && (
+                <div className="flex items-center gap-1 whitespace-nowrap">
+                  {(vesselMeta.volumeMl > 0.1 || (solidState && solidState.totalSolidMassG > 0.05)) && (
+                    <button
+                      type="button"
+                      title="Pour into nearest vessel (or click any other vessel)"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        const others = s.vessels.filter((it) => it.id !== vesselMeta.id && !it.shattered);
+                        if (others.length === 0) {
+                          if (s.burette.visible && vesselMeta.volumeMl > 0.1) {
+                            s.startContinuousPour(vesselMeta.id, '__burette__', 10);
+                            return;
+                          }
+                          const newId = s.spawnVessel('beaker', '250 mL Beaker', 250);
+                          if (vesselMeta.volumeMl > 0.1) {
+                            useLabStore.getState().startContinuousPour(vesselMeta.id, newId, 10);
+                          } else {
+                            useLabStore.getState().pourDrySolidsBetweenVessels(vesselMeta.id, newId, 1.0);
+                          }
+                          return;
+                        }
+                        let nearest = others[0]!;
+                        let bestD = Infinity;
+                        for (const o of others) {
+                          const d = Math.hypot(
+                            o.position[0] - vesselMeta.position[0],
+                            o.position[2] - vesselMeta.position[2]
+                          );
+                          if (d < bestD) {
+                            bestD = d;
+                            nearest = o;
+                          }
+                        }
+                        if (vesselMeta.volumeMl > 0.1) {
+                          s.startContinuousPour(vesselMeta.id, nearest.id, 10);
+                        } else {
+                          s.pourDrySolidsBetweenVessels(vesselMeta.id, nearest.id, 1.0);
+                        }
+                      }}
+                      className="rounded bg-cyan-500/30 px-1.5 py-0.5 text-[9px] font-bold text-cyan-100 hover:bg-cyan-500/50"
+                    >
+                      Pour →
+                    </button>
+                  )}
+                  {([
+                    ['+H₂O', 'h2o', 25],
+                    ['+EtOH', 'ethanol', 20],
+                    ['+HCl', 'hcl', 15],
+                    ['+NaOH', 'naoh', 15],
+                  ] as const).map(([lbl, rid, ml]) => (
+                    <button
+                      key={rid}
+                      type="button"
+                      title={`Add ${ml} mL ${lbl.slice(1)} directly`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        s.selectVessel(vesselMeta.id);
+                        s.quickGetSolvent(rid, ml, false);
+                      }}
+                      className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200 hover:bg-sky-500/35"
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                  {(vesselMeta.volumeMl > 0.1 || Object.keys(vesselMeta.contents).length > 0) && (
+                    <button
+                      type="button"
+                      title="Empty & rinse container"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useLabStore.getState().emptyVessel(vesselMeta.id);
+                      }}
+                      className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200 hover:bg-amber-500/35"
+                    >
+                      Empty
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Expanded on-vessel equipment, stirring & stopper controls */}
+              {moreOpen && !vesselMeta.shattered && (
+                <div className="flex flex-wrap items-center gap-1 whitespace-nowrap border-t border-slate-700/70 pt-1">
+                  <button
+                    type="button"
+                    aria-pressed={vesselMeta.stirRpm > 0}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const nextRpm =
+                        vesselMeta.stirRpm === 0 ? 400 : vesselMeta.stirRpm < 750 ? 850 : 0;
+                      useLabStore.getState().updateVesselParam(vesselMeta.id, {
+                        hasStirBar: nextRpm > 0 ? true : vesselMeta.hasStirBar,
+                        stirRpm: nextRpm,
+                      });
+                    }}
+                    className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                      vesselMeta.stirRpm > 0
+                        ? 'bg-emerald-500/30 text-emerald-200'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    Stir {vesselMeta.stirRpm > 0 ? `${vesselMeta.stirRpm}` : 'Off'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={vesselMeta.sealed}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().updateVesselParam(vesselMeta.id, {
+                        sealed: !vesselMeta.sealed,
+                      });
+                    }}
+                    className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                      vesselMeta.sealed
+                        ? 'bg-purple-500/35 text-purple-200'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {vesselMeta.sealed ? 'Unseal' : 'Seal'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().placeVesselOnHotplate(vesselMeta.id);
+                    }}
+                    className="rounded bg-orange-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-orange-200 hover:bg-orange-500/40"
+                  >
+                    Hotplate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().placeVesselOverBurner(vesselMeta.id);
+                    }}
+                    className="rounded bg-amber-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200 hover:bg-amber-500/40"
+                  >
+                    Burner
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const s = useLabStore.getState();
+                      const onStand = s.retortStand.mountedVesselId === vesselMeta.id;
+                      s.mountVesselOnStand(onStand ? null : vesselMeta.id);
+                    }}
+                    className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200 hover:bg-sky-500/45"
+                  >
+                    {isMountedOnStand ? 'Off Stand' : 'Stand'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </Html>
       )}
     </group>

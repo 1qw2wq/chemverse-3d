@@ -26,6 +26,8 @@ function createHotplateDisplayCanvas() {
 export function MagneticHotplate3D() {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const isSelected = useLabStore((s) => s.selectedEquipment === 'hotplate');
+  const hpState = useLabStore((s) => s.hotplate);
   const groupRef = useRef<THREE.Group>(null);
   const topPlateRef = useRef<THREE.Mesh>(null);
   const heatRingRef = useRef<THREE.Mesh>(null);
@@ -51,10 +53,20 @@ export function MagneticHotplate3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit && !movedRef.current) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'hotplate',
+            id: 'hotplate',
+            label: 'Magnetic Hotplate',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (commit && movedRef.current) {
@@ -221,6 +233,7 @@ export function MagneticHotplate3D() {
       ref={groupRef}
       position={[-0.36, BENCH_TOP_Y, 0.14]}
       onPointerDown={handleBodyPointerDown}
+      onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
@@ -305,11 +318,120 @@ export function MagneticHotplate3D() {
           <meshStandardMaterial color="#0369a1" roughness={0.45} metalness={0.25} />
         </mesh>
       </group>
-      {hovered && (
-        <Html position={[0, 0.09, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="whitespace-nowrap rounded border border-orange-400/40 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-orange-100 backdrop-blur-sm">
-            Hotplate · Drag to move · Click knobs
-          </div>
+      {(hovered || isSelected) && (
+        <Html
+          position={[0, isSelected ? 0.145 : 0.09, 0]}
+          center
+          zIndexRange={[isSelected ? 9 : 2, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          {!isSelected ? (
+            <div className="whitespace-nowrap rounded border border-orange-400/40 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-orange-100 backdrop-blur-sm">
+              Hotplate · {hpState.enabled ? `${Math.round(hpState.targetTempK - 273.15)}°C · ${hpState.stirRpm} RPM` : 'OFF'}
+            </div>
+          ) : (
+            <div
+              role="toolbar"
+              aria-label="Magnetic Hotplate controls"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="flex min-w-[210px] flex-col gap-1 rounded-lg border border-orange-400/55 bg-slate-950/92 px-2.5 py-1.5 text-[10px] text-slate-100 shadow-xl backdrop-blur-md"
+            >
+              <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+                <span className="font-semibold text-orange-200">
+                  Hotplate ·{' '}
+                  <span className={hpState.enabled ? 'text-emerald-300' : 'text-slate-400'}>
+                    {hpState.enabled ? 'ON' : 'OFF'}
+                  </span>{' '}
+                  · {(hpState.currentTempK - 273.15).toFixed(0)}°C (Set {(hpState.targetTempK - 273.15).toFixed(0)}°C)
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().selectEquipment(null);
+                  }}
+                  className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="flex items-center gap-1 whitespace-nowrap">
+                <button
+                  type="button"
+                  aria-pressed={hpState.enabled}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().setHotplate({ enabled: !hpState.enabled });
+                  }}
+                  className={`rounded px-2 py-0.5 text-[9px] font-bold ${
+                    hpState.enabled
+                      ? 'bg-amber-500/35 text-amber-100 hover:bg-amber-500/50'
+                      : 'bg-emerald-500/30 text-emerald-100 hover:bg-emerald-500/45'
+                  }`}
+                >
+                  {hpState.enabled ? 'Power OFF' : 'Power ON'}
+                </button>
+                {([60, 100, 180, 300] as const).map((tc) => (
+                  <button
+                    key={tc}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().setHotplate({
+                        enabled: true,
+                        targetTempK: tc + 273.15,
+                      });
+                    }}
+                    className={`rounded px-1.5 py-0.5 font-mono text-[8.5px] ${
+                      Math.abs(hpState.targetTempK - 273.15 - tc) < 8
+                        ? 'bg-orange-500/40 text-orange-100'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {tc}°
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1 whitespace-nowrap">
+                <span className="text-[8.5px] text-slate-400">Stir:</span>
+                {([0, 300, 600, 900, 1200] as const).map((rpm) => (
+                  <button
+                    key={rpm}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().setHotplate({
+                        enabled: rpm > 0 ? true : hpState.enabled,
+                        stirRpm: rpm,
+                      });
+                    }}
+                    className={`rounded px-1 py-0.5 font-mono text-[8.5px] ${
+                      hpState.stirRpm === rpm
+                        ? 'bg-cyan-500/35 text-cyan-100'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {rpm === 0 ? 'Off' : rpm}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const s = useLabStore.getState();
+                  const v =
+                    s.vessels.find((x) => x.id === (s.selectedVesselId ?? s.lastVesselId) && !x.shattered) ??
+                    s.vessels.find((x) => !x.shattered);
+                  if (v) s.placeVesselOnHotplate(v.id);
+                }}
+                className="rounded bg-cyan-500/25 px-2 py-0.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-500/40"
+              >
+                Seat Selected Vessel
+              </button>
+            </div>
+          )}
         </Html>
       )}
     </group>

@@ -3,7 +3,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Phase } from '@/engine/types';
-import { BENCH_TOP_Y, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, getAllowedDispenseModes, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import {
   GRAB_DEADZONE_PX,
@@ -416,6 +416,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
   const grainRefs = useRef<Array<THREE.Mesh | null>>([]);
 
   const pointerDownRef = useRef(false);
+  const selectOnlyClickRef = useRef(false);
   const draggingRef = useRef(false);
   const dragStartPxRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragOffsetRef = useRef(new THREE.Vector3());
@@ -426,16 +427,21 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
 
   const animProgressRef = useRef(0);
   const dispenseAccumRef = useRef(0);
+  const suppressAutoUntilRef = useRef(0);
   const dropPhasesRef = useRef<number[]>([0, 0.25, 0.5, 0.75]);
   const grainPhasesRef = useRef<number[]>([0, 0.12, 0.25, 0.37, 0.5, 0.62, 0.75, 0.87]);
 
   const isSolid = bottle.phase === 'solid';
   const solidId = bottle.reagentId.toLowerCase();
-  const archetype: SolidArchetype = isSolid ? classifySolid(solidId) : 'powder';
+  const archetype: SolidArchetype =
+    isSolid || bottle.toolMode === 'spoon' ? classifySolid(solidId) : 'powder';
   const isAlkali = isSolid && archetype === 'alkali';
   const isMetal = isSolid && (archetype === 'alkali' || archetype === 'metal');
   const isForceps = isMetal;
-  const trueSolidHex = isSolid ? getTrueSolidColor(solidId, bottle.colorHex) : bottle.colorHex;
+  const trueSolidHex =
+    isSolid || bottle.toolMode === 'spoon'
+      ? getTrueSolidColor(solidId, bottle.colorHex)
+      : bottle.colorHex;
 
   const isAmber =
     !isAlkali &&
@@ -598,8 +604,17 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
           ext.moveStagedBottle(bottleId, [p.x, BENCH_TOP_Y, p.z], targetVessel ?? undefined);
         }
         curBenchPosRef.current.set(p.x, BENCH_TOP_Y, p.z);
+        if (targetVessel) {
+          useLabStore.getState().interactBetweenObjects(
+            { kind: 'staged_bottle', id: bottleId, label: bottle.formula },
+            { kind: 'vessel', id: targetVessel, label: 'Vessel' }
+          );
+        }
       } else {
-        ext.selectStagedBottle?.(bottleId);
+        useLabStore.getState().handleObjectClick(
+          { kind: 'staged_bottle', id: bottleId, label: bottle.formula },
+          { selectOnly: selectOnlyClickRef.current }
+        );
       }
     };
 
@@ -727,7 +742,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       );
     }
 
-    const goal = pouringNow ? 1 : 0;
+    const goal = pouringNow && Boolean(target) ? 1 : 0;
     animProgressRef.current = THREE.MathUtils.lerp(
       animProgressRef.current,
       goal,
@@ -735,17 +750,19 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     );
     const p = animProgressRef.current;
 
-    const mouthTargetX = targetPos[0] + Math.min(0.028, rimR * 0.42);
+    // Side-aware approach so left-positioned bottles tilt right (-TILT_ANGLE) and never clip through the vessel wall!
+    const side = basePosX <= targetPos[0] ? -1 : 1;
+    const mouthTargetX = targetPos[0] + side * Math.min(0.028, rimR * 0.42);
     const mouthTargetY = rimY + 0.038;
     const mouthTargetZ = targetPos[2];
 
-    const rotZ = liveBottle.toolMode === 'pour' ? p * TILT_ANGLE : 0;
+    const rotZ = liveBottle.toolMode === 'pour' ? side * p * TILT_ANGLE : 0;
     let bottleX = basePosX;
     let bottleY = basePosY + (draggingRef.current ? GRAB_LIFT_Y : 0);
     let bottleZ = basePosZ;
 
     if (liveBottle.toolMode === 'pour' && p > 0.002 && !draggingRef.current) {
-      const pourOriginX = mouthTargetX + NECK_Y * Math.sin(TILT_ANGLE);
+      const pourOriginX = mouthTargetX + side * NECK_Y * Math.sin(TILT_ANGLE);
       const pourOriginY = mouthTargetY - NECK_Y * Math.cos(TILT_ANGLE);
       bottleX = THREE.MathUtils.lerp(basePosX, pourOriginX, p);
       bottleY = THREE.MathUtils.lerp(basePosY, pourOriginY, p);
@@ -808,17 +825,17 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       }
     }
 
-    // Glass Pasteur Pipette (active bottle only, clear of bottle neck)
+    // Glass Pasteur Pipette (active bottle only, side-aware so left/right bottles never clip vessel!)
     if (pipetteGroupRef.current) {
       pipetteGroupRef.current.visible =
         activeBottle && liveBottle.toolMode === 'pipette' && !draggingRef.current;
       if (pipetteGroupRef.current.visible) {
         const arcLift = Math.sin(p * Math.PI) * 0.08;
-        const px = THREE.MathUtils.lerp(basePosX + bottleR + 0.045, targetPos[0] + 0.008, p);
+        const px = THREE.MathUtils.lerp(basePosX + side * (bottleR + 0.045), targetPos[0] + side * 0.008, p);
         const py = THREE.MathUtils.lerp(basePosY + 0.11, rimY + 0.058, p) + arcLift;
         const pz = THREE.MathUtils.lerp(basePosZ - 0.025, targetPos[2], p);
         pipetteGroupRef.current.position.set(px, py, pz);
-        pipetteGroupRef.current.rotation.z = THREE.MathUtils.lerp(0.18, 0.02, p);
+        pipetteGroupRef.current.rotation.z = THREE.MathUtils.lerp(side * 0.18, side * 0.02, p);
 
         if (pipetteBulbRef.current) {
           const squeeze = pouringNow ? 0.78 + Math.sin(t * 9.0) * 0.14 : 1.0;
@@ -846,22 +863,23 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     }
 
     // Stainless-Steel Lab Forceps (metals) or Spatula/Spoon (crystals/pellets/powders):
-    // Rests cleanly on the benchtop BESIDE the jar (ZERO clipping through the glass neck!),
-    // arcing cleanly overhead when dispensing into the beaker.
+    // Side-aware resting & approach so left-side bottles approach from the left and right-side from the right!
     if (spoonGroupRef.current) {
       spoonGroupRef.current.visible =
         activeBottle && liveBottle.toolMode === 'spoon' && !draggingRef.current;
       if (spoonGroupRef.current.visible) {
-        const restX = basePosX + bottleR + 0.046;
+        const restX = basePosX + side * (bottleR + 0.046);
         const restY = basePosY + 0.012;
         const restZ = basePosZ - 0.038;
         const arcLift = Math.sin(p * Math.PI) * 0.14;
-        const sx = THREE.MathUtils.lerp(restX, targetPos[0] + 0.016, p);
+        const sx = THREE.MathUtils.lerp(restX, targetPos[0] + side * 0.016, p);
         const sy = THREE.MathUtils.lerp(restY, rimY + 0.056, p) + arcLift;
         const sz = THREE.MathUtils.lerp(restZ, targetPos[2], p);
 
         spoonGroupRef.current.position.set(sx, sy, sz);
-        spoonGroupRef.current.rotation.y = THREE.MathUtils.lerp(-0.38, 0.0, p);
+        // In Three.js 'XYZ' Euler order, Rz(+tilt) tilts the -X tip downward BEFORE Ry(yaw) mirrors it to +X when side=-1!
+        const baseYaw = side >= 0 ? 0 : Math.PI;
+        spoonGroupRef.current.rotation.y = baseYaw + THREE.MathUtils.lerp(-side * 0.38, 0.0, p);
         spoonGroupRef.current.rotation.z =
           pouringNow && p > 0.5
             ? isForceps
@@ -936,7 +954,15 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     }
 
     // SINGLE continuous dispense driver — only ticks for active bottle once positioned (p > 0.55)
-    if (activeBottle && pouringNow && p > 0.55 && target && typeof ext.dispenseFromStaged === 'function') {
+    // Skip auto-tick during explicit one-shot burst buttons (+1 Scoop / +5 Scoops / +Heap) to prevent double-dosing!
+    if (
+      activeBottle &&
+      pouringNow &&
+      p > 0.55 &&
+      target &&
+      Date.now() > suppressAutoUntilRef.current &&
+      typeof ext.dispenseFromStaged === 'function'
+    ) {
       dispenseAccumRef.current += dt;
       const tickInterval = liveBottle.toolMode === 'pour' ? 0.2 : 0.42;
       if (dispenseAccumRef.current >= tickInterval) {
@@ -955,6 +981,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     e.stopPropagation();
     const hit = new THREE.Vector3();
     DRAG_PLANE.constant = -BENCH_TOP_Y;
+    selectOnlyClickRef.current = Boolean(e.shiftKey || e.altKey);
     if (e.ray.intersectPlane(DRAG_PLANE, hit)) {
       pointerDownRef.current = true;
       dragStartPxRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
@@ -1263,6 +1290,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         ref={bottleGroupRef}
         position={bottle.position}
         onPointerDown={handleBottlePointerDown}
+        onClick={(e) => e.stopPropagation()}
         onDoubleClick={handleDoubleFocus}
         onContextMenu={handleRightClick}
         onPointerOver={(e) => {
@@ -1326,19 +1354,226 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         <meshBasicMaterial color="#10b981" transparent opacity={0.55} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Upright floating Html label decoupled from tilt */}
+      {/* Upright floating 3D Reagent Bottle Control Card decoupled from tilt */}
       <group
         ref={labelAnchorRef}
-        position={[bottle.position[0], BENCH_TOP_Y + 0.195, bottle.position[2]]}
+        position={[bottle.position[0], BENCH_TOP_Y + 0.205, bottle.position[2]]}
       >
         {(hovered || isActive) && (
-          <Html center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-            <div className="whitespace-nowrap rounded border border-slate-500/40 bg-slate-950/82 px-1.5 py-0.5 text-[9px] font-medium text-slate-100 backdrop-blur-sm">
-              {bottle.formula}
-              {isActive
-                ? ` · ${isForceps && bottle.toolMode === 'spoon' ? 'forceps' : bottle.toolMode}`
-                : ' · Click / Drag'}
-            </div>
+          <Html center zIndexRange={[isActive ? 9 : 2, 0]} style={{ pointerEvents: 'none' }}>
+            {!isActive ? (
+              <div className="whitespace-nowrap rounded border border-slate-500/40 bg-slate-950/85 px-1.5 py-0.5 text-[9px] font-medium text-slate-100 backdrop-blur-sm">
+                {bottle.formula} · {bottle.name}
+              </div>
+            ) : (
+              <div
+                role="toolbar"
+                aria-label={`${bottle.formula} bottle controls`}
+                style={{ pointerEvents: 'auto' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="flex min-w-[200px] flex-col gap-1 rounded-lg border border-sky-400/55 bg-slate-950/92 px-2.5 py-1.5 text-[10px] text-slate-100 shadow-xl backdrop-blur-md"
+              >
+                <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+                  <span className="font-semibold text-sky-200">
+                    {bottle.formula} · <span className="font-normal text-slate-300">{bottle.name}</span>
+                  </span>
+                  <button
+                    type="button"
+                    title="Put away bottle"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().dismissStagedBottle(bottleId);
+                    }}
+                    className="rounded px-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/30"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {/* Physically Valid Tool Mode Selector + Added Counter */}
+                <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
+                  <div className="flex items-center gap-0.5 rounded bg-slate-900 p-0.5">
+                    {getAllowedDispenseModes(bottle.reagentId, bottle.phase).map((m) => {
+                      const lbl =
+                        m === 'spoon'
+                          ? isForceps
+                            ? 'Forceps'
+                            : 'Spoon'
+                          : m === 'pipette'
+                            ? 'Dropper'
+                            : isSolid
+                              ? 'Shake'
+                              : 'Pour';
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={bottle.toolMode === m}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            useLabStore.getState().setStagedToolMode(m);
+                          }}
+                          className={`rounded px-1.5 py-0.5 text-[8.5px] font-semibold ${
+                            bottle.toolMode === m
+                              ? 'bg-sky-500/35 text-sky-100'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="font-mono text-[8.5px] text-slate-400">
+                    {isSolid || bottle.toolMode === 'spoon'
+                      ? `${bottle.scoopCount} scoops`
+                      : `${bottle.totalAddedMl.toFixed(1)} mL`}
+                  </span>
+                </div>
+
+                {/* Direct Dispense Actions right on the 3D Bottle */}
+                {isSolid || bottle.toolMode === 'spoon' ? (
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        s.selectStagedBottle(bottleId);
+                        if (s.vessels.filter((v) => !v.shattered).length === 0) {
+                          const vid = s.spawnVessel('beaker', `250 mL Beaker`, 250, {
+                            focusToolbar: false,
+                          });
+                          s.moveStagedBottle(bottleId, bottle.position, vid);
+                        }
+                        suppressAutoUntilRef.current = Date.now() + 500;
+                        s.setStagedDispensing(true);
+                        s.dispenseFromStaged(0.025);
+                        window.setTimeout(() => useLabStore.getState().setStagedDispensing(false), 420);
+                      }}
+                      className="rounded bg-cyan-500/30 px-1.5 py-0.5 text-[9px] font-bold text-cyan-100 hover:bg-cyan-500/45"
+                    >
+                      +1 Scoop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        s.selectStagedBottle(bottleId);
+                        if (s.vessels.filter((v) => !v.shattered).length === 0) {
+                          const vid = s.spawnVessel('beaker', `250 mL Beaker`, 250, {
+                            focusToolbar: false,
+                          });
+                          s.moveStagedBottle(bottleId, bottle.position, vid);
+                        }
+                        suppressAutoUntilRef.current = Date.now() + 560;
+                        s.setStagedDispensing(true);
+                        for (let k = 0; k < 5; k++) s.dispenseFromStaged(0.04);
+                        window.setTimeout(() => useLabStore.getState().setStagedDispensing(false), 480);
+                      }}
+                      className="rounded bg-cyan-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-500/40"
+                    >
+                      +5 Scoops
+                    </button>
+                    <button
+                      type="button"
+                      title="Pour heavy solid batch to build up granular heap"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        s.selectStagedBottle(bottleId);
+                        if (s.vessels.filter((v) => !v.shattered).length === 0) {
+                          const vid = s.spawnVessel('beaker', `250 mL Beaker`, 250, {
+                            focusToolbar: false,
+                          });
+                          s.moveStagedBottle(bottleId, bottle.position, vid);
+                        }
+                        suppressAutoUntilRef.current = Date.now() + 650;
+                        s.setStagedDispensing(true);
+                        for (let k = 0; k < 10; k++) s.dispenseFromStaged(0.08);
+                        window.setTimeout(() => useLabStore.getState().setStagedDispensing(false), 560);
+                      }}
+                      className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/40"
+                    >
+                      +Heap
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      aria-pressed={bottle.isDispensing}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        s.selectStagedBottle(bottleId);
+                        if (s.vessels.filter((v) => !v.shattered).length === 0) {
+                          const vid = s.spawnVessel(
+                            'beaker',
+                            `250 mL Beaker (${bottle.formula})`,
+                            250,
+                            { focusToolbar: false }
+                          );
+                          s.moveStagedBottle(bottleId, bottle.position, vid);
+                        }
+                        suppressAutoUntilRef.current = 0;
+                        s.setStagedDispensing(!bottle.isDispensing);
+                      }}
+                      className={`rounded px-2 py-0.5 text-[9px] font-bold ${
+                        bottle.isDispensing
+                          ? 'bg-amber-500/35 text-amber-100'
+                          : 'bg-cyan-500/30 text-cyan-100 hover:bg-cyan-500/45'
+                      }`}
+                    >
+                      {bottle.isDispensing ? '⏸ Stop' : '▶ Pour'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const s = useLabStore.getState();
+                        s.selectStagedBottle(bottleId);
+                        if (s.vessels.filter((v) => !v.shattered).length === 0) {
+                          const vid = s.spawnVessel(
+                            'beaker',
+                            `250 mL Beaker (${bottle.formula})`,
+                            250,
+                            { focusToolbar: false }
+                          );
+                          s.moveStagedBottle(bottleId, bottle.position, vid);
+                        }
+                        s.dispenseFromStaged(0.002);
+                      }}
+                      className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-slate-700"
+                    >
+                      +Drop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useLabStore.getState().quickGetSolvent(bottle.reagentId, 25, false);
+                      }}
+                      className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200 hover:bg-sky-500/40"
+                    >
+                      +25mL
+                    </button>
+                    <button
+                      type="button"
+                      title="Get a fresh beaker filled with this solvent"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useLabStore.getState().quickGetSolvent(bottle.reagentId, 60, true);
+                      }}
+                      className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/40"
+                    >
+                      +Beaker
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </Html>
         )}
       </group>
@@ -1477,7 +1712,7 @@ export function ReagentDispenser3D() {
     <group>
       {list.map((b) => {
         const key = b.id ?? b.reagentId;
-        const isActive = activeId !== null ? activeId === key : list.length === 1 || key === list[0]!.id;
+        const isActive = activeId !== null && activeId === key;
         return <ReagentBottleUnit key={key} bottle={b} bottleId={key} isActive={isActive} />;
       })}
     </group>

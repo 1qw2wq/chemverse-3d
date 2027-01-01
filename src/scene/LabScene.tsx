@@ -244,10 +244,17 @@ function VesselGroup() {
 function EquipmentGroup() {
   const showHotplate = useLabStore((s) => {
     const ext = s as unknown as {
-      hotplate?: { enabled?: boolean; position?: [number, number, number] };
+      hotplate?: { enabled?: boolean; currentTempK?: number; position?: [number, number, number] };
       equipment?: { hotplateOn?: boolean };
     };
-    if (ext.hotplate?.enabled || ext.equipment?.hotplateOn) return true;
+    if (
+      ext.hotplate?.enabled ||
+      ext.equipment?.hotplateOn ||
+      s.selectedEquipment === 'hotplate' ||
+      (ext.hotplate?.currentTempK ?? 295) > 302
+    ) {
+      return true;
+    }
     const hpX = ext.hotplate?.position?.[0] ?? -0.36;
     const hpZ = ext.hotplate?.position?.[2] ?? 0.14;
     return s.vessels.some(
@@ -276,7 +283,9 @@ function EquipmentGroup() {
         (ext.burette?.stopcockOpen ?? 0) > 0 ||
         (ext.burette?.targetVesselId ?? null) !== null ||
         (ext.standMountedVesselId ?? null) !== null ||
-        ext.equipment?.buretteOpen
+        ext.equipment?.buretteOpen ||
+        s.selectedEquipment === 'burette' ||
+        s.selectedEquipment === 'stand'
     );
   });
   const showBurner = useLabStore((s) => {
@@ -284,27 +293,40 @@ function EquipmentGroup() {
       burner?: { enabled?: boolean };
       equipment?: { burnerOn?: boolean };
     };
-    return Boolean(ext.burner?.enabled || ext.equipment?.burnerOn);
+    return Boolean(
+      ext.burner?.enabled ||
+        ext.equipment?.burnerOn ||
+        s.selectedEquipment === 'burner' ||
+        s.retortStand.underStandHeat === 'burner'
+    );
   });
   const showSmokeGen = useLabStore((s) => {
     const ext = s as unknown as {
       smokeGenerator?: { enabled?: boolean };
       equipment?: { smokeGeneratorOn?: boolean };
     };
-    return Boolean(ext.smokeGenerator?.enabled || ext.equipment?.smokeGeneratorOn);
+    return Boolean(
+      ext.smokeGenerator?.enabled ||
+        ext.equipment?.smokeGeneratorOn ||
+        s.selectedEquipment === 'smoke_gen'
+    );
   });
   const showLaser = useLabStore((s) => {
     const ext = s as unknown as {
       laserPointer?: { enabled?: boolean };
       equipment?: { laserOn?: boolean };
     };
-    return Boolean(ext.laserPointer?.enabled || ext.equipment?.laserOn);
+    return Boolean(
+      ext.laserPointer?.enabled ||
+        ext.equipment?.laserOn ||
+        s.selectedEquipment === 'laser'
+    );
   });
   const showBalance = useLabStore((s) => {
     const ext = s as unknown as {
       balance?: { enabled?: boolean };
     };
-    return Boolean(ext.balance?.enabled);
+    return Boolean(ext.balance?.enabled || s.selectedEquipment === 'balance');
   });
 
   return (
@@ -515,7 +537,7 @@ export interface LabSceneProps {
 export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
   const lightingMode = useLabStore((s) => s.lightingMode);
   const showGrid = useLabStore((s) => s.showGrid);
-  const selectVessel = useLabStore((s) => s.selectVessel);
+  const clearSelection = useLabStore((s) => s.clearSelection);
   const activeTab = useLabStore((s) => s.sandbox.activeTab);
   const mobileMode = useLabStore((s) => Boolean((s as unknown as { mobileMode?: boolean }).mobileMode));
   const [contextLost, setContextLost] = useState(false);
@@ -573,7 +595,7 @@ export function LabScene({ electroSandboxVisible }: LabSceneProps = {}) {
               lightingMode === 'daylight' ? 0.96 : lightingMode === 'uv_darkroom' ? 0.9 : 0.92,
             powerPreference: 'high-performance',
           }}
-          onPointerMissed={() => selectVessel(null)}
+          onPointerMissed={() => clearSelection()}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener(
               'webglcontextlost',

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useLabStore } from '@/store/labStore';
+import { computeVesselSolidState, useLabStore } from '@/store/labStore';
 import {
   buildVesselSpec,
   getVesselScale,
@@ -31,10 +31,10 @@ interface ExtendedSolidsStore {
   solidParticles?: VesselSolidChunk[];
 }
 
-const MAX_METALS = 64;
-const MAX_CRYSTALS = 120;
-const MAX_PLATELETS = 420;
-const MAX_FLOCS = 420;
+const MAX_METALS = 256;
+const MAX_CRYSTALS = 600;
+const MAX_PLATELETS = 600;
+const MAX_FLOCS = 800;
 
 const ALKALI_METALS = new Set(['na', 'k', 'li', 'sodium_metal_piece']);
 const CRYSTAL_IDS = new Set([
@@ -223,6 +223,7 @@ export function SolidsInSolution3D() {
     }
 
     const t = state.clock.elapsedTime;
+    const bedFillByVessel = new Map<string, number>();
     let mCount = 0;
     let cCount = 0;
     let pCount = 0;
@@ -238,17 +239,27 @@ export function SolidsInSolution3D() {
       const vScale = getVesselScale(v.capacityMl);
       const isDry = v.volumeMl < 1;
       const fillFrac = THREE.MathUtils.clamp(v.volumeMl / Math.max(v.capacityMl, 1), 0.04, 0.96);
-      const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
+      let bedFill = bedFillByVessel.get(v.id);
+      if (bedFill === undefined) {
+        bedFill = computeVesselSolidState(v).bedFillFrac;
+        bedFillByVessel.set(v.id, bedFill);
+      }
+      const effectiveFill = THREE.MathUtils.clamp(Math.max(fillFrac, bedFill), 0.04, 0.96);
+      const liquidTopY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, fillFrac);
+      const topY = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, effectiveFill);
       const spanY = Math.max(0.02, topY - spec.liquidBaseY);
       const kind = inferKind(p);
-      // In a dry empty beaker (volumeMl < 1), animate the real fall and seat solids cleanly on the dry glass bottom!
+      // Dry vessels drop & rest on top of rising dry bed; wet vessels scale against max(liquid, solid bed)
+      // so excess grains NEVER get buried inside a shallow-water solid heap!
       const dryDropSpan = Math.max(0.06, spec.liquidMaxY - spec.liquidBaseY);
       const dryRestOffset = kind === 'metal' ? 0.0068 : 0.0045;
+      const isAlkaliMetal = ALKALI_METALS.has(p.reagentId.toLowerCase()) || p.floating;
       const localY = isDry
         ? spec.liquidBaseY + dryRestOffset + Math.max(0, p.localPos[1] - 0.045) * dryDropSpan
-        : spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
+        : isAlkaliMetal && p.localPos[1] <= 0.97
+          ? liquidTopY - 0.004
+          : spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
       const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.84);
-      const isAlkaliMetal = ALKALI_METALS.has(p.reagentId.toLowerCase()) || p.floating;
 
       const wx = v.position[0] + p.localPos[0] * innerR * vScale;
       let wy = v.position[1] + localY * vScale;
@@ -260,7 +271,7 @@ export function SolidsInSolution3D() {
         const rNorm = Math.min(1.0, Math.hypot(p.localPos[0], p.localPos[2]));
         const vortexDrop = 0.015 * stirNorm * Math.exp(-rNorm * rNorm * 5.2);
         const meniscusLift = 0.0026 * Math.pow(rNorm, 4.0);
-        wy = v.position[1] + (topY - vortexDrop + meniscusLift) * vScale;
+        wy = v.position[1] + (liquidTopY - vortexDrop + meniscusLift) * vScale;
       }
 
       const seed = hashId(p.id);
@@ -361,10 +372,12 @@ export function SolidsInSolution3D() {
         pInst.setColorAt(pCount, tmpColor);
         pCount++;
       } else if (fCount < MAX_FLOCS) {
-        const spin = t * (v.stirRpm > 40 ? 1.8 : 0.25) + i * 0.9;
-        dummy.rotation.set(spin, spin * 0.6, spin * 0.3);
-        const fScale = baseScale * (0.62 + seed * 0.9);
-        dummy.scale.set(fScale * 1.35, fScale * 0.52, fScale * 1.15);
+        const spd = p.vel ? Math.hypot(p.vel[0], p.vel[1], p.vel[2]) : Math.abs(p.velY);
+        const moving = spd > 0.03 || (!isDry && v.stirRpm > 40);
+        const spin = moving ? t * (v.stirRpm > 40 ? 1.8 : 0.85) + i * 0.9 : seed * Math.PI * 2;
+        dummy.rotation.set(moving ? spin : 0.2 + seed, moving ? spin * 0.6 : spin, moving ? spin * 0.3 : seed * 0.4);
+        const fScale = baseScale * (0.68 + seed * 0.92);
+        dummy.scale.set(fScale * 1.35, fScale * 0.62, fScale * 1.15);
         dummy.updateMatrix();
         tmpColor.set(p.colorHex || '#d4d8dd').multiplyScalar(0.86 + seed * 0.26);
         fInst.setMatrixAt(fCount, dummy.matrix);

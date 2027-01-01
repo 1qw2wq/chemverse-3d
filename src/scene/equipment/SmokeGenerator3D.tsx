@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y } from '@/store/labStore';
+import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, useLabStore } from '@/store/labStore';
 import {
   getEffectiveSmokeGenerator,
   getExtendedStore,
@@ -16,6 +16,8 @@ const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
 export function SmokeGenerator3D() {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const isSelected = useLabStore((s) => s.selectedEquipment === 'smoke_gen');
+  const sgState = useLabStore((s) => s.smokeGenerator);
   const groupRef = useRef<THREE.Group>(null);
   const ledRef = useRef<THREE.Mesh>(null);
   const fluidRef = useRef<THREE.Mesh>(null);
@@ -31,10 +33,20 @@ export function SmokeGenerator3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit && !movedRef.current) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'smoke_gen',
+            id: 'smoke_gen',
+            label: 'Smoke Generator',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (commit && movedRef.current) {
@@ -137,19 +149,12 @@ export function SmokeGenerator3D() {
     }
   };
 
-  const handleToggle = (e: { stopPropagation: () => void }) => {
-    e.stopPropagation();
-    if (movedRef.current) return;
-    const next = !getEffectiveSmokeGenerator().enabled;
-    getExtendedStore().setSmokeGenerator?.({ enabled: next });
-  };
-
   return (
     <group
       ref={groupRef}
       position={[0.64, FUME_HOOD_FLOOR_Y, -0.18]}
       onPointerDown={handlePointerDown}
-      onClick={handleToggle}
+      onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
@@ -195,11 +200,66 @@ export function SmokeGenerator3D() {
         <boxGeometry args={[0.075, 0.004, 0.052]} />
         <meshStandardMaterial color="#0f172a" roughness={0.78} />
       </mesh>
-      {hovered && (
-        <Html position={[0, 0.135, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="whitespace-nowrap rounded border border-cyan-400/40 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-cyan-100 backdrop-blur-sm">
-            Smoke Generator · Drag · Click ON/OFF
-          </div>
+      {(hovered || isSelected) && (
+        <Html position={[0, 0.145, 0]} center zIndexRange={[isSelected ? 9 : 2, 0]} style={{ pointerEvents: 'none' }}>
+          {!isSelected ? (
+            <div className="whitespace-nowrap rounded border border-cyan-400/45 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-cyan-100 backdrop-blur-sm">
+              Smoke Generator · {sgState.enabled ? sgState.mode.replace('_', ' ') : 'Off'} · Click for controls
+            </div>
+          ) : (
+            <div
+              role="toolbar"
+              aria-label="Smoke Generator controls"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-cyan-400/50 bg-slate-950/92 px-2 py-1 text-[9px] font-medium text-cyan-100 shadow-lg backdrop-blur-md"
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().setSmokeGenerator({ enabled: !sgState.enabled });
+                }}
+                className={`rounded px-1.5 py-0.5 font-bold ${
+                  sgState.enabled ? 'bg-rose-500/35 text-rose-100' : 'bg-cyan-500/30 text-cyan-100'
+                }`}
+              >
+                {sgState.enabled ? 'Smoke OFF' : 'Smoke ON'}
+              </button>
+              {([
+                ['Ice', 'dry_ice'],
+                ['Steam', 'steam'],
+                ['NO₂', 'no2'],
+                ['I₂', 'i2'],
+              ] as const).map(([lbl, mode]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().setSmokeGenerator({ enabled: true, mode });
+                  }}
+                  className={`rounded px-1 py-0.5 ${
+                    sgState.mode === mode
+                      ? 'bg-cyan-500/35 text-cyan-100'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().selectEquipment(null);
+                }}
+                className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </Html>
       )}
     </group>

@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import type { GHSHazard, Reagent, VesselKind } from '@/engine/types';
 import { useLabStore, type PresetDemoId } from '@/store/labStore';
 import { ReagentThumbnail, ToolThumbnail } from './CatalogThumbnail';
-import { cn } from '@/lib/utils';
+import { cn, matchesSearchQuery } from '@/lib/utils';
 
 interface ToolCatalogItem {
   id: string;
@@ -113,9 +113,11 @@ export function InventoryDrawer() {
   const setOpen = useLabStore((s) => s.setInventoryOpen);
   const mobileMode = useLabStore((s) => s.mobileMode);
   const selectedVesselId = useLabStore((s) => s.selectedVesselId);
+  const lastVesselId = useLabStore((s) => s.lastVesselId);
   const vessels = useLabStore((s) => s.vessels);
   const addReagent = useLabStore((s) => s.addReagent);
-  const stageReagentBottle = useLabStore((s) => s.stageReagentBottle);
+  const stageStandaloneBottle = useLabStore((s) => s.stageStandaloneBottle);
+  const quickGetSolvent = useLabStore((s) => s.quickGetSolvent);
   const fillBurette = useLabStore((s) => s.fillBurette);
   const spawnVessel = useLabStore((s) => s.spawnVessel);
   const spawnBenchItem = useLabStore((s) => s.spawnBenchItem);
@@ -173,34 +175,27 @@ export function InventoryDrawer() {
   }, []);
 
   const targetVessel =
-    vessels.find((v) => v.id === selectedVesselId) ?? vessels[0] ?? null;
+    vessels.find((v) => v.id === (selectedVesselId ?? lastVesselId)) ?? vessels[0] ?? null;
 
   const filteredReagents = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const filterObj = REAGENT_FILTERS.find((f) => f.id === reagentCat);
     return reagents.filter((r) => {
       if (filterObj && !filterObj.match(r.category)) return false;
-      if (!q) return true;
-      return (
-        r.name.toLowerCase().includes(q) ||
-        r.formula.toLowerCase().includes(q) ||
-        r.id.toLowerCase().includes(q) ||
-        r.category.toLowerCase().includes(q)
-      );
+      return matchesSearchQuery(query, [r.name, r.formula, r.id, r.category]);
     });
   }, [query, reagents, reagentCat]);
 
   const filteredTools = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const filterObj = TOOL_FILTERS.find((f) => f.id === toolCat);
     return tools.filter((t) => {
       if (filterObj && !filterObj.match(t)) return false;
-      if (!q) return true;
-      return (
-        t.name.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q) ||
-        t.id.toLowerCase().includes(q)
-      );
+      return matchesSearchQuery(query, [
+        t.name,
+        t.category,
+        t.id,
+        t.description,
+        t.actionHint,
+      ]);
     });
   }, [query, tools, toolCat]);
 
@@ -369,6 +364,34 @@ export function InventoryDrawer() {
 
           {tab === 'reagents' && (
             <div className="space-y-1.5 pt-0.5">
+              {/* Quick 1-click Solvents (works even with ZERO containers on bench!) */}
+              <div className="space-y-1 rounded-lg border border-sky-500/30 bg-sky-950/30 p-1.5">
+                <div className="flex items-center justify-between text-[9px] font-semibold text-sky-200">
+                  <span>Quick Solvents (No Container Needed)</span>
+                  <span className="text-[8.5px] font-normal text-slate-400">1-click fill or bottle</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {([
+                    { id: 'h2o', label: 'H₂O' },
+                    { id: 'ethanol', label: 'EtOH' },
+                    { id: 'acetone', label: 'Acetone' },
+                    { id: 'hexane', label: 'Hexane' },
+                    { id: 'hcl', label: 'HCl' },
+                    { id: 'naoh', label: 'NaOH' },
+                  ] as const).map((sol) => (
+                    <button
+                      key={sol.id}
+                      type="button"
+                      title={`Get ${sol.label} right away (spawns filled beaker if bench has no container)`}
+                      onClick={() => quickGetSolvent(sol.id)}
+                      className="rounded-md border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-sky-100 hover:bg-sky-500/30 cursor-pointer transition"
+                    >
+                      +{sol.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex items-center gap-1 rounded-lg bg-slate-900/90 p-0.5 border border-slate-700/70">
                 <button
                   onClick={() => setReagentTarget('vessel')}
@@ -379,7 +402,7 @@ export function InventoryDrawer() {
                       : 'text-slate-400 hover:text-white'
                   )}
                 >
-                  Vessel: {targetVessel ? targetVessel.label.replace(/^\d+\s*mL\s*/i, '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] : 'None'}
+                  Target: {targetVessel ? targetVessel.label.replace(/^\d+\s*mL\s*/i, '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] : 'Auto Beaker'}
                 </button>
                 <button
                   onClick={() => setReagentTarget('burette')}
@@ -411,6 +434,12 @@ export function InventoryDrawer() {
                 ))}
               </div>
             </div>
+          )}
+
+          {tab === 'tools' && (
+            <p className="rounded-lg border border-cyan-500/25 bg-cyan-950/25 px-2 py-1 text-[9px] leading-snug text-cyan-200/90">
+              Click any 2 objects on the bench to pour or interact. Click any 3D tool directly for full controls.
+            </p>
           )}
         </div>
       )}
@@ -465,8 +494,8 @@ export function InventoryDrawer() {
                         size="sm"
                         variant="outline"
                         className="h-6 px-2 text-[10px]"
-                        title="Stage physical 3D bottle/jar to Pour, Pipette, or Spoon"
-                        onClick={() => stageReagentBottle(r.id)}
+                        title="Place standalone 3D reagent/solvent bottle on bench (no container required)"
+                        onClick={() => stageStandaloneBottle(r.id)}
                       >
                         <Droplets className="h-3 w-3" />
                         Bottle
@@ -475,11 +504,18 @@ export function InventoryDrawer() {
                         size="icon"
                         variant="secondary"
                         className="h-6 w-6 text-[10px]"
-                        title="Quick add directly into selected vessel"
-                        aria-label={`Quick add ${r.name}`}
-                        disabled={!targetVessel}
+                        title={
+                          targetVessel
+                            ? `Add ${r.name} into ${targetVessel.label}`
+                            : `Get ${r.name} immediately (auto-spawns clean beaker)`
+                        }
+                        aria-label={`Get or add ${r.name}`}
                         onClick={() => {
-                          if (targetVessel) addReagent(targetVessel.id, r.id, doseMol);
+                          if (targetVessel) {
+                            addReagent(targetVessel.id, r.id, doseMol);
+                          } else {
+                            quickGetSolvent(r.id);
+                          }
                         }}
                       >
                         <Plus className="h-3 w-3" />

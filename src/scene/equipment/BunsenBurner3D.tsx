@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
 import {
@@ -35,6 +36,9 @@ const FLAME_PLANE_ANGLES = [0, Math.PI / 3, (Math.PI * 2) / 3];
 
 export function BunsenBurner3D() {
   const { camera, raycaster, gl } = useThree();
+  const [hovered, setHovered] = useState(false);
+  const isSelected = useLabStore((s) => s.selectedEquipment === 'burner');
+  const burnerState = useLabStore((s) => s.burner);
   const groupRef = useRef<THREE.Group>(null);
   const collarRef = useRef<THREE.Mesh>(null);
   const flameRigRef = useRef<THREE.Group>(null);
@@ -77,10 +81,35 @@ export function BunsenBurner3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit && !movedRef.current) {
+          const s = useLabStore.getState();
+          const wasEnabled = s.burner.enabled;
+          s.handleObjectClick({
+            kind: 'burner',
+            id: 'burner',
+            label: 'Bunsen Burner',
+          });
+          const nowEnabled = useLabStore.getState().burner.enabled;
+          if (!wasEnabled && nowEnabled) {
+            triggerTransientBurst(
+              [
+                getEffectiveBurner().position[0],
+                getEffectiveBurner().position[1] + 0.145,
+                getEffectiveBurner().position[2],
+              ],
+              '#fbbf24',
+              'sparks',
+              0.55
+            );
+          }
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (commit && movedRef.current) {
@@ -268,26 +297,7 @@ export function BunsenBurner3D() {
     }
   };
 
-  const handleToggle = (e: { stopPropagation: () => void }) => {
-    e.stopPropagation();
-    if (movedRef.current) return;
-    const next = !getEffectiveBurner().enabled;
-    getExtendedStore().setBurner?.({ enabled: next });
-    if (next) {
-      triggerTransientBurst(
-        [
-          getEffectiveBurner().position[0],
-          getEffectiveBurner().position[1] + 0.145,
-          getEffectiveBurner().position[2],
-        ],
-        '#fbbf24',
-        'sparks',
-        0.55
-      );
-    }
-  };
-
-  const handleCollarClick = (e: { stopPropagation: () => void }) => {
+  const handleCollarClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     const curr = getEffectiveBurner().airCollarOpen;
     const next = curr > 0.5 ? 0.08 : 0.92;
@@ -299,13 +309,19 @@ export function BunsenBurner3D() {
       ref={groupRef}
       position={[-0.98, 0.78, 0.18]}
       onPointerDown={handleBasePointerDown}
+      onClick={(e) => e.stopPropagation()}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={() => setHovered(false)}
       onDoubleClick={(e) => {
         e.stopPropagation();
         const p = groupRef.current?.position ?? localPosRef.current;
         safeFocusCameraOnPoint([p.x, p.y + 0.1, p.z], 'Bunsen Burner', 0.46);
       }}
     >
-      <mesh position={[0, 0.01, 0]} castShadow receiveShadow onClick={handleToggle}>
+      <mesh position={[0, 0.01, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.044, 0.052, 0.02, 24]} />
         <meshStandardMaterial color="#1e293b" roughness={0.55} metalness={0.72} />
       </mesh>
@@ -317,7 +333,13 @@ export function BunsenBurner3D() {
         <cylinderGeometry args={[0.005, 0.005, 0.072, 10]} />
         <meshStandardMaterial color="#92400e" roughness={0.85} />
       </mesh>
-      <mesh ref={collarRef} position={[0, 0.038, 0]} castShadow onClick={handleCollarClick}>
+      <mesh
+        ref={collarRef}
+        position={[0, 0.038, 0]}
+        castShadow
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={handleCollarClick}
+      >
         <cylinderGeometry args={[0.014, 0.0145, 0.024, 18]} />
         <meshStandardMaterial color="#94a3b8" roughness={0.42} metalness={0.62} />
       </mesh>
@@ -325,7 +347,7 @@ export function BunsenBurner3D() {
         <circleGeometry args={[0.0052, 10]} />
         <meshBasicMaterial color="#0f172a" />
       </mesh>
-      <mesh position={[0, 0.092, 0]} castShadow onClick={handleToggle}>
+      <mesh position={[0, 0.092, 0]} castShadow>
         <cylinderGeometry args={[0.011, 0.012, 0.092, 18]} />
         <meshStandardMaterial color="#9aa4b0" roughness={0.4} metalness={0.65} />
       </mesh>
@@ -395,6 +417,150 @@ export function BunsenBurner3D() {
           );
         })}
       </group>
+
+      {(hovered || isSelected) && (
+        <Html
+          position={[
+            0,
+            burnerState.enabled
+              ? 0.28 + burnerState.gasFlow * 0.1 + (burnerState.airCollarOpen < 0.5 ? 0.03 : 0)
+              : 0.18,
+            0,
+          ]}
+          zIndexRange={[isSelected ? 9 : 2, 0]}
+          style={{ pointerEvents: 'none', transform: 'translate(-50%, -100%)' }}
+        >
+          {!isSelected ? (
+            <div className="whitespace-nowrap rounded border border-amber-400/45 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-amber-100 backdrop-blur-sm">
+              Bunsen Burner · {burnerState.enabled ? 'Lit' : 'Off'} · Click for controls
+            </div>
+          ) : (
+            <div
+              role="toolbar"
+              aria-label="Bunsen Burner controls"
+              style={{ pointerEvents: 'auto' }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="flex min-w-[215px] flex-col gap-1 rounded-lg border border-amber-400/55 bg-slate-950/92 px-2.5 py-1.5 text-[10px] text-slate-100 shadow-xl backdrop-blur-md"
+            >
+              <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+                <span className="font-semibold text-amber-200">
+                  Bunsen Burner · {burnerState.enabled ? (burnerState.airCollarOpen > 0.5 ? 'Roaring Blue' : 'Safety Flame') : 'Off'}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().selectEquipment(null);
+                  }}
+                  className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="flex items-center gap-1 whitespace-nowrap">
+                <button
+                  type="button"
+                  aria-pressed={burnerState.enabled}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().setBurner({ enabled: !burnerState.enabled });
+                  }}
+                  className={`rounded px-2 py-0.5 text-[9px] font-bold ${
+                    burnerState.enabled
+                      ? 'bg-rose-500/35 text-rose-100'
+                      : 'bg-amber-500/35 text-amber-100'
+                  }`}
+                >
+                  {burnerState.enabled ? 'Extinguish' : '🔥 Ignite'}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().setBurner({
+                      airCollarOpen: burnerState.airCollarOpen > 0.5 ? 0.08 : 0.92,
+                    });
+                  }}
+                  className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200 hover:bg-sky-500/40"
+                >
+                  {burnerState.airCollarOpen > 0.5 ? 'Blue Air' : 'Yellow Air'}
+                </button>
+                <input
+                  type="range"
+                  min={0.15}
+                  max={1}
+                  step={0.05}
+                  aria-label="Gas flow"
+                  value={burnerState.gasFlow}
+                  onChange={(e) =>
+                    useLabStore.getState().setBurner({ gasFlow: Number(e.target.value) })
+                  }
+                  className="h-1.5 w-14 accent-amber-400"
+                />
+              </div>
+              {/* Flame Test Metal Salts directly on the 3D Burner */}
+              <div className="flex flex-wrap items-center gap-0.5 whitespace-nowrap">
+                {([
+                  ['None', null],
+                  ['Na', 'na'],
+                  ['K', 'k'],
+                  ['Cu', 'cu'],
+                  ['Sr', 'sr'],
+                  ['Ba', 'ba'],
+                  ['Li', 'li'],
+                  ['Ca', 'ca'],
+                ] as const).map(([lbl, sid]) => (
+                  <button
+                    key={lbl}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useLabStore.getState().setBurner({
+                        enabled: sid ? true : burnerState.enabled,
+                        airCollarOpen: sid ? 0.92 : burnerState.airCollarOpen,
+                        flameSaltId: sid,
+                      });
+                    }}
+                    className={`rounded px-1 py-0.5 text-[8.5px] font-semibold ${
+                      (burnerState.flameSaltId ?? null) === sid
+                        ? 'bg-amber-500/40 text-amber-100'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const s = useLabStore.getState();
+                    const v =
+                      s.vessels.find((x) => x.id === (s.selectedVesselId ?? s.lastVesselId) && !x.shattered) ??
+                      s.vessels.find((x) => !x.shattered);
+                    if (v) s.placeVesselOverBurner(v.id);
+                  }}
+                  className="flex-1 rounded bg-cyan-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-500/40"
+                >
+                  Heat Vessel
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useLabStore.getState().placeBurnerUnderStand();
+                  }}
+                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-slate-700"
+                >
+                  Under Stand
+                </button>
+              </div>
+            </div>
+          )}
+        </Html>
+      )}
     </group>
   );
 }

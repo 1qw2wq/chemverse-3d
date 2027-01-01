@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, computeBalanceGrossMassG, useLabStore } from '@/store/labStore';
 import {
   getEffectiveBalance,
   getExtendedStore,
@@ -24,45 +24,19 @@ function createBalanceDisplay() {
 
 function estimateGrossBalanceMassG(balPos: [number, number, number]): number {
   const store = useLabStore.getState();
-  const ext = getExtendedStore();
-  // Prefer authoritative stoichiometric mass helper if available
-  const storeAny = store as unknown as {
-    computeBalanceGrossMassG?: () => number;
-    computeObjectMassG?: (v: (typeof store.vessels)[number]) => number;
-  };
-  if (typeof storeAny.computeBalanceGrossMassG === 'function') {
-    const val = storeAny.computeBalanceGrossMassG();
-    if (Number.isFinite(val)) return val;
-  }
-  let totalMassG = 0;
-  for (let i = 0; i < store.vessels.length; i++) {
-    const v = store.vessels[i]!;
-    if (v.shattered) continue;
-    const dx = v.position[0] - balPos[0];
-    const dz = v.position[2] - balPos[2];
-    if (Math.hypot(dx, dz) < 0.095) {
-      if (typeof storeAny.computeObjectMassG === 'function') {
-        totalMassG += storeAny.computeObjectMassG(v);
-      } else {
-        const glassMass = v.capacityMl * 0.42;
-        totalMassG += glassMass + v.volumeMl * 1.0;
-      }
-    }
-  }
-  // Bench items sitting on the pan
-  for (let i = 0; i < store.benchItems.length; i++) {
-    const it = store.benchItems[i]!;
-    if (Math.hypot(it.position[0] - balPos[0], it.position[2] - balPos[2]) < 0.095) {
-      totalMassG += 48.0;
-    }
-  }
-  void ext;
-  return totalMassG;
+  return computeBalanceGrossMassG({
+    balance: { ...store.balance, position: balPos },
+    vessels: store.vessels,
+    stagedReagents: store.stagedReagents,
+    benchItems: store.benchItems,
+  });
 }
 
 export function AnalyticalBalance3D() {
   const { camera, raycaster, gl } = useThree();
   const [hovered, setHovered] = useState(false);
+  const isSelected = useLabStore((s) => s.selectedEquipment === 'balance');
+  const balState = useLabStore((s) => s.balance);
   const groupRef = useRef<THREE.Group>(null);
   const lastDrawRef = useRef(-10);
   const draggingRef = useRef(false);
@@ -79,10 +53,20 @@ export function AnalyticalBalance3D() {
   useEffect(() => {
     const dom = gl.domElement;
     const finish = (commit: boolean) => {
+      const wasDown = pointerDownRef.current;
       const wasDragging = draggingRef.current;
       pointerDownRef.current = false;
       draggingRef.current = false;
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        if (wasDown && commit && !movedRef.current) {
+          useLabStore.getState().handleObjectClick({
+            kind: 'balance',
+            id: 'balance',
+            label: 'Analytical Balance',
+          });
+        }
+        return;
+      }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
       if (commit && movedRef.current) {
@@ -201,6 +185,7 @@ export function AnalyticalBalance3D() {
       ref={groupRef}
       position={[-0.78, BENCH_TOP_Y, 0.14]}
       onPointerDown={handlePointerDown}
+      onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
@@ -287,30 +272,87 @@ export function AnalyticalBalance3D() {
         </mesh>
       </group>
 
-      {hovered && (
-        <Html position={[0, 0.255, 0]} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="flex items-center gap-1 whitespace-nowrap rounded border border-emerald-400/40 bg-slate-950/90 px-2 py-0.5 text-[9px] font-medium text-emerald-100 shadow-md backdrop-blur-sm">
-            <span>Balance · Drag to move</span>
-            <button
-              type="button"
+      {(hovered || isSelected) && (
+        <Html position={[0, 0.26, 0]} center zIndexRange={[isSelected ? 9 : 2, 0]} style={{ pointerEvents: 'none' }}>
+          {!isSelected ? (
+            <div className="whitespace-nowrap rounded border border-emerald-400/45 bg-slate-950/88 px-2 py-0.5 text-[9px] font-medium text-emerald-100 backdrop-blur-sm">
+              Analytical Balance · {(estimateGrossBalanceMassG(balState.position) - balState.taredOffsetG).toFixed(2)} g
+            </div>
+          ) : (
+            <div
+              role="toolbar"
+              aria-label="Analytical Balance controls"
               style={{ pointerEvents: 'auto' }}
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                const ext = getExtendedStore();
-                if (typeof ext.tareBalance === 'function') {
-                  ext.tareBalance();
-                } else {
-                  const bal = getEffectiveBalance();
-                  ext.setBalance?.({ taredOffsetG: estimateGrossBalanceMassG(bal.position) });
-                }
-                lastDrawRef.current = -10;
-              }}
-              className="rounded bg-emerald-500/25 px-1 font-semibold text-emerald-200 hover:bg-emerald-500/45"
+              className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-400/50 bg-slate-950/92 px-2 py-1 text-[9.5px] font-medium text-emerald-100 shadow-lg backdrop-blur-md"
             >
-              Tare
-            </button>
-          </div>
+              <span>
+                Balance · {(estimateGrossBalanceMassG(balState.position) - balState.taredOffsetG).toFixed(2)} g
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().tareBalance();
+                  lastDrawRef.current = -10;
+                }}
+                className="rounded bg-emerald-500/30 px-1.5 py-0.5 font-bold text-emerald-100 hover:bg-emerald-500/45"
+              >
+                Tare (0.00)
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const s = useLabStore.getState();
+                  const v =
+                    s.vessels.find((x) => x.id === (s.selectedVesselId ?? s.lastVesselId) && !x.shattered) ??
+                    s.vessels.find((x) => !x.shattered);
+                  if (v) {
+                    s.interactBetweenObjects(
+                      { kind: 'vessel', id: v.id, label: v.label },
+                      { kind: 'balance', id: 'balance', label: 'Analytical Balance' }
+                    );
+                  }
+                  lastDrawRef.current = -10;
+                }}
+                className="rounded bg-cyan-500/25 px-1.5 py-0.5 font-semibold text-cyan-200 hover:bg-cyan-500/40"
+              >
+                Weigh Vessel
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const s = useLabStore.getState();
+                  const boatId = s.spawnBenchItem({
+                    id: 'weighing_boat_pack',
+                    name: 'Weighing Boat',
+                    category: 'handling',
+                    itemModel: 'evaporating_dish',
+                  });
+                  s.interactBetweenObjects(
+                    { kind: 'bench_item', id: boatId, label: 'Weighing Boat' },
+                    { kind: 'balance', id: 'balance', label: 'Analytical Balance' }
+                  );
+                  lastDrawRef.current = -10;
+                }}
+                className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700"
+              >
+                +Boat
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useLabStore.getState().selectEquipment(null);
+                }}
+                className="rounded px-1 text-[10px] text-slate-400 hover:text-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </Html>
       )}
     </group>

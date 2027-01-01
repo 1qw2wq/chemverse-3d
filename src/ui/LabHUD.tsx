@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   Atom,
@@ -13,7 +13,6 @@ import {
   Grid3x3,
   HelpCircle,
   Layers,
-  Lock,
   Maximize2,
   Minus,
   Monitor,
@@ -27,7 +26,6 @@ import {
   Thermometer,
   Timer,
   Trash2,
-  Unlock,
   Video,
   X,
   Zap,
@@ -38,15 +36,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import {
   CAMERA_PRESETS,
-  PIECE_METALS,
   computeBalanceGrossMassG,
+  computeVesselSolidState,
   getActiveVesselReactions,
-  getAllowedDispenseModes,
   getVesselThermalStatus,
   useLabStore,
   type WorkspaceTab,
 } from '@/store/labStore';
-import { resolveToolBehavior } from '@/engine/chemistry/toolSpecs';
 import { useTelemetryStore } from '@/store/telemetryStore';
 import { useReplayStore } from '@/store/replayStore';
 import { useCurriculumStore } from '@/store/curriculumStore';
@@ -96,7 +92,10 @@ export function LabHUD() {
   const showGrid = useLabStore((s) => s.showGrid);
   const fpsEstimate = useLabStore((s) => s.fpsEstimate);
   const selectedVesselId = useLabStore((s) => s.selectedVesselId);
+  const lastVesselId = useLabStore((s) => s.lastVesselId);
   const selectedBenchItemId = useLabStore((s) => s.selectedBenchItemId);
+  const selectedEquipment = useLabStore((s) => s.selectedEquipment);
+  const armedObject = useLabStore((s) => s.armedObject);
   const vessels = useLabStore((s) => s.vessels);
   const inventoryOpen = useLabStore((s) => s.inventoryOpen);
   const telemetryOpen = useLabStore((s) => s.telemetryOpen);
@@ -110,12 +109,9 @@ export function LabHUD() {
   const retortStand = useLabStore((s) => s.retortStand);
   const balance = useLabStore((s) => s.balance);
   const probes = useLabStore((s) => s.probes);
-  const standMountedVesselId = useLabStore((s) => s.standMountedVesselId);
   const smokeGenerator = useLabStore((s) => s.smokeGenerator);
   const laserPointer = useLabStore((s) => s.laserPointer);
   const benchItems = useLabStore((s) => s.benchItems);
-  const activePour = useLabStore((s) => s.activePour);
-  const activePipetteAction = useLabStore((s) => s.activePipetteAction);
   const stagedReagent = useLabStore((s) => s.stagedReagent);
   const stagedReagents = useLabStore((s) => s.stagedReagents);
   const activeStagedReagentId = useLabStore((s) => s.activeStagedReagentId);
@@ -128,8 +124,10 @@ export function LabHUD() {
   const setCameraPreset = useLabStore((s) => s.setCameraPreset);
   const focusCameraOnPoint = useLabStore((s) => s.focusCameraOnPoint);
   const selectVessel = useLabStore((s) => s.selectVessel);
+  const selectBenchItem = useLabStore((s) => s.selectBenchItem);
+  const selectEquipment = useLabStore((s) => s.selectEquipment);
+  const clearSelection = useLabStore((s) => s.clearSelection);
   const toggleGrid = useLabStore((s) => s.toggleGrid);
-  const updateVesselParam = useLabStore((s) => s.updateVesselParam);
   const resetBench = useLabStore((s) => s.resetBench);
   const setInventoryOpen = useLabStore((s) => s.setInventoryOpen);
   const setTelemetryOpen = useLabStore((s) => s.setTelemetryOpen);
@@ -141,51 +139,28 @@ export function LabHUD() {
   const setBurner = useLabStore((s) => s.setBurner);
   const setHotplate = useLabStore((s) => s.setHotplate);
   const setLighter = useLabStore((s) => s.setLighter);
-  const placeVesselOnHotplate = useLabStore((s) => s.placeVesselOnHotplate);
-  const placeVesselOverBurner = useLabStore((s) => s.placeVesselOverBurner);
   const moveVesselOffHeat = useLabStore((s) => s.moveVesselOffHeat);
   const setBurette = useLabStore((s) => s.setBurette);
-  const setBuretteMounted = useLabStore((s) => s.setBuretteMounted);
   const setRetortStandVisible = useLabStore((s) => s.setRetortStandVisible);
-  const setRetortStandHeight = useLabStore((s) => s.setRetortStandHeight);
   const setBalance = useLabStore((s) => s.setBalance);
-  const moveBalance = useLabStore((s) => s.moveBalance);
-  const tareBalance = useLabStore((s) => s.tareBalance);
-  const mountBottleOnStand = useLabStore((s) => s.mountBottleOnStand);
-  const toggleBenchItemOnStand = useLabStore((s) => s.toggleBenchItemOnStand);
-  const placeBurnerUnderStand = useLabStore((s) => s.placeBurnerUnderStand);
-  const placeLighterUnderStand = useLabStore((s) => s.placeLighterUnderStand);
-  const removeHeatUnderStand = useLabStore((s) => s.removeHeatUnderStand);
   const refillBurette = useLabStore((s) => s.refillBurette);
   const setupTitrationBench = useLabStore((s) => s.setupTitrationBench);
-  const mountVesselOnStand = useLabStore((s) => s.mountVesselOnStand);
   const toggleThermometer = useLabStore((s) => s.toggleThermometer);
   const moveThermometer = useLabStore((s) => s.moveThermometer);
   const setThermometerImmersed = useLabStore((s) => s.setThermometerImmersed);
   const setSmokeGenerator = useLabStore((s) => s.setSmokeGenerator);
   const setLaserPointer = useLabStore((s) => s.setLaserPointer);
   const dispenseBuretteDrop = useLabStore((s) => s.dispenseBuretteDrop);
-  const interactBenchItem = useLabStore((s) => s.interactBenchItem);
   const removeBenchItem = useLabStore((s) => s.removeBenchItem);
   const clearBenchItems = useLabStore((s) => s.clearBenchItems);
   const removeVessel = useLabStore((s) => s.removeVessel);
   const deleteSelected = useLabStore((s) => s.deleteSelected);
   const setMobileMode = useLabStore((s) => s.setMobileMode);
   const setZenMinimized = useLabStore((s) => s.setZenMinimized);
-  const setStagedToolMode = useLabStore((s) => s.setStagedToolMode);
   const setStagedDispensing = useLabStore((s) => s.setStagedDispensing);
-  const dispenseFromStaged = useLabStore((s) => s.dispenseFromStaged);
   const selectStagedBottle = useLabStore((s) => s.selectStagedBottle);
   const dismissStagedBottle = useLabStore((s) => s.dismissStagedBottle);
 
-  const pressStartMolRef = useRef<number>(0);
-  const stopPourHold = () => {
-    setStagedDispensing(false);
-  };
-  const startPourHold = () => {
-    pressStartMolRef.current = useLabStore.getState().stagedReagent?.totalAddedMol ?? 0;
-    setStagedDispensing(true);
-  };
   // Always release pour hold on window blur / unmount (single driver lives in ReagentDispenser3D useFrame)
   useEffect(() => {
     const onBlur = () => setStagedDispensing(false);
@@ -200,9 +175,6 @@ export function LabHUD() {
   const [inspectorTab, setInspectorTab] = useState<'vessel' | 'equipment' | 'sandbox'>('vessel');
   const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [pourTargetId, setPourTargetId] = useState<string>('');
-  const [customPourMl, setCustomPourMl] = useState<string>('5');
-  const [customPipetteMl, setCustomPipetteMl] = useState<string>('');
   const [, setThermalTick] = useState(0);
 
   // Refresh live thermal/thermometer readout at ~4 Hz while Vessel or Equipment inspector is open (zero 60 Hz re-render storm)
@@ -218,9 +190,9 @@ export function LabHUD() {
   // Clean up hold-to-pour state if bottle is dismissed, mode changes, or leaving Chem Lab workspace
   useEffect(() => {
     if (!stagedReagent || showElectroSandbox) {
-      stopPourHold();
+      setStagedDispensing(false);
     }
-  }, [stagedReagent?.reagentId, stagedReagent?.toolMode, Boolean(stagedReagent), showElectroSandbox]);
+  }, [stagedReagent?.reagentId, stagedReagent?.toolMode, Boolean(stagedReagent), showElectroSandbox, setStagedDispensing]);
 
   // Global keyboard shortcuts (ignored when typing inside inputs/textareas/selects)
   useEffect(() => {
@@ -241,6 +213,8 @@ export function LabHUD() {
         const lab = useLabStore.getState();
         if (lab.molecularModalOpen) lab.setMolecularModalOpen(false);
         else if (lab.offlineModalOpen) lab.setOfflineModalOpen(false);
+        else if (lab.activePour) lab.stopPour(false);
+        else if (lab.armedObject) lab.clearSelection();
         else if (lab.stagedReagent) lab.dismissStagedBottle();
         else if (lab.activeLeftPanel !== 'none') lab.setActiveLeftPanel('none');
         else if (lab.telemetryOpen) lab.setTelemetryOpen(false);
@@ -286,7 +260,8 @@ export function LabHUD() {
     };
   }, [setZenMinimized, shortcutsOpen]);
 
-  const selectedVessel = vessels.find((v) => v.id === selectedVesselId) ?? null;
+  const selectedVessel =
+    vessels.find((v) => v.id === (selectedVesselId ?? lastVesselId)) ?? vessels[0] ?? null;
 
   const openMobileSheet = (sheet: MobileSheet) => {
     const next: MobileSheet = mobileSheet === sheet ? 'none' : sheet;
@@ -348,50 +323,52 @@ export function LabHUD() {
 
           {selectedVessel ? (
             <>
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
-                  <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400">
-                    <Thermometer className="h-3 w-3 text-amber-400" />
-                    Temp
+              {(() => {
+                const liveSolid = computeVesselSolidState(selectedVessel);
+                return (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
+                      <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400">
+                        <Thermometer className="h-3 w-3 text-amber-400" />
+                        Temp
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-white">
+                        {(selectedVessel.temperatureK - 273.15).toFixed(1)} °C
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
+                      <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400">
+                        <Gauge className="h-3 w-3 text-cyan-400" />
+                        Pressure
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-white">
+                        {(selectedVessel.pressurePa / 1000).toFixed(1)} kPa
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
+                      <div className="text-[9px] uppercase text-slate-400">pH</div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-fuchsia-300">
+                        {selectedVessel.pH.toFixed(2)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
+                      <div className="text-[9px] uppercase text-slate-400">
+                        {selectedVessel.volumeMl < 1 && liveSolid.bedFillFrac > 0.005 ? 'Solids Fill' : 'Vol'}
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-sky-200">
+                        {selectedVessel.volumeMl < 1 && liveSolid.bedFillFrac > 0.005
+                          ? `${Math.round(liveSolid.bedFillFrac * 100)}% (${liveSolid.totalSolidMassG.toFixed(1)}g)`
+                          : `${selectedVessel.volumeMl.toFixed(1)}/${selectedVessel.capacityMl} mL`}
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-white">
-                    {(selectedVessel.temperatureK - 273.15).toFixed(1)} °C
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
-                  <div className="flex items-center gap-1 text-[9px] uppercase text-slate-400">
-                    <Gauge className="h-3 w-3 text-cyan-400" />
-                    Pressure
-                  </div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-white">
-                    {(selectedVessel.pressurePa / 1000).toFixed(1)} kPa
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
-                  <div className="text-[9px] uppercase text-slate-400">pH</div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-fuchsia-300">
-                    {selectedVessel.pH.toFixed(2)}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-700/45 bg-slate-950/55 p-2">
-                  <div className="text-[9px] uppercase text-slate-400">Vol</div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-sky-200">
-                    {selectedVessel.volumeMl}/{selectedVessel.capacityMl} mL
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
-              <Slider
-                label="Stir Bar"
-                displayValue={`${Math.round(selectedVessel.stirRpm)} RPM`}
-                min={0}
-                max={1200}
-                step={10}
-                value={selectedVessel.stirRpm}
-                onChange={(stirRpm) =>
-                  updateVesselParam(selectedVessel.id, { stirRpm })
-                }
-              />
+              <p className="rounded-lg border border-cyan-500/25 bg-cyan-950/25 px-2 py-1 text-[9px] leading-snug text-cyan-200/90">
+                Use the 3D toolbar directly above this vessel to Pour, add Solvents, Stir, Seal, or mount on Stand. Click a 2nd object to pour/interact!
+              </p>
+
               {(() => {
                 const liveVessel =
                   useLabStore.getState().vessels.find((v) => v.id === selectedVessel.id) ??
@@ -402,8 +379,6 @@ export function LabHUD() {
                   lighter,
                   benchItems,
                 });
-                const lighterActive =
-                  lighter.enabled && lighter.targetVesselId === selectedVessel.id;
                 const isHeated =
                   thermal.source === 'hotplate' ||
                   thermal.source === 'burner' ||
@@ -574,48 +549,16 @@ export function LabHUD() {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-2 gap-1 pt-0.5">
-                      <Button
-                        size="sm"
-                        variant={thermal.source === 'hotplate' ? 'default' : 'outline'}
-                        className="h-6 px-1.5 text-[9.5px]"
-                        onClick={() => placeVesselOnHotplate(selectedVessel.id)}
-                      >
-                        Put on Hotplate
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={thermal.source === 'burner' ? 'default' : 'outline'}
-                        className="h-6 px-1.5 text-[9.5px]"
-                        onClick={() => placeVesselOverBurner(selectedVessel.id)}
-                      >
-                        Place Over Burner
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={lighterActive ? 'default' : 'outline'}
-                        className="h-6 px-1.5 text-[9.5px]"
-                        onClick={() =>
-                          setLighter({
-                            enabled: !lighterActive,
-                            targetVesselId: !lighterActive ? selectedVessel.id : null,
-                          })
-                        }
-                      >
-                        {lighterActive ? 'Stop Lighter' : 'Hold Lighter'}
-                      </Button>
+                    {isHeated && (
                       <Button
                         size="sm"
                         variant="secondary"
-                        className="h-6 px-1.5 text-[9.5px]"
+                        className="h-6 w-full px-1.5 text-[9.5px]"
                         onClick={() => moveVesselOffHeat(selectedVessel.id)}
                       >
                         Move Off Heat
                       </Button>
-                    </div>
-                    <p className="text-[8.5px] leading-tight text-slate-500">
-                      Drag vessel onto the Hotplate or Burner tripod, or use controls above. Adjust appliance dial in Equipment tab.
-                    </p>
+                    )}
                   </div>
                 );
               })()}
@@ -694,99 +637,6 @@ export function LabHUD() {
                   )}
                 </div>
               )}
-
-              {selectedVessel.volumeMl > 0.1 && (vessels.length > 1 || burette.visible) && (() => {
-                const otherVessels = vessels.filter((v) => v.id !== selectedVessel.id);
-                const resolvedTarget =
-                  pourTargetId && (pourTargetId === '__burette__' || otherVessels.some((v) => v.id === pourTargetId))
-                    ? pourTargetId
-                    : (otherVessels[0]?.id ?? (burette.visible ? '__burette__' : ''));
-                const doPour = (vol: number) => {
-                  if (!resolvedTarget) return;
-                  if (resolvedTarget === '__burette__') {
-                    useLabStore.getState().pourVesselIntoBurette(selectedVessel.id, vol);
-                  } else {
-                    useLabStore.getState().pourVessel(selectedVessel.id, resolvedTarget, vol);
-                  }
-                };
-                return (
-                  <div className="space-y-1.5 rounded-lg border border-cyan-500/30 bg-slate-950/60 p-2">
-                    <div className="flex items-center justify-between gap-1 text-[9.5px]">
-                      <span className="font-semibold text-cyan-200">Pour Into</span>
-                      <select
-                        value={resolvedTarget}
-                        onChange={(e) => setPourTargetId(e.target.value)}
-                        className="max-w-[140px] truncate rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[9.5px] text-white"
-                      >
-                        {otherVessels.map((v) => (
-                          <option key={v.id} value={v.id}>{shortVesselLabel(v.label)} ({v.volumeMl.toFixed(0)} mL)</option>
-                        ))}
-                        {burette.visible && <option value="__burette__">Burette (50 mL)</option>}
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      <Button
-                        size="sm"
-                        variant="default"
-                        className="h-6 bg-cyan-600/80 px-1.5 text-[9px] text-white hover:bg-cyan-500"
-                        onClick={() => {
-                          if (!resolvedTarget) return;
-                          useLabStore.getState().stagePour(selectedVessel.id, resolvedTarget);
-                        }}
-                      >
-                        Open Tilt-Pour Controls
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-6 border-cyan-400/50 px-1.5 text-[9px] text-cyan-200"
-                        onPointerDown={() => {
-                          if (!resolvedTarget) return;
-                          useLabStore.getState().startContinuousPour(selectedVessel.id, resolvedTarget, 10);
-                        }}
-                        onPointerUp={() => useLabStore.getState().stopPour(true)}
-                        onPointerLeave={() => {
-                          if (useLabStore.getState().activePour?.isStreaming && useLabStore.getState().activePour?.targetVolumeMl == null) {
-                            useLabStore.getState().stopPour(true);
-                          }
-                        }}
-                      >
-                        Hold to Pour
-                      </Button>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1">
-                      <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(5)}>+5 mL</Button>
-                      <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(10)}>+10 mL</Button>
-                      <Button size="sm" variant="outline" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(selectedVessel.volumeMl * 0.5)}>Half</Button>
-                      <Button size="sm" variant="secondary" className="h-5 px-1 text-[8.5px]" onClick={() => doPour(selectedVessel.volumeMl)}>All</Button>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div className="grid grid-cols-2 gap-1.5 border-t border-slate-700/45 pt-2">
-                <Button
-                  size="sm"
-                  variant={selectedVessel.sealed ? 'default' : 'outline'}
-                  className="text-[10px]"
-                  onClick={() => updateVesselParam(selectedVessel.id, { sealed: !selectedVessel.sealed })}
-                >
-                  {selectedVessel.sealed ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                  {selectedVessel.sealed ? 'Unseal' : 'Seal Stopper'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={standMountedVesselId === selectedVessel.id ? 'default' : 'outline'}
-                  className="text-[10px]"
-                  onClick={() =>
-                    mountVesselOnStand(
-                      standMountedVesselId === selectedVessel.id ? null : selectedVessel.id
-                    )
-                  }
-                >
-                  {standMountedVesselId === selectedVessel.id ? 'Off Stand' : 'Put on Stand'}
-                </Button>
-              </div>
 
               <Button
                 size="sm"
@@ -912,297 +762,218 @@ export function LabHUD() {
       )}
 
       {inspectorTab === 'equipment' && (
-        <div className="space-y-2.5 text-[11px]">
-          {/* Magnetic Hotplate & Stirrer */}
-          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-white">Hotplate &amp; Stirrer</span>
-              <Button size="sm" variant={hotplate.enabled ? 'destructive' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setHotplate({ enabled: !hotplate.enabled })}>
-                {hotplate.enabled ? 'Off' : 'On'}
-              </Button>
-            </div>
-            <Slider
-              label="Heat Temp"
-              displayValue={`${Math.round(hotplate.targetTempK - 273.15)} °C`}
-              min={298.15}
-              max={623.15}
-              step={5}
-              value={hotplate.targetTempK}
-              onChange={(targetTempK) => setHotplate({ targetTempK, enabled: true })}
-            />
-            <Slider
-              label="Stir Speed"
-              displayValue={`${Math.round(hotplate.stirRpm)} RPM`}
-              min={0}
-              max={1200}
-              step={20}
-              value={hotplate.stirRpm}
-              onChange={(stirRpm) => setHotplate({ stirRpm, enabled: true })}
-            />
-          </div>
+        <div className="space-y-2 text-[11px]">
+          <p className="rounded-lg border border-cyan-500/25 bg-cyan-950/25 px-2 py-1.5 text-[9.5px] leading-snug text-cyan-200/90">
+            Controls live directly on each 3D tool! Toggle bench stations below, then click any tool in 3D to adjust dials, flow, temperature &amp; modes.
+          </p>
 
-          {/* Bunsen Burner */}
-          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-2">
-            <div className="flex items-center justify-between gap-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="font-semibold text-white">Bunsen Burner</span>
-                <Badge
-                  variant="default"
-                  className={
-                    burner.enabled
-                      ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40 text-[8px] px-1 py-0'
-                      : 'bg-slate-700/40 text-slate-400 border border-slate-600/40 text-[8px] px-1 py-0'
-                  }
-                >
-                  {burner.enabled ? 'Lit' : 'Off'}
-                </Badge>
-              </div>
-              <Button size="sm" variant={burner.enabled ? 'destructive' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setBurner({ enabled: !burner.enabled })}>
-                {burner.enabled ? 'Turn Off' : 'Ignite'}
-              </Button>
-            </div>
-            <Slider
-              label="Flame Height"
-              displayValue={`${Math.round(burner.gasFlow * 100)}%`}
-              min={0.1}
-              max={1}
-              step={0.05}
-              value={burner.gasFlow}
-              onChange={(gasFlow) => setBurner({ gasFlow })}
-            />
-            <Slider label="Air Collar" displayValue={burner.airCollarOpen > 0.5 ? 'Blue' : 'Yellow'} min={0} max={1} step={0.05} value={burner.airCollarOpen} onChange={(airCollarOpen) => setBurner({ airCollarOpen })} />
-          </div>
-
-          {/* Retort Stand Rig */}
-          <div className="rounded-lg border border-sky-500/35 bg-slate-900/70 p-2 space-y-2">
-            <div className="flex items-center justify-between gap-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="truncate font-semibold text-white">Retort Stand Rig</span>
-                <Badge variant="secondary" className="text-[8px] px-1 py-0">
-                  {(retortStand.mountedVesselId ? 1 : 0) +
-                    (retortStand.mountedBottleId ? 1 : 0) +
-                    retortStand.mountedBenchItemIds.length} on stand
-                </Badge>
-              </div>
-              <Button
-                size="sm"
-                variant={retortStand.visible ? 'default' : 'outline'}
-                className="h-5 px-1.5 text-[9px]"
-                onClick={() => setRetortStandVisible(!retortStand.visible)}
+          {/* Compact Bench Station Launchers (full controls appear directly on the 3D tools) */}
+          <div className="space-y-1">
+            {[
+              {
+                key: 'hotplate' as const,
+                name: 'Hotplate & Stirrer',
+                status: hotplate.enabled
+                  ? `${Math.round(hotplate.targetTempK - 273.15)}°C · ${hotplate.stirRpm} RPM`
+                  : 'Off',
+                active: hotplate.enabled,
+                pos: hotplate.position,
+                onToggle: () => {
+                  const next = !hotplate.enabled;
+                  setHotplate({ enabled: next });
+                  if (next) selectEquipment('hotplate');
+                  else if (selectedEquipment === 'hotplate') selectEquipment(null);
+                },
+              },
+              {
+                key: 'burner' as const,
+                name: 'Bunsen Burner',
+                status: burner.enabled
+                  ? burner.airCollarOpen > 0.5
+                    ? 'Roaring Blue'
+                    : 'Safety Flame'
+                  : 'Off',
+                active: burner.enabled,
+                pos: burner.position,
+                onToggle: () => {
+                  const next = !burner.enabled;
+                  setBurner({ enabled: next });
+                  if (next) selectEquipment('burner');
+                  else if (selectedEquipment === 'burner') selectEquipment(null);
+                },
+              },
+              {
+                key: 'lighter' as const,
+                name: 'Lab Lighter',
+                status: lighter.enabled ? 'Lit' : 'Off',
+                active: lighter.enabled,
+                pos: [-0.22, 0.86, 0.26] as [number, number, number],
+                onToggle: () => {
+                  const next = !lighter.enabled;
+                  setLighter({
+                    enabled: next,
+                    targetVesselId: next ? (selectedVesselId ?? lastVesselId ?? vessels[0]?.id ?? null) : null,
+                  });
+                  if (next) selectEquipment('lighter');
+                  else if (selectedEquipment === 'lighter') selectEquipment(null);
+                },
+              },
+              {
+                key: 'stand' as const,
+                name: 'Retort Stand Rig',
+                status: retortStand.visible
+                  ? `${(retortStand.ringHeight * 100).toFixed(1)} cm · ${
+                      (retortStand.mountedVesselId ? 1 : 0) +
+                      (retortStand.mountedBottleId ? 1 : 0) +
+                      retortStand.mountedBenchItemIds.length
+                    } clamped`
+                  : 'Hidden',
+                active: retortStand.visible,
+                pos: retortStand.position,
+                onToggle: () => {
+                  const next = !retortStand.visible;
+                  setRetortStandVisible(next);
+                  if (next) selectEquipment('stand');
+                  else if (selectedEquipment === 'stand') selectEquipment(null);
+                },
+              },
+              {
+                key: 'burette' as const,
+                name: '50 mL Burette',
+                status: burette.visible
+                  ? `${burette.volumeMl.toFixed(1)} mL (${burette.reagentName})`
+                  : 'Hidden',
+                active: burette.visible,
+                pos: burette.position,
+                onToggle: () => {
+                  const next = !burette.visible;
+                  setBurette({ visible: next });
+                  if (next) selectEquipment('burette');
+                  else if (selectedEquipment === 'burette') selectEquipment(null);
+                },
+              },
+              {
+                key: 'balance' as const,
+                name: 'Analytical Balance',
+                status: balance.enabled
+                  ? `${(
+                      computeBalanceGrossMassG({
+                        balance,
+                        vessels,
+                        stagedReagents,
+                        benchItems,
+                      }) - balance.taredOffsetG
+                    ).toFixed(2)} g`
+                  : 'Hidden',
+                active: balance.enabled,
+                pos: balance.position,
+                onToggle: () => {
+                  const next = !balance.enabled;
+                  setBalance({ enabled: next });
+                  if (next) selectEquipment('balance');
+                  else if (selectedEquipment === 'balance') selectEquipment(null);
+                },
+              },
+              {
+                key: 'thermometer' as const,
+                name: 'Thermometer',
+                status: probes.thermometer
+                  ? `${(probes.thermometerTempK - 273.15).toFixed(1)} °C`
+                  : 'Off',
+                active: probes.thermometer,
+                pos: probes.thermometerPos,
+                onToggle: () => {
+                  const next = !probes.thermometer;
+                  toggleThermometer();
+                  if (next) selectEquipment('thermometer');
+                  else if (selectedEquipment === 'thermometer') selectEquipment(null);
+                },
+              },
+              {
+                key: 'smoke_gen' as const,
+                name: 'Smoke Generator',
+                status: smokeGenerator.enabled ? smokeGenerator.mode.replace('_', ' ') : 'Off',
+                active: smokeGenerator.enabled,
+                pos: smokeGenerator.position,
+                onToggle: () => {
+                  const next = !smokeGenerator.enabled;
+                  setSmokeGenerator({ enabled: next });
+                  if (next) selectEquipment('smoke_gen');
+                  else if (selectedEquipment === 'smoke_gen') selectEquipment(null);
+                },
+              },
+              {
+                key: 'laser' as const,
+                name: 'Laser Pointer',
+                status: laserPointer.enabled ? 'Beam ON' : 'Off',
+                active: laserPointer.enabled,
+                pos: laserPointer.origin,
+                onToggle: () => {
+                  const next = !laserPointer.enabled;
+                  setLaserPointer({ enabled: next });
+                  if (next) selectEquipment('laser');
+                  else if (selectedEquipment === 'laser') selectEquipment(null);
+                },
+              },
+            ].map((eq) => (
+              <div
+                key={eq.key}
+                className={cn(
+                  'flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 transition',
+                  selectedEquipment === eq.key
+                    ? 'border-cyan-400/60 bg-cyan-500/15'
+                    : 'border-slate-700/50 bg-slate-900/60'
+                )}
               >
-                {retortStand.visible ? 'Hide' : 'Show'}
-              </Button>
-            </div>
-            <Slider
-              label="Clamp Height"
-              displayValue={`${(retortStand.ringHeight * 100).toFixed(1)} cm`}
-              min={0.145}
-              max={0.340}
-              step={0.005}
-              value={retortStand.ringHeight}
-              onChange={(h) => setRetortStandHeight(h)}
-            />
-            {(() => {
-              const standVessel = retortStand.mountedVesselId
-                ? vessels.find((v) => v.id === retortStand.mountedVesselId)
-                : undefined;
-              const liveStatus = standVessel
-                ? getVesselThermalStatus(standVessel, {
-                    hotplate,
-                    burner,
-                    lighter,
-                    benchItems,
-                    retortStand,
-                  })
-                : null;
-              if (!liveStatus?.flameZone || liveStatus.flameZone.zoneId === 'off') return null;
-              const fz = liveStatus.flameZone;
-              return (
-                <div
-                  className="flex items-center justify-between rounded border px-1.5 py-0.5 text-[9px] font-medium"
-                  style={{
-                    borderColor: `${fz.badgeColor}70`,
-                    backgroundColor: `${fz.badgeColor}1a`,
-                    color: fz.badgeColor,
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!eq.active) eq.onToggle();
+                    else selectEquipment(eq.key);
                   }}
+                  onDoubleClick={() => {
+                    if (!eq.active) eq.onToggle();
+                    selectEquipment(eq.key);
+                    focusCameraOnPoint([eq.pos[0], eq.pos[1] + 0.08, eq.pos[2]], eq.name, 0.48);
+                  }}
+                  title="Click to open 3D controls • Double-click to focus camera"
+                  className="min-w-0 flex-1 text-left cursor-pointer"
                 >
-                  <span className="truncate">{fz.label}</span>
-                  <span className="ml-1 shrink-0 font-mono">{fz.flameTempC}°C · {fz.powerWatts} W</span>
-                </div>
-              );
-            })()}
-            <div className="grid grid-cols-3 gap-1">
-              <Button
-                size="sm"
-                variant={retortStand.underStandHeat === 'burner' ? 'default' : 'outline'}
-                className="h-6 px-1 text-[9px]"
-                onClick={placeBurnerUnderStand}
-              >
-                Burner Under
-              </Button>
-              <Button
-                size="sm"
-                variant={retortStand.underStandHeat === 'lighter' ? 'default' : 'outline'}
-                className="h-6 px-1 text-[9px]"
-                onClick={placeLighterUnderStand}
-              >
-                Lighter Under
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-6 px-1 text-[9px]"
-                onClick={removeHeatUnderStand}
-              >
-                No Heat
-              </Button>
-            </div>
-            <p className="text-[8.5px] leading-tight text-slate-400">
-              Drag the stand base/rod in 3D to move all connected vessels, bottles, tools &amp; burner together.
-            </p>
-          </div>
-
-          {/* Analytical Balance */}
-          <div className="rounded-lg border border-emerald-500/35 bg-slate-900/70 p-2 space-y-2">
-            <div className="flex items-center justify-between gap-1">
-              <span className="truncate font-semibold text-white">Analytical Balance</span>
-              <Button
-                size="sm"
-                variant={balance.enabled ? 'default' : 'outline'}
-                className="h-5 px-1.5 text-[9px]"
-                onClick={() => setBalance({ enabled: !balance.enabled })}
-              >
-                {balance.enabled ? 'Hide' : 'Show'}
-              </Button>
-            </div>
-            <div className="flex items-center justify-between rounded bg-slate-950/75 px-2 py-1 font-mono text-[10px]">
-              <span className="text-slate-400">Net Mass</span>
-              <span className="font-bold text-emerald-300 tabular-nums">
-                {(
-                  computeBalanceGrossMassG({
-                    balance,
-                    vessels,
-                    stagedReagents,
-                    benchItems,
-                  }) - balance.taredOffsetG
-                ).toFixed(balance.precisionDecimals ?? 4)}{' '}
-                g
-              </span>
-            </div>
-            <div className="flex gap-1.5">
-              <Button size="sm" variant="outline" className="h-6 flex-1 text-[9.5px]" onClick={tareBalance}>
-                Tare (0.00 g)
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-6 flex-1 text-[9.5px]"
-                disabled={!selectedVessel}
-                onClick={() => {
-                  if (!selectedVessel) return;
-                  if (!balance.enabled) moveBalance(balance.position);
-                  const bp = useLabStore.getState().balance.position;
-                  useLabStore.setState((s) => ({
-                    vessels: s.vessels.map((v) =>
-                      v.id === selectedVessel.id
-                        ? { ...v, position: [bp[0], bp[1] + 0.056, bp[2]] as [number, number, number] }
-                        : v
-                    ),
-                    balance: { ...s.balance, enabled: true, vesselId: selectedVessel.id },
-                  }));
-                }}
-              >
-                Weigh Vessel
-              </Button>
-            </div>
-          </div>
-
-          {/* Long Tube (50 mL Burette) */}
-          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-2">
-            <div className="flex items-center justify-between gap-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/30" style={{ backgroundColor: burette.colorHex }} />
-                <span className="truncate font-semibold text-white">Burette ({burette.volumeMl.toFixed(1)} mL)</span>
+                  <div className="truncate text-[10.5px] font-semibold text-white">{eq.name}</div>
+                  <div className="truncate text-[9px] text-slate-400">{eq.status}</div>
+                </button>
+                <Button
+                  size="sm"
+                  variant={eq.active ? 'default' : 'outline'}
+                  className="h-6 shrink-0 px-2 text-[9.5px]"
+                  onClick={eq.onToggle}
+                >
+                  {eq.active ? 'On' : 'Off'}
+                </Button>
               </div>
-              <Button size="sm" variant={burette.mountedOnStand ? 'default' : 'outline'} className="h-5 px-1.5 text-[9px]" onClick={() => setBuretteMounted(!burette.mountedOnStand)}>
-                {burette.mountedOnStand ? 'Take off Stand' : 'Put on Stand'}
-              </Button>
-            </div>
-            <div className="truncate text-[9.5px] text-slate-400">
-              Loaded: <span className="text-cyan-200">{burette.reagentName}</span> • Delivered: <span className="font-mono text-amber-300">{burette.deliveredMl.toFixed(2)} mL</span>
-            </div>
-            <div className="flex gap-1.5">
-              <Button size="sm" variant="outline" className="h-6 flex-1 text-[10px]" onClick={() => dispenseBuretteDrop(0.05)}>+0.05 mL</Button>
-              <Button size="sm" variant="secondary" className="h-6 flex-1 text-[10px]" onClick={() => dispenseBuretteDrop(1)}>+1 mL</Button>
-              <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px]" onClick={() => refillBurette()}>Refill</Button>
-            </div>
-            <div className="grid grid-cols-2 gap-1 pt-0.5">
-              <Button size="sm" variant="outline" className="h-5 text-[9px]" onClick={() => setupTitrationBench('strong_acid')}>
+            ))}
+          </div>
+
+          {/* Quick Titration Bench Presets */}
+          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-1.5">
+            <span className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-400">
+              Titration Bench Presets
+            </span>
+            <div className="grid grid-cols-2 gap-1">
+              <Button size="sm" variant="outline" className="h-6 text-[9.5px]" onClick={() => setupTitrationBench('strong_acid')}>
                 Strong (HCl)
               </Button>
-              <Button size="sm" variant="outline" className="h-5 text-[9px]" onClick={() => setupTitrationBench('weak_acid')}>
+              <Button size="sm" variant="outline" className="h-6 text-[9.5px]" onClick={() => setupTitrationBench('weak_acid')}>
                 Weak (CH₃COOH)
               </Button>
             </div>
-          </div>
-
-          {/* Grabbable Thermometer */}
-          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-white">Grabbable Thermometer</span>
-              <Button size="sm" variant={probes.thermometer ? 'destructive' : 'outline'} className="h-6 px-2 text-[10px]" onClick={toggleThermometer}>
-                {probes.thermometer ? 'Off' : 'On'}
-              </Button>
-            </div>
-            <div className="flex items-center justify-between text-[9.5px] text-slate-400">
-              <span>
-                {probes.thermometerMedium === 'liquid'
-                  ? 'In vessel liquid'
-                  : probes.thermometerMedium === 'vapor'
-                    ? 'Not in liquid (air/vapor)'
-                    : probes.thermometerMedium === 'flame'
-                      ? 'Over hot air / flame'
-                      : 'Benchtop ambient'}
-              </span>
-              <span className="font-mono text-amber-300">
-                {(probes.thermometerTempK - 273.15).toFixed(1)} °C
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-white">Smoke Generator</span>
-              <Button size="sm" variant={smokeGenerator.enabled ? 'destructive' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setSmokeGenerator({ enabled: !smokeGenerator.enabled })}>
-                {smokeGenerator.enabled ? 'Stop' : 'Emit'}
-              </Button>
-            </div>
-            <select
-              value={smokeGenerator.mode}
-              onChange={(e) => setSmokeGenerator({ mode: e.target.value as typeof smokeGenerator.mode })}
-              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-white"
-            >
-              <option value="dry_ice">Dry Ice (Heavy CO₂)</option>
-              <option value="white_fog">NH₃ + HCl White Smoke</option>
-              <option value="no2">NO₂ Brown Vapor</option>
-              <option value="br2">Br₂ Orange Vapor</option>
-              <option value="i2">I₂ Violet Sublimation</option>
-              <option value="tyndall_mist">Tyndall Mist</option>
-            </select>
-          </div>
-
-          <div className="rounded-lg border border-slate-700/50 bg-slate-900/60 p-2 flex items-center justify-between">
-            <span className="font-semibold text-white">Laser Pointer</span>
-            <Button size="sm" variant={laserPointer.enabled ? 'default' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setLaserPointer({ enabled: !laserPointer.enabled })}>
-              {laserPointer.enabled ? 'ON' : 'OFF'}
-            </Button>
           </div>
 
           {benchItems.length > 0 && (
             <div className="space-y-1.5 border-t border-slate-700/45 pt-2">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Spawned Bench Items ({benchItems.length})
+                  Spawned Bench Tools ({benchItems.length})
                 </span>
                 <button
                   onClick={clearBenchItems}
@@ -1215,40 +986,36 @@ export function LabHUD() {
               {benchItems.map((it) => (
                 <div
                   key={it.id}
-                  onDoubleClick={() =>
+                  onClick={() => selectBenchItem(it.id)}
+                  onDoubleClick={() => {
+                    selectBenchItem(it.id);
                     focusCameraOnPoint(
                       [it.position[0], it.position[1] + 0.08, it.position[2]],
                       it.name,
                       0.46
-                    )
-                  }
-                  title="Double-click to focus camera on item"
+                    );
+                  }}
+                  title="Click to show 3D tool controls • Double-click to focus camera"
                   className={cn(
-                    'rounded-lg border p-2',
+                    'rounded-lg border p-2 cursor-pointer transition',
                     selectedBenchItemId === it.id
                       ? 'border-cyan-400/60 bg-cyan-500/10'
-                      : 'border-slate-700/50 bg-slate-900/70'
+                      : 'border-slate-700/50 bg-slate-900/70 hover:border-slate-600'
                   )}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="truncate font-semibold text-white text-[10px]">{it.name}</span>
                     <div className="flex shrink-0 items-center gap-1">
                       <Button
-                        size="sm"
-                        variant={retortStand.mountedBenchItemIds.includes(it.id) ? 'default' : 'outline'}
-                        className="h-5 px-1.5 text-[9px]"
-                        onClick={() => toggleBenchItemOnStand(it.id)}
-                      >
-                        {retortStand.mountedBenchItemIds.includes(it.id) ? 'Unclamp' : 'Stand'}
-                      </Button>
-                      <Button size="sm" variant="outline" className="h-5 px-1.5 text-[9px]" onClick={() => interactBenchItem(it.id)}>Use</Button>
-                      <Button
                         size="icon"
                         variant="ghost"
                         className="h-5 w-5 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200"
                         title={`Delete ${it.name}`}
                         aria-label={`Delete ${it.name}`}
-                        onClick={() => removeBenchItem(it.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeBenchItem(it.id);
+                        }}
                       >
                         <Trash2 className="h-3 w-3" />
                       </Button>
@@ -1265,49 +1032,6 @@ export function LabHUD() {
                       </span>
                     )}
                   </div>
-                  {resolveToolBehavior(it.toolId, it.name, it.itemModel).kind === 'test_tube_rack' && (
-                    <div className="mt-1 flex items-center gap-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-5 flex-1 px-1.5 text-[8.5px]"
-                        onClick={() => useLabStore.getState().rackVesselInSlot(it.id)}
-                      >
-                        Add Test Tube
-                      </Button>
-                    </div>
-                  )}
-                  {(it.itemModel === 'dropper_pipette' || it.itemModel === 'pipette_pump') &&
-                    resolveToolBehavior(it.toolId, it.name, it.itemModel).kind !== 'melting_point' && (
-                    <div className="mt-1 grid grid-cols-3 gap-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-5 px-1 text-[8.5px]"
-                        onClick={() => useLabStore.getState().aspiratePipette(it.id)}
-                      >
-                        Draw
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-5 px-1 text-[8.5px]"
-                        disabled={!it.pipettePayload || it.pipettePayload.volumeMl <= 0.01}
-                        onClick={() => useLabStore.getState().dispensePipette(it.id, undefined, it.itemModel === 'pipette_pump' ? 1.0 : 0.25)}
-                      >
-                        Drop
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="h-5 px-1 text-[8.5px]"
-                        disabled={!it.pipettePayload || it.pipettePayload.volumeMl <= 0.01}
-                        onClick={() => useLabStore.getState().dispensePipette(it.id)}
-                      >
-                        Dispense
-                      </Button>
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -1472,6 +1196,23 @@ export function LabHUD() {
             <FlaskConical className="h-4 w-4 text-cyan-400" />
             <span className="text-xs font-bold text-white">ChemVerse</span>
           </div>
+          {!showElectroSandbox && armedObject && (
+            <div
+              data-testid="armed-interaction-pill-mobile"
+              className="lab-glass-strong pointer-events-auto flex min-w-0 items-center gap-1 rounded-full border border-sky-400/55 px-2 py-1 text-[9.5px] font-medium text-sky-100 shadow-md"
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400 animate-pulse" />
+              <span className="truncate">{armedObject.label} → tap 2nd</span>
+              <button
+                type="button"
+                aria-label="Clear active selection"
+                onClick={clearSelection}
+                className="shrink-0 rounded-full px-1 text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          )}
           <div className="lab-glass pointer-events-auto flex items-center gap-1 rounded-xl px-1.5 py-1">
             <Button size="icon" variant="ghost" className="h-8 w-8" title="Switch to Desktop Mode" aria-label="Switch to Desktop Mode" onClick={() => setMobileMode(false)}>
               <Monitor className="h-4 w-4 text-cyan-300" />
@@ -1860,31 +1601,53 @@ export function LabHUD() {
           <div className="space-y-1 text-slate-300">
             <div className="flex justify-between"><span>Camera Presets</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">1 – 5</kbd></div>
             <div className="flex justify-between"><span>Toggle Zen / Hide UI</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">H</kbd></div>
-            <div className="flex justify-between"><span>Replay Play / Pause</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Space</kbd></div>
+            <div className="flex justify-between"><span>Hold Pour / Replay Play</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Space</kbd></div>
             <div className="flex justify-between"><span>Delete Selected</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-rose-300">Del / ⌫</kbd></div>
-            <div className="flex justify-between"><span>Close Drawer / Bottle</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Esc</kbd></div>
+            <div className="flex justify-between"><span>Clear Selection / Pour</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Esc</kbd></div>
+            <div className="flex justify-between"><span>Select Only (No Pair)</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Shift + Click</kbd></div>
             <div className="flex justify-between"><span>Shortcuts Help</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">?</kbd></div>
           </div>
           <p className="border-t border-slate-700/40 pt-1.5 text-[9.5px] text-slate-400">
-            Drag vessels, thermometer, burette, or burner directly on the bench. Right-click any bench item to delete.
+            Click any 2 objects (vessel → vessel, pipette → vessel/bottle, tool → vessel) to pour or interact. Click any 3D tool for direct on-tool controls.
           </p>
         </div>
       )}
 
-      {/* Top-Center Floating Focus Pill (never collides with bottom Camera bar!) */}
-      {cameraFocusLabel && (
-        <div className="pointer-events-none fixed top-[58px] left-1/2 -translate-x-1/2 z-20">
-          <button
-            onClick={() => setCameraPreset('overview')}
-            className="lab-glass-strong pointer-events-auto rounded-full border border-cyan-400/50 px-3 py-1 text-[10px] font-medium text-cyan-100 shadow-lg cursor-pointer hover:border-cyan-300"
-          >
-            Focus: {cameraFocusLabel} · Reset [1]
-          </button>
+      {/* Top-Center Floating Focus + Armed 2-Object Interaction Pill */}
+      {(cameraFocusLabel || (!showElectroSandbox && armedObject)) && (
+        <div className="pointer-events-none fixed top-[58px] left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5">
+          {!showElectroSandbox && armedObject && (
+            <div
+              data-testid="armed-interaction-pill"
+              className="lab-glass-strong pointer-events-auto flex items-center gap-1.5 rounded-full border border-sky-400/55 px-3 py-1 text-[10px] font-medium text-sky-100 shadow-lg"
+            >
+              <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
+              <span>
+                <strong className="text-white">{armedObject.label}</strong> · Click a 2nd object to pour or interact
+              </span>
+              <button
+                type="button"
+                aria-label="Clear active selection"
+                onClick={clearSelection}
+                className="ml-0.5 rounded-full px-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+          {cameraFocusLabel && (
+            <button
+              onClick={() => setCameraPreset('overview')}
+              className="lab-glass-strong pointer-events-auto rounded-full border border-cyan-400/50 px-3 py-1 text-[10px] font-medium text-cyan-100 shadow-lg cursor-pointer hover:border-cyan-300"
+            >
+              Focus: {cameraFocusLabel} · Reset [1]
+            </button>
+          )}
         </div>
       )}
 
-      {/* Bottom Floating Stack: Dispenser Bar + Titration Control Strip (never overlap each other or ReplayStudioBar!) */}
-      {!showElectroSandbox && (stagedReagent || (burette.visible && burette.mountedOnStand)) && (
+      {/* Compact Bottom Stack: Multi-Bottle Switcher (only when >1 bottles) + Titration Strip (all pouring/pipette/bottle controls live directly on 3D tools!) */}
+      {!showElectroSandbox && (stagedReagents.length > 1 || (burette.visible && burette.mountedOnStand)) && (
         <div className="pointer-events-none fixed bottom-[68px] inset-x-2 z-30 flex flex-col items-center gap-1.5">
           {burette.visible && burette.mountedOnStand && (() => {
             const targetFlask =
@@ -1981,499 +1744,39 @@ export function LabHUD() {
               </div>
             );
           })()}
-          {stagedReagent && (
-          <div className="lab-glass-strong pointer-events-auto flex max-w-[calc(100vw-2rem)] flex-col items-center gap-1 rounded-2xl border border-cyan-500/45 px-2.5 py-1.5 shadow-2xl">
-            {stagedReagents.length > 1 && (
-              <div className="flex max-w-full flex-wrap items-center justify-center gap-1 border-b border-slate-700/50 pb-1">
-                {stagedReagents.map((b) => (
-                  <div
-                    key={b.id}
-                    className={cn(
-                      'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-medium cursor-pointer transition',
-                      b.id === activeStagedReagentId
-                        ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
-                        : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:text-white'
-                    )}
-                    onClick={() => selectStagedBottle(b.id)}
-                  >
-                    <span className="h-2 w-2 rounded-full border border-white/30" style={{ backgroundColor: b.colorHex }} />
-                    <span>{b.formula}</span>
-                    <button
-                      aria-label={`Put away ${b.formula}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        dismissStagedBottle(b.id);
-                      }}
-                      className="ml-0.5 text-slate-400 hover:text-rose-300 cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
-            <div className="flex items-center gap-2 pr-1">
-              <span
-                className="h-4 w-4 rounded-full border border-white/30 shrink-0"
-                style={{ backgroundColor: stagedReagent.colorHex }}
-              />
-              <div className="leading-tight">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-white">
-                  <span>{stagedReagent.formula}</span>
-                  <Badge variant="secondary" className="text-[8px] px-1 py-0 capitalize">
-                    {stagedReagent.phase}
-                  </Badge>
-                </div>
-                <div className="text-[9px] text-slate-400">
-                  Added: {stagedReagent.totalAddedMol.toFixed(4)} mol ({stagedReagent.totalAddedMl.toFixed(1)} mL)
-                  {stagedReagent.scoopCount > 0 ? ` • ${stagedReagent.scoopCount} scoop${stagedReagent.scoopCount > 1 ? 's' : ''}` : ''}
-                </div>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-1 rounded-lg border border-slate-700/70 bg-slate-900/90 p-0.5">
-              {getAllowedDispenseModes(stagedReagent.reagentId, stagedReagent.phase).map((m) => {
-                const isPieceMetal = PIECE_METALS.has(stagedReagent.reagentId.toLowerCase());
-                const label =
-                  m === 'spoon' && isPieceMetal
-                    ? 'Forceps'
-                    : m === 'pour' && stagedReagent.phase === 'solid'
-                      ? 'Shake'
-                      : m;
-                return (
+          {stagedReagents.length > 1 && (
+            <div className="lab-glass-strong pointer-events-auto flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-center gap-1 rounded-full border border-cyan-500/40 px-2.5 py-1 shadow-xl">
+              <span className="text-[9px] font-medium text-slate-400">Bottles:</span>
+              {stagedReagents.map((b) => (
+                <div
+                  key={b.id}
+                  className={cn(
+                    'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-medium cursor-pointer transition',
+                    b.id === activeStagedReagentId
+                      ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100'
+                      : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:text-white'
+                  )}
+                  onClick={() => selectStagedBottle(b.id)}
+                >
+                  <span className="h-2 w-2 rounded-full border border-white/30" style={{ backgroundColor: b.colorHex }} />
+                  <span>{b.formula}</span>
                   <button
-                    key={m}
-                    onClick={() => {
-                      stopPourHold();
-                      setStagedToolMode(m);
+                    aria-label={`Put away ${b.formula}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissStagedBottle(b.id);
                     }}
-                    className={cn(
-                      'rounded-md px-2 py-1 text-[10px] font-medium capitalize cursor-pointer',
-                      stagedReagent.toolMode === m
-                        ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50'
-                        : 'text-slate-400 hover:text-white'
-                    )}
+                    className="ml-0.5 text-slate-400 hover:text-rose-300 cursor-pointer"
                   >
-                    {label}
+                    ×
                   </button>
-                );
-              })}
+                </div>
+              ))}
             </div>
-
-            {stagedReagent.toolMode === 'pour' ? (
-              <Button
-                size="sm"
-                variant={stagedReagent.isDispensing ? 'destructive' : 'default'}
-                className="h-7 px-3 text-[10px] select-none"
-                onPointerDown={startPourHold}
-                onPointerUp={stopPourHold}
-                onPointerLeave={stopPourHold}
-                onPointerCancel={stopPourHold}
-                onClick={() => {
-                  const curMol = useLabStore.getState().stagedReagent?.totalAddedMol ?? 0;
-                  if (Math.abs(curMol - pressStartMolRef.current) < 1e-6) {
-                    dispenseFromStaged();
-                  }
-                }}
-              >
-                {stagedReagent.phase === 'solid' ? 'Hold to Shake' : 'Hold to Pour'}
-              </Button>
-            ) : stagedReagent.toolMode === 'pipette' ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 px-3 text-[10px]"
-                onClick={() => {
-                  setStagedDispensing(true);
-                  dispenseFromStaged(0.002);
-                  window.setTimeout(() => setStagedDispensing(false), 320);
-                }}
-              >
-                Drop (Pipette)
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 px-3 text-[10px]"
-                onClick={() => {
-                  setStagedDispensing(true);
-                  dispenseFromStaged(0.02);
-                  window.setTimeout(() => setStagedDispensing(false), 380);
-                }}
-              >
-                {PIECE_METALS.has(stagedReagent.reagentId.toLowerCase())
-                  ? 'Drop Piece (Forceps)'
-                  : 'Scoop (Spoon)'}
-              </Button>
-            )}
-
-            <Button
-              size="sm"
-              variant={retortStand.mountedBottleId === stagedReagent.id ? 'default' : 'outline'}
-              className="h-7 px-2 text-[9.5px]"
-              onClick={() =>
-                mountBottleOnStand(
-                  retortStand.mountedBottleId === stagedReagent.id ? null : stagedReagent.id
-                )
-              }
-            >
-              {retortStand.mountedBottleId === stagedReagent.id ? 'Off Stand' : 'Stand'}
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-slate-300 hover:text-white"
-              title="Put Away Bottle"
-              aria-label="Put Away Bottle"
-              onClick={() => {
-                stopPourHold();
-                dismissStagedBottle(stagedReagent.id);
-              }}
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-            </div>
-          </div>
           )}
         </div>
       )}
-
-      {/* Floating Pour Control Dock (bottom-center while tilt-pour is staged or streaming) */}
-      {!showElectroSandbox && activePour && (activePour.staged || activePour.isStreaming) && (() => {
-        const src = vessels.find((v) => v.id === activePour.sourceId);
-        if (!src) return null;
-        const otherVessels = vessels.filter((v) => v.id !== src.id && !v.shattered);
-        const targetId = activePour.targetId ?? otherVessels[0]?.id ?? (burette.visible ? '__burette__' : '');
-        const dst = targetId && targetId !== '__burette__' ? vessels.find((v) => v.id === targetId) : null;
-        const startHold = () => {
-          if (!targetId) return;
-          useLabStore.getState().startContinuousPour(src.id, targetId, activePour.flowRate);
-        };
-        const stopHold = () => {
-          const cur = useLabStore.getState().activePour;
-          if (cur?.isStreaming && cur.targetVolumeMl == null) {
-            useLabStore.getState().stopPour(true);
-          }
-        };
-        const runMeasured = (volMl: number) => {
-          if (!targetId || volMl <= 0) return;
-          useLabStore.getState().startContinuousPour(src.id, targetId, Math.max(activePour.flowRate, 12), volMl);
-        };
-        return (
-          <div className="pointer-events-auto fixed bottom-16 left-1/2 z-30 w-[min(94vw,620px)] -translate-x-1/2">
-            <div className="lab-glass space-y-2 rounded-2xl border border-cyan-400/45 bg-slate-950/90 p-3 shadow-2xl shadow-cyan-950/50 backdrop-blur-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/40" style={{ backgroundColor: src.baseColorHex }} />
-                  <span className="font-semibold text-white truncate">{shortVesselLabel(src.label)}</span>
-                  <span className="font-mono text-cyan-300">({src.volumeMl.toFixed(1)} mL)</span>
-                  <span className="text-slate-400">→</span>
-                  <select
-                    value={targetId}
-                    onChange={(e) => useLabStore.getState().setPourTarget(e.target.value)}
-                    className="max-w-[175px] truncate rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-white"
-                  >
-                    {otherVessels.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {shortVesselLabel(v.label)} ({v.volumeMl.toFixed(1)}/{v.capacityMl} mL)
-                      </option>
-                    ))}
-                    {burette.visible && (
-                      <option value="__burette__">
-                        Burette ({burette.volumeMl.toFixed(1)}/{burette.capacityMl} mL)
-                      </option>
-                    )}
-                  </select>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="secondary" className="bg-cyan-500/20 font-mono text-[9.5px] text-cyan-200">
-                    Poured: {activePour.pouredSoFarMl.toFixed(1)} mL
-                  </Badge>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-6 px-2 text-[9.5px] text-slate-300 hover:text-white"
-                    onClick={() => useLabStore.getState().stopPour(false)}
-                  >
-                    Return Vessel
-                  </Button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant={activePour.isStreaming ? 'default' : 'secondary'}
-                  className={cn(
-                    'h-9 min-w-[148px] select-none touch-none px-4 text-[11px] font-bold tracking-wide',
-                    activePour.isStreaming
-                      ? 'bg-cyan-500 text-slate-950 ring-2 ring-cyan-300 hover:bg-cyan-400'
-                      : 'border border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/35'
-                  )}
-                  onPointerDown={startHold}
-                  onPointerUp={stopHold}
-                  onPointerLeave={stopHold}
-                  onPointerCancel={stopHold}
-                >
-                  {activePour.isStreaming ? 'POURING… (Release to Pause)' : 'HOLD TO POUR (Space)'}
-                </Button>
-                <div className="flex flex-1 min-w-[180px] items-center gap-2">
-                  <div className="flex-1">
-                    <Slider
-                      label="Tilt / Flow"
-                      displayValue={`${activePour.flowRate.toFixed(1)} mL/s`}
-                      min={0.5}
-                      max={35}
-                      step={0.5}
-                      value={activePour.flowRate}
-                      onChange={(flow) => useLabStore.getState().setPourFlow(flow)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex flex-wrap items-center gap-1">
-                  {[
-                    { label: 'Drop 1', rate: 1 },
-                    { label: 'Slow 4', rate: 4 },
-                    { label: 'Steady 12', rate: 12 },
-                    { label: 'Fast 30', rate: 30 },
-                  ].map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => useLabStore.getState().setPourFlow(p.rate)}
-                      className={cn(
-                        'rounded border px-1.5 py-0.5 text-[9px] font-medium cursor-pointer',
-                        Math.abs(activePour.flowRate - p.rate) < 0.8
-                          ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100'
-                          : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
-                      )}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  {[0.5, 1, 5, 10, 25].map((vol) => (
-                    <Button key={vol} size="sm" variant="outline" className="h-5 px-1.5 text-[8.5px]" onClick={() => runMeasured(vol)}>
-                      +{vol}
-                    </Button>
-                  ))}
-                  <Button size="sm" variant="outline" className="h-5 px-1.5 text-[8.5px]" onClick={() => runMeasured(src.volumeMl * 0.5)}>Half</Button>
-                  <Button size="sm" variant="outline" className="h-5 px-1.5 text-[8.5px]" onClick={() => runMeasured(src.volumeMl)}>All</Button>
-                  <input
-                    type="number"
-                    min={0.1}
-                    max={Math.max(1, src.capacityMl)}
-                    step={0.5}
-                    value={customPourMl}
-                    onChange={(e) => setCustomPourMl(e.target.value)}
-                    aria-label="Custom pour volume mL"
-                    className="h-5 w-12 rounded border border-slate-700 bg-slate-900 px-1 font-mono text-[9px] text-white"
-                  />
-                  {activePour.isStreaming ? (
-                    <Button size="sm" variant="destructive" className="h-5 px-2 text-[8.5px]" onClick={() => useLabStore.getState().stopPour(true)}>
-                      Stop
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="default"
-                      className="h-5 bg-cyan-600 px-2 text-[8.5px] text-white hover:bg-cyan-500"
-                      onClick={() => runMeasured(parseFloat(customPourMl) || 5)}
-                    >
-                      Pour{dst ? '' : ' mL'}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Floating Pipette Control Dock (bottom-center when a pipette/gun is selected or animating, and Pour dock is closed) */}
-      {!showElectroSandbox && !(activePour && (activePour.staged || activePour.isStreaming)) && (() => {
-        const activePipItem = activePipetteAction
-          ? benchItems.find((it) => it.id === activePipetteAction.itemId)
-          : undefined;
-        const selectedPipItem = selectedBenchItemId
-          ? benchItems.find((it) => it.id === selectedBenchItemId)
-          : undefined;
-        const pip = activePipItem ?? selectedPipItem;
-        if (!pip) return null;
-        if (pip.itemModel !== 'dropper_pipette' && pip.itemModel !== 'pipette_pump') return null;
-        const pSpec = resolveToolBehavior(pip.toolId, pip.name, pip.itemModel);
-        if (pSpec.kind === 'melting_point') return null;
-
-        const capMl = pSpec.capacityMl ?? (pip.itemModel === 'pipette_pump' ? 10 : 3);
-        const isMicro = capMl < 1;
-        const loadedMl = pip.pipettePayload?.volumeMl ?? 0;
-        const fillPct = Math.max(0, Math.min(100, (loadedMl / capMl) * 100));
-        const activeTargetId =
-          pip.pipetteTargetVesselId ??
-          activePipetteAction?.targetVesselId ??
-          selectedVesselId ??
-          vessels[0]?.id ??
-          null;
-        const presets =
-          capMl <= 0.02
-            ? [
-                { label: '2 µL', ml: 0.002 },
-                { label: '5 µL', ml: 0.005 },
-                { label: '10 µL', ml: 0.01 },
-              ]
-            : isMicro
-              ? [
-                  { label: `${Math.round(capMl * 250)} µL`, ml: Number((capMl * 0.25).toFixed(3)) },
-                  { label: `${Math.round(capMl * 500)} µL`, ml: Number((capMl * 0.5).toFixed(3)) },
-                  { label: 'Full', ml: capMl },
-                ]
-              : capMl <= 3
-                ? [
-                    { label: '0.1 mL', ml: 0.1 },
-                    { label: '0.5 mL', ml: 0.5 },
-                    { label: '1.0 mL', ml: 1.0 },
-                    { label: 'Full', ml: capMl },
-                  ]
-                : [
-                    { label: '0.5 mL', ml: 0.5 },
-                    { label: '1 mL', ml: 1.0 },
-                    { label: '2.5 mL', ml: 2.5 },
-                    { label: '5 mL', ml: Math.min(5, capMl) },
-                    { label: 'Full', ml: capMl },
-                  ];
-        const chosenMl = parseFloat(customPipetteMl) > 0 ? parseFloat(customPipetteMl) : (pSpec.stepMl ?? presets[1]?.ml ?? capMl * 0.5);
-        const readout = isMicro
-          ? `${(loadedMl * 1000).toFixed(0)} / ${(capMl * 1000).toFixed(0)} µL`
-          : `${loadedMl.toFixed(1)} / ${capMl.toFixed(1)} mL`;
-
-        return (
-          <div className="pointer-events-auto fixed bottom-16 left-1/2 z-30 w-[min(94vw,590px)] -translate-x-1/2">
-            <div className="lab-glass space-y-2 rounded-2xl border border-emerald-400/40 bg-slate-950/90 p-3 shadow-2xl backdrop-blur-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/40"
-                    style={{ backgroundColor: pip.pipettePayload?.colorHex ?? '#334155' }}
-                  />
-                  <span className="font-semibold text-white truncate">{pip.name}</span>
-                  <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-800">
-                    <div
-                      className="h-full transition-all"
-                      style={{
-                        width: `${fillPct}%`,
-                        backgroundColor: pip.pipettePayload?.colorHex ?? '#22d3ee',
-                      }}
-                    />
-                  </div>
-                  <span className="font-mono text-[9.5px] text-emerald-200">{readout}</span>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-[9.5px] text-slate-300 hover:text-white"
-                  onClick={() => {
-                    useLabStore.getState().clearPipetteAction();
-                    useLabStore.getState().selectBenchItem(null);
-                  }}
-                >
-                  Rest Pipette
-                </Button>
-              </div>
-
-              {vessels.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-1 text-[9px] uppercase tracking-wider text-slate-400">Target:</span>
-                  {vessels
-                    .filter((v) => !v.shattered)
-                    .map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => useLabStore.getState().setPipetteTarget(pip.id, v.id)}
-                        className={cn(
-                          'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] transition-all cursor-pointer',
-                          activeTargetId === v.id
-                            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
-                            : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
-                        )}
-                      >
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: v.baseColorHex }} />
-                        <span>{shortVesselLabel(v.label)}</span>
-                        <span className="font-mono text-[8.5px] text-slate-400">{v.volumeMl.toFixed(0)}</span>
-                      </button>
-                    ))}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1">
-                  {presets.map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => setCustomPipetteMl(String(p.ml))}
-                      className={cn(
-                        'rounded border px-1.5 py-0.5 text-[9px] font-medium cursor-pointer',
-                        Math.abs(chosenMl - p.ml) < 1e-5
-                          ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
-                          : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500'
-                      )}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                  <input
-                    type="number"
-                    min={isMicro ? 0.001 : 0.05}
-                    max={capMl}
-                    step={isMicro ? 0.001 : 0.1}
-                    value={customPipetteMl}
-                    placeholder={String(chosenMl)}
-                    onChange={(e) => setCustomPipetteMl(e.target.value)}
-                    aria-label="Custom pipette volume mL"
-                    className="h-5 w-14 rounded border border-slate-700 bg-slate-900 px-1 font-mono text-[9px] text-white"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="default"
-                    className="h-6 bg-emerald-600 px-2.5 text-[9.5px] text-white hover:bg-emerald-500"
-                    disabled={!activeTargetId}
-                    onClick={() => useLabStore.getState().aspiratePipette(pip.id, activeTargetId ?? undefined, chosenMl)}
-                  >
-                    Draw (Aspirate)
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="default"
-                    className="h-6 bg-cyan-600 px-2.5 text-[9.5px] text-white hover:bg-cyan-500"
-                    disabled={!activeTargetId || loadedMl <= 0.0001}
-                    onClick={() => useLabStore.getState().dispensePipette(pip.id, activeTargetId ?? undefined, chosenMl)}
-                  >
-                    Dispense (Drop)
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-6 px-2 text-[9px] text-slate-300 hover:text-white"
-                    disabled={loadedMl <= 0.0001}
-                    onClick={() => useLabStore.getState().emptyPipette(pip.id)}
-                  >
-                    Rinse / Empty
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Bottom Floating Dock: Single-line Camera Presets + Replay Studio Bar */}
       <footer className="flex flex-wrap items-end justify-between gap-2">
