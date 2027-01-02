@@ -5,11 +5,18 @@ import { LandingPage } from '@/ui/LandingPage';
 import { TelemetryDock } from '@/ui/TelemetryDock';
 import { MolecularModal } from '@/ui/MolecularModal';
 import { OfflineManager } from '@/ui/OfflineManager';
+import {
+  KeyboardShortcutsModal,
+  KeyFeedbackToast,
+} from '@/ui/KeyboardControlsOverlay';
+import { useGlobalKeyboardControls } from '@/lib/keyboardControls';
 import { useLabStore } from '@/store/labStore';
 import { useReplayStore } from '@/store/replayStore';
 import { saveBench, type SavedBenchRecord, type SavedReplayRecord } from '@/lib/offlineDb';
 
 export function App() {
+  useGlobalKeyboardControls();
+
   const showLandingPage = useLabStore((s) => s.showLandingPage);
   const offlineOpen = useLabStore((s) => s.offlineModalOpen);
   const setOfflineOpen = useLabStore((s) => s.setOfflineModalOpen);
@@ -64,7 +71,13 @@ export function App() {
   };
 
   if (showLandingPage) {
-    return <LandingPage />;
+    return (
+      <>
+        <LandingPage />
+        <KeyboardShortcutsModal />
+        <KeyFeedbackToast />
+      </>
+    );
   }
 
   return (
@@ -81,6 +94,8 @@ export function App() {
         onLoadBench={handleLoadBench}
         onLoadReplay={handleLoadReplay}
       />
+      <KeyboardShortcutsModal />
+      <KeyFeedbackToast />
     </main>
   );
 }

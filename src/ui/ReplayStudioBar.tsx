@@ -173,6 +173,7 @@ export function ReplayStudioBar() {
             size="sm"
             variant="secondary"
             className="h-7 px-2 text-[10px]"
+            title="Start Replay Recording (R)"
             onClick={() => startRecording('Manual Record')}
           >
             <CircleDot className="h-3.5 w-3.5 text-rose-400" />
@@ -183,6 +184,7 @@ export function ReplayStudioBar() {
             size="sm"
             variant="destructive"
             className="h-7 px-2 text-[10px]"
+            title="Stop Replay Recording (R)"
             onClick={stopRecording}
           >
             <Square className="h-3 w-3" />
@@ -194,7 +196,7 @@ export function ReplayStudioBar() {
           size="icon"
           variant="ghost"
           className="h-7 w-7"
-          title="Previous frame"
+          title="Previous frame (,)"
           disabled={keyframes.length === 0}
           onClick={() => stepFrame(-1)}
         >
@@ -205,7 +207,7 @@ export function ReplayStudioBar() {
           size="icon"
           variant={isPlaying ? 'outline' : 'ghost'}
           className="h-7 w-7"
-          title={isPlaying ? 'Pause' : 'Play replay'}
+          title={isPlaying ? 'Pause (K / Space)' : 'Play replay (K / Space)'}
           onClick={() => {
             if (mode !== 'playback') enterPlayback();
             else setIsPlaying(!isPlaying);
@@ -218,7 +220,7 @@ export function ReplayStudioBar() {
           size="icon"
           variant="ghost"
           className="h-7 w-7"
-          title="Next frame"
+          title="Next frame (.)"
           disabled={keyframes.length === 0}
           onClick={() => stepFrame(1)}
         >
@@ -276,6 +278,7 @@ export function ReplayStudioBar() {
       <select
         value={playbackSpeed}
         aria-label="Playback speed"
+        title="Playback speed (< / >)"
         onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
         className="rounded-lg border border-slate-700 bg-slate-900/85 px-1.5 py-1 font-mono text-[10px] text-cyan-200 focus:outline-none"
       >

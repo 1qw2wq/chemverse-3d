@@ -28,7 +28,6 @@ import {
   Video,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -45,9 +44,9 @@ import {
   type WorkspaceTab,
 } from '@/store/labStore';
 import { useTelemetryStore } from '@/store/telemetryStore';
-import { useReplayStore } from '@/store/replayStore';
-import type { CameraPresetId, LabLightingMode } from '@/engine/types';
+import type { LabLightingMode } from '@/engine/types';
 import { soundEngine } from '@/lib/soundEngine';
+import { CAMERA_ORDER, useKeyboardUiStore } from '@/lib/keyboardControls';
 import { InventoryDrawer } from './InventoryDrawer';
 import { ReplayStudioBar } from './ReplayStudioBar';
 import { CurriculumHub } from './CurriculumHub';
@@ -64,14 +63,6 @@ const LIGHTING_OPTIONS: Array<{
   { id: 'daylight', label: 'Daylight', icon: Sun },
   { id: 'dim', label: 'Dim Lab', icon: Moon },
   { id: 'uv_darkroom', label: 'UV Dark', icon: Sparkles },
-];
-
-const CAMERA_ORDER: CameraPresetId[] = [
-  'overview',
-  'bench_focus',
-  'flask_closeup',
-  'fume_hood',
-  'overhead',
 ];
 
 function shortVesselLabel(label: string): string {
@@ -107,6 +98,7 @@ export function LabHUD() {
   const armedObject = useLabStore((s) => s.armedObject);
   const vessels = useLabStore((s) => s.vessels);
   const inventoryOpen = useLabStore((s) => s.inventoryOpen);
+  const curriculumOpen = useLabStore((s) => s.curriculumOpen);
   const telemetryOpen = useLabStore((s) => s.telemetryOpen);
   const showElectroSandbox = useLabStore((s) => s.showElectroSandbox);
   const sandbox = useLabStore((s) => s.sandbox);
@@ -178,7 +170,8 @@ export function LabHUD() {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [chemInspectorTab, setChemInspectorTab] = useState<'vessel' | 'equipment'>('vessel');
   const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const shortcutsOpen = useKeyboardUiStore((s) => s.shortcutsOpen);
+  const toggleShortcutsOpen = useKeyboardUiStore((s) => s.toggleShortcutsOpen);
   const [, setThermalTick] = useState(0);
 
   const effectiveInspectorTab: 'vessel' | 'equipment' | 'sandbox' = showElectroSandbox
@@ -201,72 +194,6 @@ export function LabHUD() {
     }
   }, [stagedReagent?.reagentId, stagedReagent?.toolMode, Boolean(stagedReagent), showElectroSandbox, setStagedDispensing]);
 
-  // Global keyboard shortcuts (ignored when typing inside inputs/textareas/selects)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      if (e.key === 'h' || e.key === 'H') {
-        setZenMinimized(!useLabStore.getState().zenMinimized);
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        useLabStore.getState().deleteSelected();
-      } else if (e.key === 'Escape') {
-        if (shortcutsOpen) {
-          setShortcutsOpen(false);
-          return;
-        }
-        const lab = useLabStore.getState();
-        if (lab.molecularModalOpen) lab.setMolecularModalOpen(false);
-        else if (lab.offlineModalOpen) lab.setOfflineModalOpen(false);
-        else if (lab.activePour) lab.stopPour(false);
-        else if (lab.armedObject) lab.clearSelection();
-        else if (lab.stagedReagent) lab.dismissStagedBottle();
-        else if (lab.activeLeftPanel !== 'none') lab.setActiveLeftPanel('none');
-        else if (lab.telemetryOpen) lab.setTelemetryOpen(false);
-      } else if (e.key === ' ') {
-        const labNow = useLabStore.getState();
-        if (labNow.activePour?.staged && labNow.activePour.targetId) {
-          e.preventDefault();
-          if (!e.repeat && !labNow.activePour.isStreaming) {
-            labNow.startContinuousPour(
-              labNow.activePour.sourceId,
-              labNow.activePour.targetId,
-              labNow.activePour.flowRate
-            );
-          }
-          return;
-        }
-        const rep = useReplayStore.getState();
-        if (rep.keyframes.length >= 2) {
-          e.preventDefault();
-          if (rep.mode !== 'playback') rep.enterPlayback();
-          else rep.setIsPlaying(!rep.isPlaying);
-        }
-      } else if (e.key >= '1' && e.key <= '5') {
-        const preset = CAMERA_ORDER[parseInt(e.key, 10) - 1];
-        if (preset) useLabStore.getState().setCameraPreset(preset);
-      } else if (e.key === '?') {
-        setShortcutsOpen((v) => !v);
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === ' ') {
-        const labNow = useLabStore.getState();
-        if (labNow.activePour?.staged && labNow.activePour.isStreaming && labNow.activePour.targetVolumeMl == null) {
-          labNow.stopPour(true);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, [setZenMinimized, shortcutsOpen]);
-
   const selectedVessel =
     vessels.find((v) => v.id === (selectedVesselId ?? lastVesselId)) ?? vessels[0] ?? null;
 
@@ -278,6 +205,22 @@ export function LabHUD() {
     setCurriculumOpen(next === 'curriculum');
   };
 
+  // Sync mobile bottom sheet when keyboard shortcuts (I, /, C, P, Esc) toggle panels in mobile mode
+  useEffect(() => {
+    if (!mobileMode) return;
+    if (inventoryOpen) {
+      setMobileSheet('tools');
+    } else if (curriculumOpen) {
+      setMobileSheet('curriculum');
+    } else if (telemetryOpen) {
+      setMobileSheet('plots');
+    } else {
+      setMobileSheet((prev) =>
+        prev === 'tools' || prev === 'curriculum' || prev === 'plots' ? 'none' : prev
+      );
+    }
+  }, [mobileMode, inventoryOpen, curriculumOpen, telemetryOpen]);
+
   // Global Zen / Minimize-All single restore chip
   if (zenMinimized) {
     return (
@@ -285,7 +228,7 @@ export function LabHUD() {
         <button
           onClick={() => setZenMinimized(false)}
           className="lab-glass-strong pointer-events-auto flex items-center gap-2 rounded-full border border-cyan-400/50 px-3.5 py-2 text-xs font-semibold text-cyan-100 shadow-lg cursor-pointer hover:border-cyan-300"
-          title="Show HUD (H)"
+          title="Show HUD (H or Esc)"
         >
           <Eye className="h-4 w-4 text-cyan-400" />
           <span>Show UI</span>
@@ -1154,6 +1097,16 @@ export function LabHUD() {
                 <Volume2 className="h-4 w-4 text-cyan-300" />
               )}
             </Button>
+            <Button
+              size="icon"
+              variant={shortcutsOpen ? 'outline' : 'ghost'}
+              className="h-8 w-8"
+              title="Keyboard Controls & Shortcuts (?)"
+              aria-label="Controls and Keyboard Shortcuts"
+              onClick={toggleShortcutsOpen}
+            >
+              <HelpCircle className="h-4 w-4 text-cyan-300" />
+            </Button>
             <Button size="icon" variant="ghost" className="h-8 w-8" title="Switch to Desktop Mode" aria-label="Switch to Desktop Mode" onClick={() => setMobileMode(false)}>
               <Monitor className="h-4 w-4 text-cyan-300" />
             </Button>
@@ -1309,7 +1262,7 @@ export function LabHUD() {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          title="Return to ChemVerse 3D Landing Page"
+          title="Return to ChemVerse 3D Landing Page (Shift+H)"
           onClick={() => setShowLandingPage(true)}
           className="lab-glass pointer-events-auto flex items-center gap-2.5 rounded-2xl px-3 py-1.5 text-left transition hover:border-cyan-400/50 cursor-pointer"
         >
@@ -1337,17 +1290,18 @@ export function LabHUD() {
           <div className="lab-glass pointer-events-auto flex items-center gap-0.5 rounded-xl p-1" role="tablist" aria-label="Workspace Switcher">
             {(
               [
-                { id: 'chem', label: 'Chem Lab' },
-                { id: 'courses', label: 'Courses' },
-                { id: 'electro', label: 'Electro' },
-                { id: 'biolab', label: 'Bio-Lab' },
-                { id: 'circuits', label: 'Circuits' },
-              ] as Array<{ id: WorkspaceTab; label: string }>
+                { id: 'chem', label: 'Chem Lab', keyHint: 'Shift+1' },
+                { id: 'courses', label: 'Courses', keyHint: 'Shift+2 / C' },
+                { id: 'electro', label: 'Electro', keyHint: 'Shift+3' },
+                { id: 'biolab', label: 'Bio-Lab', keyHint: 'Shift+4' },
+                { id: 'circuits', label: 'Circuits', keyHint: 'Shift+5' },
+              ] as Array<{ id: WorkspaceTab; label: string; keyHint: string }>
             ).map((ws) => (
               <button
                 key={ws.id}
                 role="tab"
                 aria-selected={activeWorkspace === ws.id}
+                title={`${ws.label} (${ws.keyHint})`}
                 onClick={() => {
                   selectWorkspace(ws.id);
                   if (ws.id === 'electro' || ws.id === 'biolab' || ws.id === 'circuits') {
@@ -1375,6 +1329,7 @@ export function LabHUD() {
               return (
                 <button
                   key={opt.id}
+                  title={`${opt.label} (Cycle Lighting: L)`}
                   onClick={() => setLightingMode(opt.id)}
                   className={cn(
                     'flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all cursor-pointer',
@@ -1413,7 +1368,7 @@ export function LabHUD() {
           <Button
             variant={soundMuted ? 'ghost' : 'outline'}
             size="icon"
-            title={soundMuted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
+            title={soundMuted ? 'Unmute Sound Effects (M)' : 'Mute Sound Effects (M)'}
             aria-label={soundMuted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
             onClick={() => {
               soundEngine.unlock();
@@ -1430,9 +1385,9 @@ export function LabHUD() {
           <Button
             variant={shortcutsOpen ? 'outline' : 'ghost'}
             size="icon"
-            title="Controls & Keyboard Shortcuts (?)"
+            title="Keyboard Controls & Shortcuts (?)"
             aria-label="Controls and Keyboard Shortcuts"
-            onClick={() => setShortcutsOpen((v) => !v)}
+            onClick={toggleShortcutsOpen}
           >
             <HelpCircle className="h-3.5 w-3.5 text-cyan-300" />
           </Button>
@@ -1443,7 +1398,7 @@ export function LabHUD() {
             <EyeOff className="h-3.5 w-3.5 text-slate-300" />
           </Button>
           <OfflineStatusBadge onClick={() => setOfflineModalOpen(true)} />
-          <Button variant={showGrid ? 'outline' : 'ghost'} size="icon" title="Toggle Bench Snap Grid" aria-label="Toggle Bench Snap Grid" onClick={toggleGrid}>
+          <Button variant={showGrid ? 'outline' : 'ghost'} size="icon" title="Toggle Bench Snap Grid (G)" aria-label="Toggle Bench Snap Grid" onClick={toggleGrid}>
             <Grid3x3 className="h-3.5 w-3.5" />
           </Button>
           <Button
@@ -1469,20 +1424,21 @@ export function LabHUD() {
               {
                 id: 'reagents',
                 label: 'Tools',
+                shortcut: 'I',
                 icon: FlaskConical,
                 active: inventoryOpen,
                 badge: vessels.length + benchItems.length,
                 onClick: () => setInventoryOpen(!inventoryOpen),
               },
-              { id: 'molecules', label: '3D Mol', icon: Atom, active: false, badge: 0, onClick: () => setMolecularModalOpen(true) },
-              { id: 'telemetry', label: 'Plots', icon: Timer, active: telemetryOpen, badge: plotCount, onClick: () => setTelemetryOpen(!telemetryOpen) },
+              { id: 'molecules', label: '3D Mol', shortcut: 'V', icon: Atom, active: false, badge: 0, onClick: () => setMolecularModalOpen(true) },
+              { id: 'telemetry', label: 'Plots', shortcut: 'P', icon: Timer, active: telemetryOpen, badge: plotCount, onClick: () => setTelemetryOpen(!telemetryOpen) },
             ].map((mod) => {
               const Icon = mod.icon;
               return (
                 <button
                   key={mod.id}
                   onClick={mod.onClick}
-                  title={mod.label}
+                  title={`${mod.label} (${mod.shortcut})`}
                   className={cn(
                     'relative flex h-11 w-11 flex-col items-center justify-center rounded-xl transition-all cursor-pointer',
                     mod.active ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/45' : 'text-slate-400 hover:bg-slate-800/75 hover:text-cyan-200'
@@ -1490,6 +1446,9 @@ export function LabHUD() {
                 >
                   <Icon className="h-4 w-4" />
                   <span className="mt-0.5 text-[8px] font-medium tracking-tight">{mod.label}</span>
+                  <span className="absolute left-1 top-0.5 font-mono text-[7px] text-slate-500">
+                    {mod.shortcut}
+                  </span>
                   {mod.badge > 0 && (
                     <span className="absolute right-0.5 top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-cyan-500/90 px-1 text-[8px] font-bold text-slate-950">
                       {mod.badge}
@@ -1549,30 +1508,6 @@ export function LabHUD() {
           )}
         </aside>
       </div>
-
-      {/* ? Controls & Keyboard Shortcuts Popover */}
-      {shortcutsOpen && (
-        <div className="pointer-events-auto fixed right-3.5 top-14 z-40 w-72 rounded-2xl border border-slate-600/60 lab-glass-strong p-3 shadow-2xl space-y-2 text-[10.5px]">
-          <div className="flex items-center justify-between border-b border-slate-700/50 pb-1.5">
-            <span className="font-bold text-white">Controls &amp; Shortcuts</span>
-            <button onClick={() => setShortcutsOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <div className="space-y-1 text-slate-300">
-            <div className="flex justify-between"><span>Camera Presets</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">1 – 5</kbd></div>
-            <div className="flex justify-between"><span>Toggle Zen / Hide UI</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">H</kbd></div>
-            <div className="flex justify-between"><span>Hold Pour / Replay Play</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Space</kbd></div>
-            <div className="flex justify-between"><span>Delete Selected</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-rose-300">Del / ⌫</kbd></div>
-            <div className="flex justify-between"><span>Clear Selection / Pour</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Esc</kbd></div>
-            <div className="flex justify-between"><span>Select Only (No Pair)</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">Shift + Click</kbd></div>
-            <div className="flex justify-between"><span>Shortcuts Help</span><kbd className="rounded bg-slate-800 px-1.5 font-mono text-[9.5px] text-cyan-300">?</kbd></div>
-          </div>
-          <p className="border-t border-slate-700/40 pt-1.5 text-[9.5px] text-slate-400">
-            Click any 2 objects (vessel → vessel, pipette → vessel/bottle, tool → vessel) to pour or interact. Click any 3D tool for direct on-tool controls.
-          </p>
-        </div>
-      )}
 
       {/* Top-Center Floating Focus + Armed 2-Object Interaction Pill */}
       {(cameraFocusLabel || (!showElectroSandbox && armedObject)) && (
@@ -1648,18 +1583,20 @@ export function LabHUD() {
             <Camera className="h-3 w-3 text-cyan-400" />
             <span className="hidden md:inline">View</span>
           </div>
-          {CAMERA_ORDER.map((id) => {
+          {CAMERA_ORDER.map((id, idx) => {
             const preset = CAMERA_PRESETS[id];
             return (
               <button
                 key={id}
+                title={`${preset.label} (${idx + 1}) · WASD Pan · Q/E Orbit · +/- Zoom · F Focus`}
                 onClick={() => setCameraPreset(id)}
                 className={cn(
-                  'rounded-lg px-2 py-1 text-[10px] font-medium transition-all cursor-pointer',
+                  'flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium transition-all cursor-pointer',
                   cameraPreset === id && !cameraFocusLabel ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/45' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
                 )}
               >
-                {preset.label}
+                <span className="font-mono text-[9px] text-slate-500">{idx + 1}</span>
+                <span>{preset.label}</span>
               </button>
             );
           })}

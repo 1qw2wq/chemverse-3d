@@ -32,6 +32,7 @@ import {
   type MolecularDipoleResult,
 } from '@/engine/chemistry/molecularDipole';
 import { cn } from '@/lib/utils';
+import { isTypingTarget, useKeyboardUiStore } from '@/lib/keyboardControls';
 
 type MolViewMode = 'ball_stick' | 'space_filling' | 'licorice' | 'esp';
 type EFieldMode = 'off' | 'dc' | 'reverse' | 'ac';
@@ -920,6 +921,57 @@ export function MolecularModal() {
         String(e.z) === q
     );
   }, [elFilter]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        isTypingTarget(e.target) ||
+        useKeyboardUiStore.getState().shortcutsOpen
+      ) {
+        return;
+      }
+      const lower = e.key.toLowerCase();
+      const showToast = useKeyboardUiStore.getState().showToast;
+      if (lower === 't' && !e.shiftKey) {
+        e.preventDefault();
+        setTab((prev) => {
+          const next = prev === 'viewer' ? 'periodic' : 'viewer';
+          showToast('T', next === 'periodic' ? 'Periodic Table' : '3D Molecule Viewer');
+          return next;
+        });
+      } else if (tab === 'viewer' && !e.shiftKey) {
+        if (e.key === '1') {
+          e.preventDefault();
+          setViewMode('ball_stick');
+          showToast('1', 'View: Ball & Stick');
+        } else if (e.key === '2') {
+          e.preventDefault();
+          setViewMode('space_filling');
+          showToast('2', 'View: Space-Filling');
+        } else if (e.key === '3') {
+          e.preventDefault();
+          setViewMode('licorice');
+          showToast('3', 'View: Licorice');
+        } else if (e.key === '4') {
+          e.preventDefault();
+          setViewMode('esp');
+          showToast('4', 'View: ESP Surface');
+        } else if (e.key === '0' || lower === 'r') {
+          e.preventDefault();
+          setResetNonce((n) => n + 1);
+          showToast(e.key === '0' ? '0' : 'R', 'Reset Molecule View');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, tab]);
 
   if (!open) return null;
 

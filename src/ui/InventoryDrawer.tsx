@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Droplets,
@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import type { GHSHazard, Reagent, VesselKind } from '@/engine/types';
 import { useLabStore, type PresetDemoId } from '@/store/labStore';
 import { ReagentThumbnail, ToolThumbnail } from './CatalogThumbnail';
+import { FOCUS_INVENTORY_SEARCH_EVENT, useKeyboardUiStore } from '@/lib/keyboardControls';
 import { cn, matchesSearchQuery } from '@/lib/utils';
 
 interface ToolCatalogItem {
@@ -132,8 +133,37 @@ export function InventoryDrawer() {
   const [query, setQuery] = useState('');
   const [doseMol, setDoseMol] = useState(0.02);
   const [minimized, setMinimized] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const focusSearchNonce = useKeyboardUiStore((s) => s.focusInventorySearchNonce);
+  const handledFocusNonceRef = useRef(focusSearchNonce);
   const [reagents, setReagents] = useState<Array<Pick<Reagent, 'id' | 'formula' | 'name' | 'category' | 'colorHex' | 'ghsHazards' | 'smiles'>>>(FALLBACK_REAGENTS);
   const [tools, setTools] = useState<ToolCatalogItem[]>(FALLBACK_TOOLS);
+
+  useEffect(() => {
+    const focusSearch = () => {
+      setMinimized(false);
+      setTab((prev) => (prev === 'demos' ? 'reagents' : prev));
+      window.requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      });
+    };
+    window.addEventListener(FOCUS_INVENTORY_SEARCH_EVENT, focusSearch);
+    return () => window.removeEventListener(FOCUS_INVENTORY_SEARCH_EVENT, focusSearch);
+  }, []);
+
+  // Deterministic store-backed trigger (works even when mounting after Zen mode or mobile sheet)
+  useEffect(() => {
+    if (!open || focusSearchNonce === handledFocusNonceRef.current) return;
+    handledFocusNonceRef.current = focusSearchNonce;
+    setMinimized(false);
+    setTab((prev) => (prev === 'demos' ? 'reagents' : prev));
+    const raf = window.requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [open, focusSearchNonce]);
 
   useEffect(() => {
     let active = true;
@@ -332,9 +362,10 @@ export function InventoryDrawer() {
           <div className="relative">
             <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
             <input
+              ref={searchInputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${tab}...`}
+              placeholder={`Search ${tab}... (/)`}
               className="w-full rounded-lg border border-slate-700 bg-slate-900/85 py-1.5 pl-8 pr-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
             />
           </div>

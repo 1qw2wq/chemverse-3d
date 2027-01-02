@@ -301,6 +301,34 @@ export const EQUIPMENT_SNAP_TARGETS: SnapTarget[] = [
   },
 ];
 
+export interface CameraKeyInputState {
+  forward: boolean;
+  backward: boolean;
+  panLeft: boolean;
+  panRight: boolean;
+  orbitLeft: boolean;
+  orbitRight: boolean;
+  pitchUp: boolean;
+  pitchDown: boolean;
+  zoomIn: boolean;
+  zoomOut: boolean;
+}
+
+export function createEmptyCameraKeyInput(): CameraKeyInputState {
+  return {
+    forward: false,
+    backward: false,
+    panLeft: false,
+    panRight: false,
+    orbitLeft: false,
+    orbitRight: false,
+    pitchUp: false,
+    pitchDown: false,
+    zoomIn: false,
+    zoomOut: false,
+  };
+}
+
 // Global mutable transient state for smooth zero-re-render dragging & replay override
 export const transientSceneState: {
   draggingVesselId: string | null;
@@ -310,6 +338,7 @@ export const transientSceneState: {
   localPourState: ActivePourState | null;
   replayOverride: ReplaySnapshotOverride | null;
   replayGetter: (() => ReplaySnapshotOverride | null) | null;
+  cameraKeyInput: CameraKeyInputState;
   buretteDropPulse: number;
   pipetteHoverVesselId: string | null;
   pipetteHoverMode: 'draw' | 'dispense' | null;
@@ -342,6 +371,7 @@ export const transientSceneState: {
   localPourState: null,
   replayOverride: null,
   replayGetter: null,
+  cameraKeyInput: createEmptyCameraKeyInput(),
   buretteDropPulse: 0,
   pipetteHoverVesselId: null,
   pipetteHoverMode: null,
@@ -351,6 +381,20 @@ export const transientSceneState: {
   nextBurstId: 1,
   disposedWarningCount: 0,
 };
+
+export function resetCameraKeyInput(): void {
+  const inp = transientSceneState.cameraKeyInput;
+  inp.forward = false;
+  inp.backward = false;
+  inp.panLeft = false;
+  inp.panRight = false;
+  inp.orbitLeft = false;
+  inp.orbitRight = false;
+  inp.pitchUp = false;
+  inp.pitchDown = false;
+  inp.zoomIn = false;
+  inp.zoomOut = false;
+}
 
 export function registerReplaySnapshotGetter(
   getter: (() => ReplaySnapshotOverride | null) | null

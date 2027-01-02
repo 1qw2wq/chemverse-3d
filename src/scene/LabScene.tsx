@@ -87,6 +87,11 @@ function CameraRig({ mobileMode }: { mobileMode: boolean }) {
   const targetPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.position));
   const targetLook = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
   const transitioning = useRef(false);
+  const camForwardRef = useRef(new THREE.Vector3());
+  const camRightRef = useRef(new THREE.Vector3());
+  const camOffsetRef = useRef(new THREE.Vector3());
+  const camSphericalRef = useRef(new THREE.Spherical());
+  const worldUpRef = useRef(new THREE.Vector3(0, 1, 0));
 
   useEffect(() => {
     if (focusTarget) {
@@ -108,8 +113,98 @@ function CameraRig({ mobileMode }: { mobileMode: boolean }) {
     // Free camera orbiting MUST stay active even when paused or scrubbing in Replay Studio!
     controls.enabled = !transientSceneState.orbitLockedByDrag;
 
+    const dt = Math.min(0.05, delta);
+    const keyInput = transientSceneState.cameraKeyInput;
+    const hasKeyNav =
+      !transientSceneState.orbitLockedByDrag &&
+      (keyInput.forward ||
+        keyInput.backward ||
+        keyInput.panLeft ||
+        keyInput.panRight ||
+        keyInput.orbitLeft ||
+        keyInput.orbitRight ||
+        keyInput.pitchUp ||
+        keyInput.pitchDown ||
+        keyInput.zoomIn ||
+        keyInput.zoomOut);
+
     let didTransition = false;
-    if (transitioning.current) {
+    if (hasKeyNav) {
+      transitioning.current = false;
+      didTransition = true;
+
+      // 1. Horizontal pan along camera-facing XZ plane (W/S/A/D)
+      const moveForward = (keyInput.forward ? 1 : 0) - (keyInput.backward ? 1 : 0);
+      const moveRight = (keyInput.panRight ? 1 : 0) - (keyInput.panLeft ? 1 : 0);
+      if (moveForward !== 0 || moveRight !== 0) {
+        const fwd = camForwardRef.current;
+        camera.getWorldDirection(fwd);
+        fwd.y = 0;
+        if (fwd.lengthSq() > 1e-6) fwd.normalize();
+        else fwd.set(0, 0, -1);
+
+        const right = camRightRef.current;
+        right.crossVectors(fwd, worldUpRef.current).normalize();
+
+        const moveLen = Math.hypot(moveForward, moveRight);
+        const nf = moveForward / moveLen;
+        const nr = moveRight / moveLen;
+
+        const panSpeed = 1.15 * dt;
+        let dx = (fwd.x * nf + right.x * nr) * panSpeed;
+        let dz = (fwd.z * nf + right.z * nr) * panSpeed;
+
+        // Jointly clamp pan delta against both target and camera bounds so wall edges
+        // stop panning cleanly without pulling the camera into target or twisting yaw.
+        const minDx = Math.max(-1.25 - controls.target.x, -2.15 - camera.position.x);
+        const maxDx = Math.min(1.25 - controls.target.x, 2.15 - camera.position.x);
+        dx = minDx <= maxDx ? THREE.MathUtils.clamp(dx, minDx, maxDx) : 0;
+
+        const minDz = Math.max(-0.45 - controls.target.z, -0.38 - camera.position.z);
+        const maxDz = Math.min(0.55 - controls.target.z, 3.45 - camera.position.z);
+        dz = minDz <= maxDz ? THREE.MathUtils.clamp(dz, minDz, maxDz) : 0;
+
+        const nextCamX = camera.position.x + dx;
+        const nextCamZ = camera.position.z + dz;
+        if (nextCamZ < 0.24 && camera.position.y < 1.85 && nextCamX > 0.36 && nextCamX < 0.47) {
+          dx = 0;
+        }
+
+        camera.position.x += dx;
+        camera.position.z += dz;
+        controls.target.x += dx;
+        controls.target.z += dz;
+      }
+
+      // 2. Spherical orbit (Q/E, fallback Arrows), pitch (Arrows/PageUp/Down), and zoom (+/-)
+      const orbitDir = (keyInput.orbitRight ? 1 : 0) - (keyInput.orbitLeft ? 1 : 0);
+      const pitchDir = (keyInput.pitchDown ? 1 : 0) - (keyInput.pitchUp ? 1 : 0);
+      const zoomDir = (keyInput.zoomOut ? 1 : 0) - (keyInput.zoomIn ? 1 : 0);
+      if (orbitDir !== 0 || pitchDir !== 0 || zoomDir !== 0) {
+        const offset = camOffsetRef.current.copy(camera.position).sub(controls.target);
+        const spherical = camSphericalRef.current.setFromVector3(offset);
+        if (orbitDir !== 0) {
+          spherical.theta = THREE.MathUtils.clamp(
+            spherical.theta + orbitDir * 1.35 * dt,
+            -Math.PI * 0.46,
+            Math.PI * 0.46
+          );
+        }
+        if (pitchDir !== 0) {
+          spherical.phi = THREE.MathUtils.clamp(
+            spherical.phi + pitchDir * 1.05 * dt,
+            0.14,
+            Math.PI * 0.475
+          );
+        }
+        if (zoomDir !== 0) {
+          const factor = zoomDir > 0 ? 1 + 1.25 * dt : Math.max(0.5, 1 - 1.25 * dt);
+          spherical.radius = THREE.MathUtils.clamp(spherical.radius * factor, 0.28, 3.9);
+        }
+        offset.setFromSpherical(spherical);
+        camera.position.copy(controls.target).add(offset);
+      }
+    } else if (transitioning.current) {
       didTransition = true;
       const t = Math.min(1, delta * 5.2);
       camera.position.lerp(targetPos.current, t);

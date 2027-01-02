@@ -6,6 +6,7 @@ import {
   Cpu,
   Flame,
   FlaskConical,
+  Keyboard,
   Layers,
   Sparkles,
   Video,
@@ -21,6 +22,7 @@ import {
   type WorkspaceTab,
 } from '@/store/labStore';
 import { soundEngine } from '@/lib/soundEngine';
+import { useKeyboardUiStore } from '@/lib/keyboardControls';
 
 interface SimCard {
   id: WorkspaceTab;
@@ -89,6 +91,7 @@ export function LandingPage() {
   const setShowLandingPage = useLabStore((s) => s.setShowLandingPage);
   const selectWorkspace = useLabStore((s) => s.selectWorkspace);
   const triggerPresetDemo = useLabStore((s) => s.triggerPresetDemo);
+  const toggleShortcutsOpen = useKeyboardUiStore((s) => s.toggleShortcutsOpen);
 
   const launchWorkspace = (tab: WorkspaceTab) => {
     soundEngine.unlock();
@@ -147,6 +150,19 @@ export function LandingPage() {
             variant="ghost"
             size="sm"
             className="gap-1.5 text-xs text-slate-300"
+            title="Keyboard Controls & Shortcuts (?)"
+            aria-label="Open keyboard controls and shortcuts"
+            onClick={toggleShortcutsOpen}
+          >
+            <Keyboard className="h-4 w-4 text-cyan-300" />
+            <span className="hidden sm:inline">Keys</span>
+            <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[9.5px] text-cyan-300">?</kbd>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 text-xs text-slate-300"
+            title={soundMuted ? 'Unmute sound effects (M)' : 'Mute sound effects (M)'}
             aria-label={soundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
             onClick={() => {
               soundEngine.unlock();
@@ -160,9 +176,11 @@ export function LandingPage() {
               <Volume2 className="h-4 w-4 text-cyan-300" />
             )}
             <span className="hidden sm:inline">{soundMuted ? 'Sound Off' : 'Sound On'}</span>
+            <kbd className="hidden rounded bg-slate-800 px-1 py-0.5 font-mono text-[9.5px] text-slate-300 sm:inline">M</kbd>
           </Button>
           <Button
             size="sm"
+            title="Open Chemistry Lab (Enter)"
             className="gap-1.5 bg-cyan-500 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
             onClick={() => launchWorkspace('chem')}
           >
@@ -199,21 +217,25 @@ export function LandingPage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button
                 size="lg"
+                title="Enter 3D Chemistry Lab (Enter)"
                 className="h-11 gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 text-sm font-bold text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.35)] hover:from-cyan-300 hover:to-sky-400"
                 onClick={() => launchWorkspace('chem')}
               >
                 <FlaskConical className="h-4 w-4" />
                 Enter Chemistry Lab
+                <kbd className="rounded bg-slate-950/25 px-1.5 py-0.5 font-mono text-[10px] text-slate-950">↵</kbd>
                 <ArrowRight className="h-4 w-4" />
               </Button>
               <Button
                 size="lg"
                 variant="outline"
+                title="Open AP / IB / A-Level Courses (C)"
                 className="h-11 gap-2 rounded-xl border-violet-400/45 bg-violet-500/10 px-5 text-sm font-semibold text-violet-100 hover:bg-violet-500/20"
                 onClick={() => launchWorkspace('courses')}
               >
                 <BookOpen className="h-4 w-4 text-violet-300" />
                 AP / IB / A-Level Courses
+                <kbd className="rounded bg-violet-950/70 px-1.5 py-0.5 font-mono text-[10px] text-violet-200">C</kbd>
               </Button>
             </div>
 
@@ -366,12 +388,13 @@ export function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            {SIMULATION_MODES.map((sim) => {
+            {SIMULATION_MODES.map((sim, idx) => {
               const Icon = sim.icon;
               return (
                 <button
                   key={sim.id}
                   type="button"
+                  title={`Launch ${sim.title} (Press ${idx + 1})`}
                   onClick={() => launchWorkspace(sim.id)}
                   className={`group flex flex-col justify-between rounded-2xl border bg-gradient-to-b p-4 text-left transition-all cursor-pointer ${sim.accent}`}
                 >
@@ -380,9 +403,14 @@ export function LandingPage() {
                       <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950/70 ring-1 ring-white/10">
                         <Icon className="h-4.5 w-4.5 text-white" />
                       </div>
-                      <Badge variant="secondary" className="text-[9px]">
-                        {sim.badge}
-                      </Badge>
+                      <div className="flex items-center gap-1.5">
+                        <kbd className="rounded border border-slate-700 bg-slate-950/80 px-1.5 py-0.5 font-mono text-[9.5px] text-cyan-300">
+                          {idx + 1}
+                        </kbd>
+                        <Badge variant="secondary" className="text-[9px]">
+                          {sim.badge}
+                        </Badge>
+                      </div>
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-white group-hover:text-cyan-200 transition-colors">
@@ -423,15 +451,21 @@ export function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {QUICK_EXPERIMENTS.map((exp) => (
+            {QUICK_EXPERIMENTS.map((exp, idx) => (
               <button
                 key={exp.id}
                 type="button"
+                title={`Run ${exp.title} (Shift+${idx + 1})`}
                 onClick={() => launchDemo(exp.id)}
                 className="lab-glass flex items-center justify-between rounded-xl border border-slate-700/60 px-3.5 py-2.5 text-left transition hover:border-cyan-400/60 hover:bg-cyan-500/10 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-white">{exp.title}</div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold text-white">{exp.title}</span>
+                    <kbd className="shrink-0 rounded bg-slate-800/90 px-1 py-0.5 font-mono text-[8.5px] text-slate-300">
+                      ⇧{idx + 1}
+                    </kbd>
+                  </div>
                   <div className="truncate font-mono text-[10px] text-cyan-300">{exp.formula}</div>
                   <div className="text-[9.5px] text-slate-400">{exp.tag}</div>
                 </div>
