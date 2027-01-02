@@ -69,6 +69,9 @@ export function AnalyticalBalance3D() {
       }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
+      if (groupRef.current) {
+        groupRef.current.position.set(localPosRef.current.x, BENCH_TOP_Y, localPosRef.current.z);
+      }
       if (commit && movedRef.current) {
         const p = localPosRef.current;
         const ext = getExtendedStore();

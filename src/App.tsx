@@ -1,5 +1,7 @@
 import { LabScene } from '@/scene/LabScene';
+import { SoundBridge } from '@/scene/SoundBridge';
 import { LabHUD } from '@/ui/LabHUD';
+import { LandingPage } from '@/ui/LandingPage';
 import { TelemetryDock } from '@/ui/TelemetryDock';
 import { MolecularModal } from '@/ui/MolecularModal';
 import { OfflineManager } from '@/ui/OfflineManager';
@@ -8,6 +10,7 @@ import { useReplayStore } from '@/store/replayStore';
 import { saveBench, type SavedBenchRecord, type SavedReplayRecord } from '@/lib/offlineDb';
 
 export function App() {
+  const showLandingPage = useLabStore((s) => s.showLandingPage);
   const offlineOpen = useLabStore((s) => s.offlineModalOpen);
   const setOfflineOpen = useLabStore((s) => s.setOfflineModalOpen);
   const mobileMode = useLabStore((s) => s.mobileMode);
@@ -60,8 +63,13 @@ export function App() {
     setOfflineOpen(false);
   };
 
+  if (showLandingPage) {
+    return <LandingPage />;
+  }
+
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#060911]">
+      <SoundBridge />
       <LabScene />
       <LabHUD />
       {!mobileMode && !zenMinimized && <TelemetryDock />}

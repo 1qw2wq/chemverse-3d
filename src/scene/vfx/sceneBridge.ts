@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import type { CompactVesselSnapshot, VesselState } from '@/engine/types';
-import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, useLabStore } from '@/store/labStore';
+import {
+  BENCH_TOP_Y,
+  FUME_HOOD_FLOOR_Y,
+  isBurnerVisible,
+  isHotplateVisible,
+  useLabStore,
+} from '@/store/labStore';
 
 export type SmokeMode =
   | 'white_fog'
@@ -315,6 +321,10 @@ export const transientSceneState: {
     element: string;
     radius: number;
   }>;
+  vesselLiveTransforms: Map<
+    string,
+    { x: number; y: number; z: number; tiltZ: number; rotX: number; rotZ: number }
+  >;
   sparkBurstQueue: Array<{
     id: number;
     position: [number, number, number];
@@ -336,6 +346,7 @@ export const transientSceneState: {
   pipetteHoverVesselId: null,
   pipetteHoverMode: null,
   activeReactiveOrigins: [],
+  vesselLiveTransforms: new Map(),
   sparkBurstQueue: [],
   nextBurstId: 1,
   disposedWarningCount: 0,
@@ -694,10 +705,51 @@ export function resolveLiveDragPosition(
     }
   }
 
-  // Check equipment pad snap targets if not currently hovering to pour
+  // Check LIVE, ENABLED equipment pad snap targets if not currently hovering to pour
+  // (NEVER snap onto hidden/off equipment — prevents phantom mid-air floating!)
+  const extStore = getExtendedStore();
+  const liveHp = getEffectiveHotplate();
+  const liveBurner = getEffectiveBurner();
+  const liveBal = getEffectiveBalance();
+  const hpVisible = isHotplateVisible(extStore);
+  const burnerVisible = isBurnerVisible(extStore);
+
   if (!pourTargetVesselId) {
-    for (let i = 0; i < EQUIPMENT_SNAP_TARGETS.length; i++) {
-      const target = EQUIPMENT_SNAP_TARGETS[i]!;
+    const dynamicTargets: SnapTarget[] = [];
+    if (allowPourTarget && hpVisible) {
+      dynamicTargets.push({
+        id: 'hotplate',
+        label: 'Hotplate Pad',
+        position: [liveHp.position[0], BENCH_TOP_Y, liveHp.position[2]],
+        radius: 0.13,
+      });
+    }
+    if (allowPourTarget && burnerVisible) {
+      dynamicTargets.push({
+        id: 'burner',
+        label: 'Burner Ring',
+        position: [liveBurner.position[0], BENCH_TOP_Y, liveBurner.position[2]],
+        radius: 0.12,
+      });
+    }
+    if (liveBal.enabled) {
+      dynamicTargets.push({
+        id: 'balance',
+        label: 'Balance Pan',
+        position: [liveBal.position[0], BENCH_TOP_Y + 0.056, liveBal.position[2]],
+        radius: 0.10,
+      });
+    }
+    dynamicTargets.push({
+      id: 'hood_center',
+      label: 'Fume Hood',
+      position: [0.85, FUME_HOOD_FLOOR_Y, -0.18],
+      radius: 0.16,
+      inFumeHood: true,
+    });
+
+    for (let i = 0; i < dynamicTargets.length; i++) {
+      const target = dynamicTargets[i]!;
       const dx = x - target.position[0];
       const dz = z - target.position[2];
       if (Math.hypot(dx, dz) <= target.radius) {
@@ -742,12 +794,19 @@ export function resolveLiveDragPosition(
       });
     }
   }
-  // Treat the Bunsen burner barrel as a solid bench obstacle for non-vessel items & bottles
-  if (dragId !== 'builtin-burner' && !allowPourTarget) {
-    const burnerPos = getEffectiveBurner().position;
+  // Treat visible built-in hotplate chassis & Bunsen burner barrel as solid obstacles
+  // whenever the dragged object is NOT snapping directly onto them (prevents side-clipping!)
+  if (dragId !== 'builtin-hotplate' && hpVisible && snapTarget?.id !== 'hotplate') {
     obstacles.push({
-      x: burnerPos[0],
-      z: burnerPos[2],
+      x: liveHp.position[0],
+      z: liveHp.position[2],
+      r: 0.125,
+    });
+  }
+  if (dragId !== 'builtin-burner' && burnerVisible && snapTarget?.id !== 'burner') {
+    obstacles.push({
+      x: liveBurner.position[0],
+      z: liveBurner.position[2],
       r: 0.068,
     });
   }

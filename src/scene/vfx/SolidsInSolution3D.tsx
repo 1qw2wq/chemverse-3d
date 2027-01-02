@@ -31,10 +31,10 @@ interface ExtendedSolidsStore {
   solidParticles?: VesselSolidChunk[];
 }
 
-const MAX_METALS = 256;
-const MAX_CRYSTALS = 600;
-const MAX_PLATELETS = 600;
-const MAX_FLOCS = 800;
+const MAX_METALS = 600;
+const MAX_CRYSTALS = 2200;
+const MAX_PLATELETS = 1600;
+const MAX_FLOCS = 2400;
 
 const ALKALI_METALS = new Set(['na', 'k', 'li', 'sodium_metal_piece']);
 const CRYSTAL_IDS = new Set([
@@ -259,11 +259,39 @@ export function SolidsInSolution3D() {
         : isAlkaliMetal && p.localPos[1] <= 0.97
           ? liquidTopY - 0.004
           : spec.liquidBaseY + Math.max(0, p.localPos[1]) * spanY;
-      const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.84);
+      const innerR = Math.max(0.012, spec.innerRadiusAtY(localY) * 0.92);
 
-      const wx = v.position[0] + p.localPos[0] * innerR * vScale;
-      let wy = v.position[1] + localY * vScale;
-      const wz = v.position[2] + p.localPos[2] * innerR * vScale;
+      // Follow the vessel's LIVE world position + pour/drag tilt transform so particles NEVER lag or float behind!
+      const liveTf = transientSceneState.vesselLiveTransforms.get(v.id);
+      const baseX = liveTf ? liveTf.x : v.position[0];
+      const baseY = liveTf ? liveTf.y : v.position[1];
+      const baseZ = liveTf ? liveTf.z : v.position[2];
+      const tiltZ = liveTf ? liveTf.tiltZ : 0;
+      const rootRotX = liveTf ? liveTf.rotX : v.rotation[0];
+      const rootRotZ = liveTf ? liveTf.rotZ : v.rotation[2];
+
+      // Subtle thermal Brownian / convective jitter for submerged/active particles so they stay visibly animated
+      const seed = hashId(p.id);
+      const inFluid =
+        !isDry &&
+        (p.localPos[1] > 0.05 ||
+          v.temperatureK > 300 ||
+          v.stirRpm > 20 ||
+          p.effervescent ||
+          p.reactive);
+      const thermalAmp = inFluid
+        ? 0.00055 +
+          Math.max(0, (v.temperatureK - 295) / 100) * 0.0016 +
+          (v.stirRpm > 20 ? 0.001 : 0) +
+          (p.effervescent ? 0.0012 : 0)
+        : 0;
+      const jitterX = thermalAmp > 0 ? Math.sin(t * (2.8 + seed * 3.1) + i * 1.7) * thermalAmp : 0;
+      const jitterY = thermalAmp > 0 ? Math.cos(t * (2.3 + seed * 2.7) + i * 2.3) * thermalAmp * 0.8 : 0;
+      const jitterZ = thermalAmp > 0 ? Math.sin(t * (2.5 + seed * 2.9) + i * 1.1) * thermalAmp : 0;
+
+      const lx = p.localPos[0] * innerR * vScale + jitterX;
+      let ly = localY * vScale + jitterY;
+      const lz = p.localPos[2] * innerR * vScale + jitterZ;
 
       // Seat floating alkali metal globules RIGHT ON the curved concave Rankine vortex surface (ONLY when liquid is present!)
       if (!isDry && isAlkaliMetal && v.hasStirBar) {
@@ -271,12 +299,36 @@ export function SolidsInSolution3D() {
         const rNorm = Math.min(1.0, Math.hypot(p.localPos[0], p.localPos[2]));
         const vortexDrop = 0.015 * stirNorm * Math.exp(-rNorm * rNorm * 5.2);
         const meniscusLift = 0.0026 * Math.pow(rNorm, 4.0);
-        wy = v.position[1] + (liquidTopY - vortexDrop + meniscusLift) * vScale;
+        ly = (liquidTopY - vortexDrop + meniscusLift) * vScale;
       }
 
-      const seed = hashId(p.id);
+      // Apply full live vessel rotation (pour tiltZ + drag velocity rotX/rotZ) so particles stay locked inside the glass
+      let rx = lx;
+      let ry = ly;
+      let rz = lz;
+      const totalZ = tiltZ + rootRotZ;
+      if (Math.abs(totalZ) > 0.003) {
+        const cz = Math.cos(totalZ);
+        const sz = Math.sin(totalZ);
+        const nx = rx * cz - ry * sz;
+        const ny = rx * sz + ry * cz;
+        rx = nx;
+        ry = ny;
+      }
+      if (Math.abs(rootRotX) > 0.003) {
+        const cx = Math.cos(rootRotX);
+        const sx = Math.sin(rootRotX);
+        const ny = ry * cx - rz * sx;
+        const nz = ry * sx + rz * cx;
+        ry = ny;
+        rz = nz;
+      }
+      const wx = baseX + rx;
+      const wy = baseY + ry;
+      const wz = baseZ + rz;
+
       const baseScale =
-        THREE.MathUtils.clamp(p.size * (0.45 + 0.55 * p.remainingFrac), 0.25, 2.1) *
+        THREE.MathUtils.clamp(p.size * (0.48 + 0.52 * p.remainingFrac), 0.28, 2.15) *
         Math.min(1.2, vScale);
 
       dummy.position.set(wx, wy, wz);
@@ -409,25 +461,25 @@ export function SolidsInSolution3D() {
         ref={metalRef}
         args={[metalGeo, metalMat, MAX_METALS]}
         frustumCulled={false}
-        renderOrder={6}
+        renderOrder={7}
       />
       <instancedMesh
         ref={crystalRef}
         args={[crystalGeo, crystalMat, MAX_CRYSTALS]}
         frustumCulled={false}
-        renderOrder={5}
+        renderOrder={6}
       />
       <instancedMesh
         ref={plateletRef}
         args={[plateletGeo, plateletMat, MAX_PLATELETS]}
         frustumCulled={false}
-        renderOrder={5}
+        renderOrder={6}
       />
       <instancedMesh
         ref={flocRef}
         args={[flocGeo, flocMat, MAX_FLOCS]}
         frustumCulled={false}
-        renderOrder={4}
+        renderOrder={5}
       />
     </group>
   );

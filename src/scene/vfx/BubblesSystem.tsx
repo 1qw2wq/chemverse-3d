@@ -265,16 +265,26 @@ export function BubblesSystem() {
       const popScale = heightFrac > 0.88 ? 1.0 + (heightFrac - 0.88) * 3.2 : 1.0;
       const wobbleX = Math.sin(t * 7.8 + b.phase + b.localOffset.y * 28.0) * 0.0022;
       const wobbleZ = Math.cos(t * 6.9 + b.phase + b.localOffset.y * 25.0) * 0.0022;
-      dummy.position.set(
-        v.position[0] + b.localOffset.x + wobbleX,
-        v.position[1] + b.localOffset.y,
-        v.position[2] + b.localOffset.z + wobbleZ
-      );
-      // Slight oblate spheroid deformation on larger rising bubbles (bounds & NaN guarded)
+      // Follow live moving/tilting vessel transform so bubbles never float behind a dragged or pouring vessel!
+      const liveTf = transientSceneState.vesselLiveTransforms.get(v.id);
+      const vx = liveTf ? liveTf.x : v.position[0];
+      const vy = liveTf ? liveTf.y : v.position[1];
+      const vz = liveTf ? liveTf.z : v.position[2];
+      const tiltZ = liveTf ? liveTf.tiltZ + liveTf.rotZ : 0;
+      let lx = b.localOffset.x + wobbleX;
+      let ly = b.localOffset.y;
+      if (Math.abs(tiltZ) > 0.003) {
+        const c = Math.cos(tiltZ);
+        const s = Math.sin(tiltZ);
+        const nx = lx * c - ly * s;
+        const ny = lx * s + ly * c;
+        lx = nx;
+        ly = ny;
+      }
       if (visible >= maxActive) break;
-      const px = v.position[0] + b.localOffset.x + wobbleX;
-      const py = v.position[1] + b.localOffset.y;
-      const pz = v.position[2] + b.localOffset.z + wobbleZ;
+      const px = vx + lx;
+      const py = vy + ly;
+      const pz = vz + b.localOffset.z + wobbleZ;
       if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) continue;
       const isLarge = b.radius > 0.0024;
       const sx = b.radius * popScale * (isLarge ? 1.09 : 1.0);
@@ -329,6 +339,12 @@ export function BubblesSystem() {
         const perVessel = isBoiling ? 24 : 16;
         const swirl = v.stirRpm > 20 ? t * Math.min(2.2, v.stirRpm / 480) : 0;
 
+        const liveTf = transientSceneState.vesselLiveTransforms.get(v.id);
+        const baseX = liveTf ? liveTf.x : v.position[0];
+        const baseY = liveTf ? liveTf.y : v.position[1];
+        const baseZ = liveTf ? liveTf.z : v.position[2];
+        const tiltZ = liveTf ? liveTf.tiltZ + liveTf.rotZ : 0;
+
         for (let k = 0; k < perVessel && cCount < maxCollar; k++) {
           // Golden-angle spiral + deterministic radial jitter across the ENTIRE liquid surface
           const h1 = ((Math.sin(k * 12.9898 + vi * 78.233) * 43758.5453) % 1 + 1) % 1;
@@ -337,10 +353,20 @@ export function BubblesSystem() {
           const rJit = maxR * Math.sqrt(0.08 + h1 * 0.88);
           const pop = 0.35 + 0.65 * Math.max(0, Math.sin(t * (5.2 + h2 * 3.8) + k * 2.3));
           const rad = (0.0007 + h2 * 0.0012) * pop * Math.min(1.1, vScale);
+          let lx = Math.cos(angle) * rJit;
+          let ly = topY + 0.0012;
+          if (Math.abs(tiltZ) > 0.003) {
+            const c = Math.cos(tiltZ);
+            const s = Math.sin(tiltZ);
+            const nx = lx * c - ly * s;
+            const ny = lx * s + ly * c;
+            lx = nx;
+            ly = ny;
+          }
           dummy.position.set(
-            v.position[0] + Math.cos(angle) * rJit,
-            v.position[1] + topY + 0.0012,
-            v.position[2] + Math.sin(angle) * rJit
+            baseX + lx,
+            baseY + ly,
+            baseZ + Math.sin(angle) * rJit
           );
           dummy.scale.set(rad * 1.05, rad * 0.68, rad * 1.05);
           dummy.updateMatrix();

@@ -49,6 +49,9 @@ export function SmokeGenerator3D() {
       }
       transientSceneState.orbitLockedByDrag = false;
       dom.style.cursor = 'auto';
+      if (groupRef.current) {
+        groupRef.current.position.copy(localPosRef.current);
+      }
       if (commit && movedRef.current) {
         const p = localPosRef.current;
         const inHood = p.x > 0.42 && p.z < 0.22;

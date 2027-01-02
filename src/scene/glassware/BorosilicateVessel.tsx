@@ -7,6 +7,9 @@ import {
   BENCH_TOP_Y,
   computeVesselSolidState,
   FUME_HOOD_FLOOR_Y,
+  HOTPLATE_TOP_HEIGHT,
+  isBurnerVisible,
+  isHotplateVisible,
   useLabStore,
 } from '@/store/labStore';
 import {
@@ -38,6 +41,12 @@ import {
   safeFocusCameraOnPoint,
   transientSceneState,
 } from '../vfx/sceneBridge';
+import {
+  applyPourStreamMaterial,
+  createDynamicPourStreamGeometry,
+  flowRateToStreamRadius,
+  updateDynamicPourStreamGeometry,
+} from '../vfx/pourStreamGeometry';
 
 function plumeKindToFloat(kind: FluidPlumeKind): number {
   switch (kind) {
@@ -115,10 +124,11 @@ function createGranularBumpTexture(size = 128): THREE.CanvasTexture {
 }
 
 function buildSolidBedGeometry(spec: VesselGeometrySpec, fillFraction: number): THREE.BufferGeometry {
-  const clamped = THREE.MathUtils.clamp(fillFraction, 0.015, 0.95);
+  // Recessed inner packed core (78% radius, 76% height) so individual 3D animated grains/crystals sit clearly visible OUTSIDE & ON TOP of the core!
+  const clamped = THREE.MathUtils.clamp(fillFraction * 0.76, 0.015, 0.78);
   const yMin = spec.liquidBaseY + 0.0008;
-  const yEdge = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, clamped * 0.92);
-  const crownLift = Math.min(0.016, (yEdge - yMin) * 0.24);
+  const yEdge = THREE.MathUtils.lerp(spec.liquidBaseY, spec.liquidMaxY, clamped * 0.9);
+  const crownLift = Math.min(0.012, (yEdge - yMin) * 0.2);
   const yPeak = Math.min(spec.liquidMaxY, yEdge + crownLift);
 
   const pts: THREE.Vector2[] = [new THREE.Vector2(0, yMin)];
@@ -126,11 +136,11 @@ function buildSolidBedGeometry(spec: VesselGeometrySpec, fillFraction: number): 
   for (let i = 0; i <= wallSteps; i++) {
     const f = i / wallSteps;
     const y = THREE.MathUtils.lerp(yMin, yEdge, f);
-    const r = Math.max(0.004, spec.innerRadiusAtY(y) * 0.985);
+    const r = Math.max(0.004, spec.innerRadiusAtY(y) * 0.78);
     pts.push(new THREE.Vector2(r, y));
   }
   // Curved angle-of-repose granular heap dome across top surface
-  const edgeR = Math.max(0.004, spec.innerRadiusAtY(yEdge) * 0.985);
+  const edgeR = Math.max(0.004, spec.innerRadiusAtY(yEdge) * 0.78);
   const domeSteps = 8;
   for (let j = 1; j <= domeSteps; j++) {
     const u = 1 - j / domeSteps; // 1 -> 0
@@ -182,6 +192,9 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const frostMeshRef = useRef<THREE.Mesh>(null);
   const causticMeshRef = useRef<THREE.Mesh>(null);
   const pourStreamRef = useRef<THREE.Mesh>(null);
+  const dryPourGrainsRef = useRef<THREE.InstancedMesh>(null);
+  const dryGrainPhasesRef = useRef<number[]>(Array.from({ length: 32 }, (_, i) => i / 32));
+  const dryDummy = useMemo(() => new THREE.Object3D(), []);
   const snapGhostRef = useRef<THREE.Mesh>(null);
   const receiveRingRef = useRef<THREE.Mesh>(null);
   const [hoverPourLabel, setHoverPourLabel] = useState<string | null>(null);
@@ -328,15 +341,12 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
     return g;
   }, []);
 
-  const pourGeo = useMemo(() => {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.0, 0.0, 0.0),
-      new THREE.Vector3(0.012, -0.025, 0.0),
-      new THREE.Vector3(0.02, -0.085, 0.0),
-      new THREE.Vector3(0.022, -0.175, 0.0),
-    ]);
-    return new THREE.TubeGeometry(curve, 18, 0.0044, 8, false);
-  }, []);
+  const pourGeo = useMemo(() => createDynamicPourStreamGeometry(), []);
+  const dryGrainGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0032, 0), []);
+  const dryGrainMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.72, metalness: 0.08 }),
+    []
+  );
 
   // Watertight invisible DoubleSide hitbox matching the vessel exterior envelope
   // (independent of fillQuantized / liquid shader so clicking anywhere on the lower
@@ -399,6 +409,14 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   useEffect(() => () => causticTex.dispose(), [causticTex]);
   useEffect(() => () => shardGeo.dispose(), [shardGeo]);
   useEffect(() => () => pourGeo.dispose(), [pourGeo]);
+  useEffect(
+    () => () => {
+      dryGrainGeo.dispose();
+      dryGrainMat.dispose();
+      transientSceneState.vesselLiveTransforms.delete(vesselId);
+    },
+    [dryGrainGeo, dryGrainMat, vesselId]
+  );
   useEffect(() => () => hitboxGeo.dispose(), [hitboxGeo]);
   useEffect(
     () => () => {
@@ -511,19 +529,19 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           [bal.position[0], BENCH_TOP_Y + 0.056, bal.position[2]],
           false
         );
-      } else if (distToBurner <= 0.14) {
+      } else if (isBurnerVisible(store) && distToBurner <= 0.14) {
         if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
         commitVesselPosition(vesselId, [burner.position[0], BENCH_TOP_Y + 0.185, burner.position[2]], false);
-      } else if (distToHotplate <= 0.13) {
+      } else if (isHotplateVisible(store) && distToHotplate <= 0.13) {
         if (extStand.standMountedVesselId === vesselId) extStand.mountVesselOnStand?.(null);
         extStand.setHotplate?.({ vesselId });
-        commitVesselPosition(vesselId, [hp.position[0], BENCH_TOP_Y + 0.044, hp.position[2]], false);
+        commitVesselPosition(vesselId, [hp.position[0], BENCH_TOP_Y + HOTPLATE_TOP_HEIGHT, hp.position[2]], false);
       } else {
         if (extStand.standMountedVesselId === vesselId) {
           extStand.mountVesselOnStand?.(null);
         }
         const inHood = pos.x > 0.42 && pos.z < 0.22;
-        commitVesselPosition(vesselId, [pos.x, inHood ? FUME_HOOD_FLOOR_Y : pos.y, pos.z], inHood);
+        commitVesselPosition(vesselId, [pos.x, inHood ? FUME_HOOD_FLOOR_Y : BENCH_TOP_Y, pos.z], inHood);
       }
     };
 
@@ -584,9 +602,12 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           const ringMat = snapGhostRef.current.material as THREE.MeshBasicMaterial;
           const hp = getEffectiveHotplate();
           const burner = getEffectiveBurner();
+          const curStore = useLabStore.getState();
           const nearHeat =
-            Math.hypot(res.position[0] - hp.position[0], res.position[2] - hp.position[2]) <= 0.13 ||
-            Math.hypot(res.position[0] - burner.position[0], res.position[2] - burner.position[2]) <= 0.14;
+            (isHotplateVisible(curStore) &&
+              Math.hypot(res.position[0] - hp.position[0], res.position[2] - hp.position[2]) <= 0.13) ||
+            (isBurnerVisible(curStore) &&
+              Math.hypot(res.position[0] - burner.position[0], res.position[2] - burner.position[2]) <= 0.14);
           if (res.pourTargetVesselId) {
             ringMat.color.set('#06b6d4'); // cyan = drop to pour!
           } else if (nearHeat) {
@@ -787,57 +808,118 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
       Math.min(1, delta * 7.0)
     );
     const tiltDir = pourSideRef.current === 1 ? 1 : -1;
+    const liveTiltZ = tiltDir * currentTiltRef.current;
     if (tiltGroupRef.current) {
-      tiltGroupRef.current.rotation.z = tiltDir * currentTiltRef.current;
+      tiltGroupRef.current.rotation.z = liveTiltZ;
     }
-    if (pourStreamRef.current) {
-      const isDryPour = Boolean(pour?.isDrySolidPour);
-      // Show stream while actively streaming liquid OR pouring dry granular solids
-      const streamingNow = Boolean(
-        isPouring &&
-          (pour.isStreaming === true || pour.staged === undefined) &&
-          (v.volumeMl > 0.05 || isDryPour) &&
-          !v.shattered &&
-          currentTiltRef.current > 0.2
+
+    // Publish live vessel world transform so SolidsInSolution3D real particles follow moving/tilting glass seamlessly!
+    transientSceneState.vesselLiveTransforms.set(vesselId, {
+      x: rootRef.current.position.x,
+      y: rootRef.current.position.y,
+      z: rootRef.current.position.z,
+      tiltZ: liveTiltZ,
+      rotX: rootRef.current.rotation.x,
+      rotZ: rootRef.current.rotation.z,
+    });
+
+    // Shared World-Space Curved Liquid Stream (100% identical to solvent/solution bottle pour!) + Animated Dry Grain Cascade
+    const isDryPour = Boolean(pour?.isDrySolidPour);
+    const streamingNow = Boolean(
+      isPouring &&
+        (pour.isStreaming === true || pour.staged === undefined) &&
+        (v.volumeMl > 0.05 || isDryPour) &&
+        !v.shattered &&
+        currentTiltRef.current > 0.2
+    );
+
+    const alpha = liveTiltZ;
+    const lipLocalX = -tiltDir * spec.rimRadius;
+    const lipLocalY = spec.height - 0.004;
+    const cosA = Math.cos(alpha);
+    const sinA = Math.sin(alpha);
+    const lipWorldX = rootRef.current.position.x + (lipLocalX * cosA - lipLocalY * sinA) * vesselScale;
+    const lipWorldY = rootRef.current.position.y + (lipLocalX * sinA + lipLocalY * cosA) * vesselScale;
+    const lipWorldZ = rootRef.current.position.z;
+
+    let landX = lipWorldX + (tiltDir === 1 ? -0.025 : 0.025);
+    let landY = Math.max(BENCH_TOP_Y + 0.02, lipWorldY - 0.14);
+    let landZ = lipWorldZ;
+    if (pourTarget) {
+      const tSpec = buildVesselSpec(pourTarget.kind);
+      const tScale = getVesselScale(pourTarget.capacityMl);
+      const tFill = THREE.MathUtils.clamp(
+        Math.max(
+          pourTarget.volumeMl / Math.max(pourTarget.capacityMl, 1),
+          computeVesselSolidState(pourTarget).bedFillFrac
+        ),
+        0.04,
+        0.96
       );
-      pourStreamRef.current.visible = streamingNow;
-      if (streamingNow) {
+      landX = pourTarget.position[0];
+      landY =
+        pourTarget.position[1] +
+        THREE.MathUtils.lerp(tSpec.liquidBaseY, tSpec.liquidMaxY, tFill) * tScale;
+      landZ = pourTarget.position[2];
+    } else if (isBurettePourTarget) {
+      const stand = store.retortStand;
+      const bPos = store.burette.mountedOnStand ? stand.position : store.burette.position;
+      landX = bPos[0];
+      landY = lipWorldY - 0.065;
+      landZ = bPos[2];
+    }
+
+    if (pourStreamRef.current) {
+      const showLiquidStream = streamingNow && !isDryPour;
+      pourStreamRef.current.visible = showLiquidStream;
+      if (showLiquidStream) {
         const flow = THREE.MathUtils.clamp(pour?.flowRate ?? 10, 0.5, 35);
-        const thick = THREE.MathUtils.lerp(0.45, 1.35, (flow - 0.5) / 34.5);
-        // Attach stream origin to the EXACT rotated lower pouring lip in rootRef local space
-        const alpha = tiltDir * currentTiltRef.current;
-        const lipLocalX = -tiltDir * spec.rimRadius;
-        const lipLocalY = spec.height - 0.004;
-        const cosA = Math.cos(alpha);
-        const sinA = Math.sin(alpha);
-        const lipX = lipLocalX * cosA - lipLocalY * sinA;
-        const lipY = lipLocalX * sinA + lipLocalY * cosA;
-        let streamLenLocal = 0.175;
-        if (pourTarget) {
-          const tSpec = buildVesselSpec(pourTarget.kind);
-          const tScale = getVesselScale(pourTarget.capacityMl);
-          const tFill = THREE.MathUtils.clamp(
-            Math.max(pourTarget.volumeMl / Math.max(pourTarget.capacityMl, 1), computeVesselSolidState(pourTarget).bedFillFrac),
-            0.04,
-            0.96
-          );
-          const targetLiquidWorldY =
-            pourTarget.position[1] +
-            THREE.MathUtils.lerp(tSpec.liquidBaseY, tSpec.liquidMaxY, tFill) * tScale;
-          const lipWorldY = rootRef.current.position.y + lipY * vesselScale;
-          const dropWorld = THREE.MathUtils.clamp(lipWorldY - targetLiquidWorldY, 0.05, 0.34);
-          streamLenLocal = dropWorld / Math.max(vesselScale, 0.3);
-        } else if (isBurettePourTarget) {
-          streamLenLocal = 0.075 / Math.max(vesselScale, 0.3);
-        }
-        pourStreamRef.current.position.set(lipX, lipY, 0);
-        // Rotate 180 deg around Y when pouring right->left so pourGeo curves inward (-X) with positive scale
-        pourStreamRef.current.rotation.set(0, tiltDir === 1 ? Math.PI : 0, 0);
-        pourStreamRef.current.scale.set(thick, streamLenLocal / 0.175, thick);
+        updateDynamicPourStreamGeometry(
+          pourGeo,
+          lipWorldX,
+          lipWorldY,
+          lipWorldZ,
+          landX,
+          landY,
+          landZ,
+          state.clock.elapsedTime,
+          flowRateToStreamRadius(flow)
+        );
         const pMat = pourStreamRef.current.material as THREE.MeshPhysicalMaterial;
-        pMat.color.set(pour?.colorHex ?? v.baseColorHex);
-        pMat.roughness = isDryPour ? 0.85 : 0.2;
-        pMat.opacity = isDryPour ? 0.92 : THREE.MathUtils.clamp(0.45 + thick * 0.28, 0.38, 0.88);
+        applyPourStreamMaterial(
+          pMat,
+          pour?.colorHex ?? v.baseColorHex,
+          v.baseOpacity,
+          flow
+        );
+      }
+    }
+
+    if (dryPourGrainsRef.current) {
+      const showDryCascade = streamingNow && isDryPour;
+      dryPourGrainsRef.current.visible = showDryCascade;
+      if (showDryCascade) {
+        dryGrainMat.color.set(pour?.colorHex ?? solidState?.dominantColorHex ?? '#e2e8f0');
+        const phases = dryGrainPhasesRef.current;
+        const dropSpan = Math.max(0.05, lipWorldY - landY);
+        const nowT = state.clock.elapsedTime;
+        for (let gi = 0; gi < phases.length; gi++) {
+          phases[gi] = (phases[gi]! + dt * (1.75 + (gi % 4) * 0.18)) % 1.0;
+          const gp = phases[gi]!;
+          const spreadX = Math.sin(gi * 2.3 + nowT * 4) * 0.011 * gp;
+          const spreadZ = Math.cos(gi * 1.9 + nowT * 3.5) * 0.011 * gp;
+          dryDummy.position.set(
+            THREE.MathUtils.lerp(lipWorldX, landX, Math.pow(gp, 0.78)) + spreadX,
+            lipWorldY - gp * gp * dropSpan,
+            THREE.MathUtils.lerp(lipWorldZ, landZ, gp) + spreadZ
+          );
+          dryDummy.rotation.set(nowT * 4 + gi, nowT * 3 + gi * 0.7, gi);
+          const gs = 0.85 + (gi % 3) * 0.28;
+          dryDummy.scale.set(gs, gs * 0.85, gs);
+          dryDummy.updateMatrix();
+          dryPourGrainsRef.current.setMatrixAt(gi, dryDummy.matrix);
+        }
+        dryPourGrainsRef.current.instanceMatrix.needsUpdate = true;
       }
     }
 
@@ -1024,6 +1106,7 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
   const isMountedOnStand = useLabStore((s) => s.retortStand.mountedVesselId === vesselId);
 
   return (
+    <group>
     <group
       ref={rootRef}
       position={vesselMeta.position}
@@ -1349,28 +1432,6 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
             </mesh>
           )}
         </group>
-      )}
-
-      {/* Tilt-to-pour fluid stream (outside tiltGroupRef so it falls vertically from exact rotated lower lip) */}
-      {!vesselMeta.shattered && (
-        <mesh
-          ref={pourStreamRef}
-          geometry={pourGeo}
-          position={[spec.rimRadius, spec.height - 0.004, 0]}
-          rotation={[0, 0, 0]}
-          visible={false}
-          raycast={() => null}
-          renderOrder={6}
-        >
-          <meshPhysicalMaterial
-            color={vesselMeta.baseColorHex}
-            transparent
-            opacity={0.7}
-            roughness={0.2}
-            clearcoat={0.15}
-            depthWrite={false}
-          />
-        </mesh>
       )}
 
       {/* Crisp subtle contact grounding shadow ring directly under vessel (zero extra render pass) */}
@@ -1711,27 +1772,6 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
                       Pour →
                     </button>
                   )}
-                  {([
-                    ['+H₂O', 'h2o', 25],
-                    ['+EtOH', 'ethanol', 20],
-                    ['+HCl', 'hcl', 15],
-                    ['+NaOH', 'naoh', 15],
-                  ] as const).map(([lbl, rid, ml]) => (
-                    <button
-                      key={rid}
-                      type="button"
-                      title={`Add ${ml} mL ${lbl.slice(1)} directly`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const s = useLabStore.getState();
-                        s.selectVessel(vesselMeta.id);
-                        s.quickGetSolvent(rid, ml, false);
-                      }}
-                      className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200 hover:bg-sky-500/35"
-                    >
-                      {lbl}
-                    </button>
-                  ))}
                   {(vesselMeta.volumeMl > 0.1 || Object.keys(vesselMeta.contents).length > 0) && (
                     <button
                       type="button"
@@ -1826,6 +1866,43 @@ export function BorosilicateVessel({ vesselId }: BorosilicateVesselProps) {
           )}
         </Html>
       )}
+    </group>
+
+    {/* World-space Dynamic Tapered Parabolic Pour Stream (100% identical to solvent/solution bottle pour!) */}
+    {!vesselMeta.shattered && (
+      <mesh
+        ref={pourStreamRef}
+        geometry={pourGeo}
+        visible={false}
+        frustumCulled={false}
+        raycast={() => null}
+        renderOrder={7}
+      >
+        <meshPhysicalMaterial
+          color="#cde4f2"
+          transparent
+          opacity={0.34}
+          roughness={0.06}
+          metalness={0.0}
+          clearcoat={0.45}
+          clearcoatRoughness={0.08}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    )}
+
+    {/* World-space Animated Falling Granular Cascade when pouring dry solids between vessels */}
+    {!vesselMeta.shattered && (
+      <instancedMesh
+        ref={dryPourGrainsRef}
+        args={[dryGrainGeo, dryGrainMat, 32]}
+        visible={false}
+        frustumCulled={false}
+        raycast={() => null}
+        renderOrder={7}
+      />
+    )}
     </group>
   );
 }

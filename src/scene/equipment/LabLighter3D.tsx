@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { BENCH_TOP_Y, useLabStore } from '@/store/labStore';
+import { BENCH_TOP_Y, FUME_HOOD_FLOOR_Y, useLabStore } from '@/store/labStore';
 import { createLabFlameMaterial } from './flameShader';
 import {
   getEffectiveRingHeight,
@@ -124,7 +124,7 @@ export function LabLighter3D() {
         const x = THREE.MathUtils.clamp(hitPointRef.current.x + dragOffsetRef.current.x, -1.24, 1.2);
         const z = THREE.MathUtils.clamp(hitPointRef.current.z + dragOffsetRef.current.z, -0.44, 0.44);
         if (!customPosRef.current) customPosRef.current = new THREE.Vector3();
-        customPosRef.current.set(x, BENCH_TOP_Y + 0.088, z);
+        customPosRef.current.set(x, BENCH_TOP_Y + 0.084, z);
         if (rootRef.current) {
           rootRef.current.position.copy(customPosRef.current);
           rootRef.current.rotation.set(0, 0, 0);
@@ -183,17 +183,20 @@ export function LabLighter3D() {
         rootRef.current.rotation.set(0, 0, 0);
         if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
       } else if (targetOnStand) {
-        // Upright directly centered underneath the Retort Stand ring/gauze!
-        rootRef.current.position.set(stand.position[0], stand.position[1] + 0.088, stand.position[2]);
+        // Upright directly centered underneath the Retort Stand ring/gauze resting flush on bench!
+        rootRef.current.position.set(stand.position[0], stand.position[1] + 0.084, stand.position[2]);
         rootRef.current.rotation.set(0, 0, 0);
         if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
       } else if (v) {
-        // Handheld lighter angled neatly right beside/under the bench vessel's right lower edge
-        rootRef.current.position.set(v.position[0] + 0.075, v.position[1] + 0.018, v.position[2] + 0.03);
+        // Handheld lighter angled neatly right beside the bench vessel, bottom corner ALWAYS grounded on bench/hood surface!
+        const lx = v.position[0] + 0.075;
+        const lz = v.position[2] + 0.03;
+        const surfaceY = lx > 0.465 && lz < 0.22 ? FUME_HOOD_FLOOR_Y : BENCH_TOP_Y;
+        rootRef.current.position.set(lx, surfaceY + 0.06, lz);
         rootRef.current.rotation.set(0, -0.35, 0.92);
         if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, -0.92);
       } else {
-        rootRef.current.position.set(-0.22, BENCH_TOP_Y + 0.088, 0.26);
+        rootRef.current.position.set(-0.22, BENCH_TOP_Y + 0.084, 0.26);
         rootRef.current.rotation.set(0, 0, 0);
         if (flameWrapRef.current) flameWrapRef.current.rotation.set(0, 0, 0);
       }

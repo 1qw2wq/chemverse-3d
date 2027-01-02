@@ -3,7 +3,13 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Phase } from '@/engine/types';
-import { BENCH_TOP_Y, getAllowedDispenseModes, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
+import {
+  BENCH_TOP_Y,
+  computeVesselSolidState,
+  getAllowedDispenseModes,
+  STAND_RING_HEIGHT_OFFSET,
+  useLabStore,
+} from '@/store/labStore';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import {
   GRAB_DEADZONE_PX,
@@ -12,6 +18,13 @@ import {
   safeFocusCameraOnPoint,
   transientSceneState,
 } from '../vfx/sceneBridge';
+import {
+  applyPourStreamMaterial,
+  createDynamicPourStreamGeometry,
+  flowRateToStreamRadius,
+  flowRateToTiltAngle,
+  updateDynamicPourStreamGeometry,
+} from '../vfx/pourStreamGeometry';
 
 export type DispenseToolMode = 'pour' | 'pipette' | 'spoon';
 
@@ -31,6 +44,9 @@ export interface StagedReagentState {
   totalAddedMl: number;
   scoopCount: number;
   targetVesselId: string | null;
+  flowRateMlPerSec?: number;
+  targetVolumeMl?: number | null;
+  pouredSessionMl?: number;
 }
 
 interface ExtendedDispenserStore {
@@ -45,7 +61,7 @@ interface ExtendedDispenserStore {
   ) => void;
   dismissStagedBottle?: (bottleId?: string) => void;
   setStagedDispensing?: (active: boolean) => void;
-  dispenseFromStaged?: (amountMol?: number) => void;
+  dispenseFromStaged?: (amountMol?: number, explicitVolumeMl?: number) => void;
 }
 
 type SolidArchetype = 'alkali' | 'metal' | 'crystal' | 'pellet' | 'powder';
@@ -138,76 +154,9 @@ function seededRand(seed: number): () => number {
 }
 
 const NECK_Y = 0.152;
-const TILT_ANGLE = 1.18; // ~67.6 degrees
-const FALLING_GRAINS = 8;
+const FALLING_GRAINS = 28;
 const PIPETTE_DROPS = 4;
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BENCH_TOP_Y);
-
-// Pre-allocated tapered parabolic stream mesh parameters (0 GC per frame)
-const STREAM_SEGS = 12;
-const STREAM_RADIAL = 8;
-
-function createDynamicStreamGeometry(): THREE.BufferGeometry {
-  const ringVerts = STREAM_RADIAL + 1;
-  const vertCount = (STREAM_SEGS + 1) * ringVerts;
-  const positions = new Float32Array(vertCount * 3);
-  const normals = new Float32Array(vertCount * 3);
-  const indices: number[] = [];
-
-  for (let i = 0; i < STREAM_SEGS; i++) {
-    for (let j = 0; j < STREAM_RADIAL; j++) {
-      const a = i * ringVerts + j;
-      const b = (i + 1) * ringVerts + j;
-      const c = (i + 1) * ringVerts + (j + 1);
-      const d = i * ringVerts + (j + 1);
-      indices.push(a, b, d, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  geo.setIndex(indices);
-  return geo;
-}
-
-function updateDynamicStreamGeometry(
-  geo: THREE.BufferGeometry,
-  lipX: number,
-  lipY: number,
-  lipZ: number,
-  landX: number,
-  landY: number,
-  landZ: number,
-  time: number,
-  baseRadius: number
-): void {
-  const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
-  const arr = posAttr.array as Float32Array;
-  const ringVerts = STREAM_RADIAL + 1;
-
-  for (let i = 0; i <= STREAM_SEGS; i++) {
-    const t = i / STREAM_SEGS;
-    const cx = THREE.MathUtils.lerp(lipX, landX, Math.pow(t, 0.72));
-    const cy = THREE.MathUtils.lerp(lipY, landY, Math.pow(t, 1.55));
-    const cz = THREE.MathUtils.lerp(lipZ, landZ, t);
-
-    const ripple = 1 + Math.sin(t * 22.0 - time * 26.0) * 0.08;
-    const rad = THREE.MathUtils.lerp(baseRadius, baseRadius * 0.56, t) * ripple;
-
-    for (let j = 0; j <= STREAM_RADIAL; j++) {
-      const angle = (j / STREAM_RADIAL) * Math.PI * 2;
-      const idx = (i * ringVerts + j) * 3;
-      arr[idx] = cx + Math.cos(angle) * rad;
-      arr[idx + 1] = cy;
-      arr[idx + 2] = cz + Math.sin(angle) * rad;
-    }
-  }
-
-  posAttr.needsUpdate = true;
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-}
 
 function createBottleLabelTexture(formula: string, name: string, subline: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -429,7 +378,9 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
   const dispenseAccumRef = useRef(0);
   const suppressAutoUntilRef = useRef(0);
   const dropPhasesRef = useRef<number[]>([0, 0.25, 0.5, 0.75]);
-  const grainPhasesRef = useRef<number[]>([0, 0.12, 0.25, 0.37, 0.5, 0.62, 0.75, 0.87]);
+  const grainPhasesRef = useRef<number[]>(
+    Array.from({ length: FALLING_GRAINS }, (_, i) => i / FALLING_GRAINS)
+  );
 
   const isSolid = bottle.phase === 'solid';
   const solidId = bottle.reagentId.toLowerCase();
@@ -478,7 +429,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     [isSolid, archetype, trueSolidHex]
   );
 
-  const streamGeo = useMemo(() => createDynamicStreamGeometry(), []);
+  const streamGeo = useMemo(() => createDynamicPourStreamGeometry(), []);
   const grainGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0034, 0), []);
   const chunkGeo = useMemo(() => new THREE.DodecahedronGeometry(0.0105, 0), []);
   const crystalShardGeo = useMemo(() => new THREE.OctahedronGeometry(0.0044, 0), []);
@@ -711,7 +662,14 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     const rimR = targetDims.rimRadius * targetScale;
     const rimY = targetPos[1] + targetDims.height * targetScale;
     const fillFrac = target
-      ? THREE.MathUtils.clamp(target.volumeMl / Math.max(target.capacityMl, 1), 0.04, 0.96)
+      ? THREE.MathUtils.clamp(
+          Math.max(
+            target.volumeMl / Math.max(target.capacityMl, 1),
+            computeVesselSolidState(target).bedFillFrac
+          ),
+          0.04,
+          0.96
+        )
       : 0.1;
     const landY =
       targetPos[1] +
@@ -750,20 +708,24 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
     );
     const p = animProgressRef.current;
 
-    // Side-aware approach so left-positioned bottles tilt right (-TILT_ANGLE) and never clip through the vessel wall!
+    // Side-aware approach + unified flow-rate-driven tilt angle (matches vessel-to-vessel pour!)
     const side = basePosX <= targetPos[0] ? -1 : 1;
     const mouthTargetX = targetPos[0] + side * Math.min(0.028, rimR * 0.42);
-    const mouthTargetY = rimY + 0.038;
+    const mouthTargetY = rimY + 0.044;
     const mouthTargetZ = targetPos[2];
+    const flowRate = liveBottle.flowRateMlPerSec ?? 10;
+    const targetTilt = isSolid
+      ? 1.12
+      : Math.max(0.72, flowRateToTiltAngle(flowRate, true));
 
-    const rotZ = liveBottle.toolMode === 'pour' ? side * p * TILT_ANGLE : 0;
+    const rotZ = liveBottle.toolMode === 'pour' ? side * p * targetTilt : 0;
     let bottleX = basePosX;
     let bottleY = basePosY + (draggingRef.current ? GRAB_LIFT_Y : 0);
     let bottleZ = basePosZ;
 
     if (liveBottle.toolMode === 'pour' && p > 0.002 && !draggingRef.current) {
-      const pourOriginX = mouthTargetX + side * NECK_Y * Math.sin(TILT_ANGLE);
-      const pourOriginY = mouthTargetY - NECK_Y * Math.cos(TILT_ANGLE);
+      const pourOriginX = mouthTargetX + side * NECK_Y * Math.sin(targetTilt);
+      const pourOriginY = mouthTargetY - NECK_Y * Math.cos(targetTilt);
       bottleX = THREE.MathUtils.lerp(basePosX, pourOriginX, p);
       bottleY = THREE.MathUtils.lerp(basePosY, pourOriginY, p);
       bottleZ = THREE.MathUtils.lerp(basePosZ, mouthTargetZ, p);
@@ -793,7 +755,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       activeRingRef.current.position.set(basePosX, BENCH_TOP_Y + 0.003, basePosZ);
     }
 
-    // Dynamic World-Space Curved Liquid Stream (NEVER for dry solids!)
+    // Shared Dynamic World-Space Curved Liquid Stream (identical for solutions AND solvents!)
     if (pourStreamRef.current) {
       const showStream =
         !isSolid &&
@@ -803,7 +765,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
         !draggingRef.current;
       pourStreamRef.current.visible = showStream;
       if (showStream) {
-        updateDynamicStreamGeometry(
+        updateDynamicPourStreamGeometry(
           streamGeo,
           lipX,
           lipY,
@@ -812,16 +774,14 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
           Math.min(lipY - 0.015, landY),
           targetPos[2],
           t,
-          0.0042
+          flowRateToStreamRadius(flowRate)
         );
-        const sMat = mats.streamMat;
-        if (liveBottle.opacity <= 0.3) {
-          sMat.color.set('#cde4f2');
-          sMat.opacity = THREE.MathUtils.lerp(0.22, 0.32, Math.min(1, (p - 0.55) * 2.2));
-        } else {
-          sMat.color.set(liveBottle.colorHex || '#1c7ca6');
-          sMat.opacity = THREE.MathUtils.clamp(liveBottle.opacity * 0.85, 0.38, 0.72);
-        }
+        applyPourStreamMaterial(
+          mats.streamMat,
+          liveBottle.colorHex || '#1c7ca6',
+          liveBottle.opacity,
+          flowRate
+        );
       }
     }
 
@@ -953,7 +913,7 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       }
     }
 
-    // SINGLE continuous dispense driver — only ticks for active bottle once positioned (p > 0.55)
+    // SINGLE continuous dispense driver — smooth 16 Hz volumetric stream matching vessel-to-vessel pour!
     // Skip auto-tick during explicit one-shot burst buttons (+1 Scoop / +5 Scoops / +Heap) to prevent double-dosing!
     if (
       activeBottle &&
@@ -964,10 +924,17 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
       typeof ext.dispenseFromStaged === 'function'
     ) {
       dispenseAccumRef.current += dt;
-      const tickInterval = liveBottle.toolMode === 'pour' ? 0.2 : 0.42;
+      const isLiquidPour = !isSolid && liveBottle.toolMode === 'pour';
+      const tickInterval = isLiquidPour ? 0.065 : liveBottle.toolMode === 'pour' ? 0.16 : 0.38;
       if (dispenseAccumRef.current >= tickInterval) {
+        const elapsed = dispenseAccumRef.current;
         dispenseAccumRef.current = 0;
-        ext.dispenseFromStaged();
+        if (isLiquidPour) {
+          const stepMl = Math.max(0.05, flowRate * elapsed);
+          ext.dispenseFromStaged(undefined, stepMl);
+        } else {
+          ext.dispenseFromStaged();
+        }
       }
     } else if (activeBottle) {
       dispenseAccumRef.current = 0;
@@ -1500,76 +1467,118 @@ function ReagentBottleUnit({ bottle, bottleId, isActive }: BottleUnitProps) {
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1 whitespace-nowrap">
-                    <button
-                      type="button"
-                      aria-pressed={bottle.isDispensing}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const s = useLabStore.getState();
-                        s.selectStagedBottle(bottleId);
-                        if (s.vessels.filter((v) => !v.shattered).length === 0) {
-                          const vid = s.spawnVessel(
-                            'beaker',
-                            `250 mL Beaker (${bottle.formula})`,
-                            250,
-                            { focusToolbar: false }
-                          );
-                          s.moveStagedBottle(bottleId, bottle.position, vid);
-                        }
-                        suppressAutoUntilRef.current = 0;
-                        s.setStagedDispensing(!bottle.isDispensing);
-                      }}
-                      className={`rounded px-2 py-0.5 text-[9px] font-bold ${
-                        bottle.isDispensing
-                          ? 'bg-amber-500/35 text-amber-100'
-                          : 'bg-cyan-500/30 text-cyan-100 hover:bg-cyan-500/45'
-                      }`}
-                    >
-                      {bottle.isDispensing ? '⏸ Stop' : '▶ Pour'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const s = useLabStore.getState();
-                        s.selectStagedBottle(bottleId);
-                        if (s.vessels.filter((v) => !v.shattered).length === 0) {
-                          const vid = s.spawnVessel(
-                            'beaker',
-                            `250 mL Beaker (${bottle.formula})`,
-                            250,
-                            { focusToolbar: false }
-                          );
-                          s.moveStagedBottle(bottleId, bottle.position, vid);
-                        }
-                        s.dispenseFromStaged(0.002);
-                      }}
-                      className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-slate-700"
-                    >
-                      +Drop
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        useLabStore.getState().quickGetSolvent(bottle.reagentId, 25, false);
-                      }}
-                      className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200 hover:bg-sky-500/40"
-                    >
-                      +25mL
-                    </button>
-                    <button
-                      type="button"
-                      title="Get a fresh beaker filled with this solvent"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        useLabStore.getState().quickGetSolvent(bottle.reagentId, 60, true);
-                      }}
-                      className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/40"
-                    >
-                      +Beaker
-                    </button>
+                  <div className="flex flex-col gap-1 whitespace-nowrap">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-pressed={bottle.isDispensing}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const s = useLabStore.getState();
+                          s.selectStagedBottle(bottleId);
+                          if (s.vessels.filter((v) => !v.shattered).length === 0) {
+                            const vid = s.spawnVessel(
+                              'beaker',
+                              `250 mL Beaker (${bottle.formula})`,
+                              250,
+                              { focusToolbar: false }
+                            );
+                            s.moveStagedBottle(bottleId, bottle.position, vid);
+                          }
+                          suppressAutoUntilRef.current = 0;
+                          s.setStagedDispensing(!bottle.isDispensing);
+                        }}
+                        className={`rounded px-2 py-0.5 text-[9px] font-bold ${
+                          bottle.isDispensing
+                            ? 'bg-amber-500/35 text-amber-100'
+                            : 'bg-cyan-500/30 text-cyan-100 hover:bg-cyan-500/45'
+                        }`}
+                      >
+                        {bottle.isDispensing ? '⏸ Pause' : '▶ Pour'}
+                      </button>
+                      {([
+                        ['Drop', 2],
+                        ['Med', 10],
+                        ['Fast', 25],
+                      ] as const).map(([lbl, rate]) => (
+                        <button
+                          key={lbl}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            useLabStore.getState().setStagedPourFlow(rate);
+                          }}
+                          className={`rounded px-1.5 py-0.5 text-[8.5px] font-medium ${
+                            Math.abs((bottle.flowRateMlPerSec ?? 10) - rate) < 1.5
+                              ? 'bg-cyan-500/35 text-cyan-100'
+                              : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={35}
+                        step={0.5}
+                        aria-label="Bottle pour flow rate mL/s"
+                        value={bottle.flowRateMlPerSec ?? 10}
+                        onChange={(e) => useLabStore.getState().setStagedPourFlow(Number(e.target.value))}
+                        className="h-1.5 w-12 accent-cyan-400"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const s = useLabStore.getState();
+                          s.selectStagedBottle(bottleId);
+                          if (s.vessels.filter((v) => !v.shattered).length === 0) {
+                            const vid = s.spawnVessel(
+                              'beaker',
+                              `250 mL Beaker (${bottle.formula})`,
+                              250,
+                              { focusToolbar: false }
+                            );
+                            s.moveStagedBottle(bottleId, bottle.position, vid);
+                          }
+                          s.dispenseFromStaged(undefined, 0.25);
+                        }}
+                        className="rounded bg-slate-800 px-1.5 py-0.5 text-[8.5px] text-slate-200 hover:bg-slate-700"
+                      >
+                        +Drop
+                      </button>
+                      {([5, 25] as const).map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          title={`Animated pour +${amt} mL into target vessel`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const s = useLabStore.getState();
+                            s.selectStagedBottle(bottleId);
+                            suppressAutoUntilRef.current = 0;
+                            s.startStagedMeasuredPour(amt, 14);
+                          }}
+                          className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[8.5px] font-semibold text-sky-200 hover:bg-sky-500/40"
+                        >
+                          +{amt} mL
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        title="Get a fresh beaker filled with this solvent/solution"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          useLabStore.getState().quickGetSolvent(bottle.reagentId, 60, true);
+                        }}
+                        className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[8.5px] font-semibold text-emerald-200 hover:bg-emerald-500/40"
+                      >
+                        +Beaker
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

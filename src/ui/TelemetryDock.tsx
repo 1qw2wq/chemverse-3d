@@ -188,11 +188,8 @@ export function TelemetryDock() {
   const open = useLabStore((s) => s.telemetryOpen);
   const setOpen = useLabStore((s) => s.setTelemetryOpen);
   const mobileMode = useLabStore((s) => s.mobileMode);
-  const hasTitrationStrip = useLabStore(
-    (s) => !s.showElectroSandbox && s.burette.visible && s.burette.mountedOnStand
-  );
-  const hasDispenserBar = useLabStore(
-    (s) => !s.showElectroSandbox && s.stagedReagent !== null
+  const hasBottleSwitcher = useLabStore(
+    (s) => !s.showElectroSandbox && s.stagedReagents.length > 1
   );
   const points = useTelemetryStore((s) => s.points);
   const plots = useTelemetryStore((s) => s.plots);
@@ -422,11 +419,9 @@ export function TelemetryDock() {
         'lab-glass-strong pointer-events-auto z-30 flex flex-col overflow-hidden rounded-2xl border border-slate-600/50',
         mobileMode
           ? 'max-h-[54vh] w-full'
-          : hasTitrationStrip && hasDispenserBar
-            ? 'fixed bottom-[178px] left-[72px] right-[324px] mx-auto max-h-[34vh] w-auto max-w-[580px]'
-            : hasTitrationStrip || hasDispenserBar
-              ? 'fixed bottom-[124px] left-[72px] right-[324px] mx-auto max-h-[36vh] w-auto max-w-[580px]'
-              : 'fixed bottom-[76px] left-[72px] right-[324px] mx-auto max-h-[42vh] w-auto max-w-[580px]'
+          : hasBottleSwitcher
+            ? 'fixed bottom-[114px] left-[72px] right-[324px] mx-auto max-h-[38vh] w-auto max-w-[580px]'
+            : 'fixed bottom-[76px] left-[72px] right-[324px] mx-auto max-h-[42vh] w-auto max-w-[580px]'
       )}
     >
       <div className="flex items-center justify-between border-b border-slate-700/60 px-3 py-2">

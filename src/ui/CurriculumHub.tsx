@@ -23,6 +23,7 @@ import {
 import { useLabStore } from '@/store/labStore';
 import { useReplayStore } from '@/store/replayStore';
 import { useTelemetryStore } from '@/store/telemetryStore';
+import { soundEngine } from '@/lib/soundEngine';
 import { CurriculumMicroAnimation } from './CurriculumMicroAnimation';
 import { cn } from '@/lib/utils';
 
@@ -180,6 +181,7 @@ export function CurriculumHub() {
           <button
             key={lab.id}
             onClick={() => {
+              soundEngine.playUiClick();
               setActiveLabId(lab.id);
               loadCourseSetup(lab.id);
             }}

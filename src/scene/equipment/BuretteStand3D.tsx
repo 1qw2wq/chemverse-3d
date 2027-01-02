@@ -3,6 +3,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { BENCH_TOP_Y, STAND_RING_HEIGHT_OFFSET, useLabStore } from '@/store/labStore';
+import { useTelemetryStore } from '@/store/telemetryStore';
 import { buildVesselSpec, getVesselScale } from '../glassware/glassGeometries';
 import {
   getEffectiveBurette,
@@ -148,6 +149,7 @@ export function BuretteStand3D() {
   });
   const buretteFlowMode = useLabStore((s) => s.burette.flowMode);
   const buretteMolarity = useLabStore((s) => s.burette.titrantMolarity);
+  const buretteDeliveredMl = useLabStore((s) => s.burette.deliveredMl);
   const buretteVolumeMl = useLabStore((s) => {
     const ext = s as unknown as ExtendedBuretteSlice;
     return ext.burette?.volumeMl ?? 48.5;
@@ -820,6 +822,7 @@ export function BuretteStand3D() {
                   <div className="flex items-center justify-between gap-2 whitespace-nowrap">
                     <span className="font-semibold">
                       {buretteReagentName} · {buretteVolumeMl.toFixed(1)}/50 mL
+                      {buretteDeliveredMl > 0 ? ` (Deliv: ${buretteDeliveredMl.toFixed(2)})` : ''}
                     </span>
                     <div className="flex items-center gap-1">
                       <button
@@ -891,6 +894,17 @@ export function BuretteStand3D() {
                       className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[8.5px] font-semibold text-sky-200 hover:bg-sky-500/40"
                     >
                       Refill
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useTelemetryStore.getState().setPreferredTab('titration');
+                        useLabStore.getState().setTelemetryOpen(true);
+                      }}
+                      className="rounded bg-violet-500/25 px-1.5 py-0.5 text-[8.5px] font-semibold text-violet-200 hover:bg-violet-500/40"
+                    >
+                      Plot pH
                     </button>
                   </div>
                   <div className="flex items-center gap-1 whitespace-nowrap">

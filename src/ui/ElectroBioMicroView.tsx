@@ -8,11 +8,10 @@ type MicroTab = 'electro' | 'circuits' | 'biolab';
 
 export function ElectroBioMicroView() {
   const sandbox = useLabStore((s) => s.sandbox);
-  const [tab, setTab] = useState<MicroTab>(
+  const tab: MicroTab =
     sandbox.activeTab === 'circuits' || sandbox.activeTab === 'biolab'
       ? sandbox.activeTab
-      : 'electro'
-  );
+      : 'electro';
   const [playing, setPlaying] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
@@ -232,20 +231,13 @@ export function ElectroBioMicroView() {
     <>
       <div className="rounded-xl border border-slate-700/60 bg-slate-950/70 p-2 space-y-1.5">
         <div className="flex items-center justify-between gap-1">
-          <div className="flex gap-0.5 rounded-lg bg-slate-900 p-0.5">
-            {(['electro', 'circuits', 'biolab'] as MicroTab[]).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={cn(
-                  'rounded px-1.5 py-0.5 text-[9px] font-medium capitalize cursor-pointer',
-                  tab === t ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/40' : 'text-slate-400 hover:text-white'
-                )}
-              >
-                {t === 'biolab' ? 'Bio' : t}
-              </button>
-            ))}
-          </div>
+          <span className="text-[9.5px] font-semibold uppercase tracking-wider text-cyan-300">
+            {tab === 'biolab'
+              ? 'Bio-Lab Micro View'
+              : tab === 'circuits'
+                ? 'Circuit Micro View'
+                : 'Electro Micro View'}
+          </span>
           <div className="flex items-center gap-1">
             <button
               onClick={() => setPlaying((p) => !p)}

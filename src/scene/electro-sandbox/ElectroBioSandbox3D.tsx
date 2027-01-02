@@ -22,6 +22,7 @@ import {
 import { GalvanicCellRig3D } from './GalvanicCellRig3D';
 import { BreadboardCircuit3D } from './BreadboardCircuit3D';
 import { GelElectrophoresisTank3D } from './GelElectrophoresisTank3D';
+import { soundEngine } from '@/lib/soundEngine';
 
 export {
   createDefaultElectroBioSandboxState,
@@ -162,6 +163,7 @@ export function ElectroBioSandbox3D({
     if (ledBurnedOut && lastReportedBurnoutRef.current !== 'led_1') {
       lastReportedBurnoutRef.current = 'led_1';
       setLocalBurnedOutIds((prev) => (prev.includes('led_1') ? prev : [...prev, 'led_1']));
+      soundEngine.playLedBurnout();
       onLedBurnout?.('led_1', solvedSnapshot.circuit.branchCurrentsMa.ammeter_1 ?? 0);
     } else if (!ledBurnedOut && lastReportedBurnoutRef.current === 'led_1') {
       lastReportedBurnoutRef.current = '';
@@ -237,11 +239,13 @@ export function ElectroBioSandbox3D({
   });
 
   const handleToggleSwitch = (closed: boolean) => {
+    soundEngine.playSwitchClick(closed);
     setLocalSwitchClosed(closed);
     onToggleSwitch?.(closed);
   };
 
   const handlePotChange = (ohm: number) => {
+    soundEngine.playDialTick();
     setLocalPotOhm(ohm);
     onPotentiometerChange?.(ohm);
   };

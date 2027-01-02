@@ -14,6 +14,8 @@ import {
   BENCH_TOP_Y,
   CAMERA_PRESETS,
   FUME_HOOD_FLOOR_Y,
+  isBurnerVisible,
+  isHotplateVisible,
   useLabStore,
 } from '@/store/labStore';
 import { useReplayStore } from '@/store/replayStore';
@@ -242,27 +244,7 @@ function VesselGroup() {
 }
 
 function EquipmentGroup() {
-  const showHotplate = useLabStore((s) => {
-    const ext = s as unknown as {
-      hotplate?: { enabled?: boolean; currentTempK?: number; position?: [number, number, number] };
-      equipment?: { hotplateOn?: boolean };
-    };
-    if (
-      ext.hotplate?.enabled ||
-      ext.equipment?.hotplateOn ||
-      s.selectedEquipment === 'hotplate' ||
-      (ext.hotplate?.currentTempK ?? 295) > 302
-    ) {
-      return true;
-    }
-    const hpX = ext.hotplate?.position?.[0] ?? -0.36;
-    const hpZ = ext.hotplate?.position?.[2] ?? 0.14;
-    return s.vessels.some(
-      (v) =>
-        (v.heatPower > 0.05 || v.stirRpm > 0) &&
-        Math.hypot(v.position[0] - hpX, v.position[2] - hpZ) < 0.16
-    );
-  });
+  const showHotplate = useLabStore((s) => isHotplateVisible(s));
   const showBurette = useLabStore((s) => {
     const ext = s as unknown as {
       retortStand?: { visible?: boolean };
@@ -288,18 +270,7 @@ function EquipmentGroup() {
         s.selectedEquipment === 'stand'
     );
   });
-  const showBurner = useLabStore((s) => {
-    const ext = s as unknown as {
-      burner?: { enabled?: boolean };
-      equipment?: { burnerOn?: boolean };
-    };
-    return Boolean(
-      ext.burner?.enabled ||
-        ext.equipment?.burnerOn ||
-        s.selectedEquipment === 'burner' ||
-        s.retortStand.underStandHeat === 'burner'
-    );
-  });
+  const showBurner = useLabStore((s) => isBurnerVisible(s));
   const showSmokeGen = useLabStore((s) => {
     const ext = s as unknown as {
       smokeGenerator?: { enabled?: boolean };
@@ -324,9 +295,9 @@ function EquipmentGroup() {
   });
   const showBalance = useLabStore((s) => {
     const ext = s as unknown as {
-      balance?: { enabled?: boolean };
+      balance?: { enabled?: boolean; vesselId?: string | null };
     };
-    return Boolean(ext.balance?.enabled || s.selectedEquipment === 'balance');
+    return Boolean(ext.balance?.enabled || ext.balance?.vesselId || s.selectedEquipment === 'balance');
   });
 
   return (
